@@ -64,6 +64,7 @@ private fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val status by vm.status.collectAsState()
     val message by vm.message.collectAsState()
     var newUrl by remember { mutableStateOf("") }
+    var manualHost by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
 
@@ -79,7 +80,7 @@ private fun ControlScreen(vm: ControlViewModel = viewModel()) {
             Text("Looking for wall units on this network…",
                 style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
-            LazyColumn {
+            LazyColumn(Modifier.weight(1f)) {
                 items(devices) { device ->
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -92,6 +93,21 @@ private fun ControlScreen(vm: ControlViewModel = viewModel()) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                }
+            }
+
+            // mDNS is unreliable on some devices/cloud images — manual connect fallback.
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = manualHost,
+                    onValueChange = { manualHost = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text("Wall unit IP (manual)") },
+                )
+                TextButton(onClick = { vm.connectTo(manualHost, ControlViewModel.DEFAULT_PORT) }) {
+                    Text("Connect")
                 }
             }
         } else {

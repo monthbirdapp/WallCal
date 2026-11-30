@@ -8,6 +8,7 @@
         android:label="WallCal Control"
         android:icon="@drawable/ic_launcher"
         android:theme="@style/Theme.WallCal"
+        android:usesCleartextTraffic="true"
         android:allowBackup="true">
         <activity
             android:name=".MainActivity"

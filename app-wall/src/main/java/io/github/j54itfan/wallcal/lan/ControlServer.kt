@@ -52,7 +52,10 @@ class ControlServer(
             session.method == Method.GET && path == "/status" -> status()
             session.method == Method.POST && path == "/settings" -> applySettings(readBody(session))
             session.method == Method.POST && path == "/feeds" -> applyFeeds(readBody(session))
-            session.method == Method.POST && path == "/refresh" -> triggerRefresh()
+            session.method == Method.POST && path == "/refresh" -> {
+                readBody(session) // drain the body; keep-alive would misparse it as the next request
+                triggerRefresh()
+            }
             else -> json(Response.Status.NOT_FOUND, JSONObject().put("error", "unknown route"))
         }
     }

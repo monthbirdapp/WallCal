@@ -34,6 +34,7 @@ class ControlViewModel : ViewModel() {
 
     companion object {
         private const val SERVICE_TYPE = "_wallcal._tcp."
+        const val DEFAULT_PORT = 8734
     }
 
     private val client = OkHttpClient.Builder()
@@ -86,6 +87,15 @@ class ControlViewModel : ViewModel() {
         }
         runCatching { manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
             .onFailure { _message.value = "discovery unavailable: ${it.message}" }
+    }
+
+    /** Fallback when mDNS is unavailable on the device: connect by host:port directly. */
+    fun connectTo(host: String, port: Int) {
+        val h = host.trim()
+        if (h.isEmpty()) return
+        val p = if (port in 1..65535) port else DEFAULT_PORT
+        _selected.value = WallDevice(h, h, p)
+        refreshStatus()
     }
 
     fun select(device: WallDevice) {

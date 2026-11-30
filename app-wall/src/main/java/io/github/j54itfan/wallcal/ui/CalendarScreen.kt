@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import java.time.LocalDate
 import java.time.YearMonth
@@ -149,85 +150,39 @@ private fun MonthGrid(
     val firstDay = java.time.temporal.WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val firstOfMonth = month.atDay(1)
     val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
-    val daysInMonth = month.lengthOfMonth()
-    val totalCells = leading + daysInMonth
-    val rows = (totalCells + 6) / 7
-
-    val byDay = occurrences.groupBy { it.day }
     val today = LocalDate.now()
 
-    Column(modifier) {
-        var dayCounter = 1 - leading
-        for (row in 0 until rows) {
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                for (col in 0 until 7) {
-                    val dayNumber = dayCounter++
-                    if (dayNumber < 1 || dayNumber > daysInMonth) {
-                        Spacer(Modifier.weight(1f))
-                        continue
-                    }
-                    val date = month.atDay(dayNumber)
-                    DayCell(
-                        date = date,
-                        isToday = date == today,
-                        isSelected = date == selected,
-                        dots = (byDay[date] ?: emptyList()).take(3),
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f, matchHeightConstraintsFirst = false),
-                        onClick = { onSelect(date) },
-                    )
-                }
-            }
-        }
-    }
-}
+    // Dot color index per visible day (only occurrences inside this month —
+    // the window includes neighbor months and day-of-month would collide).
+    val dots: Map<Int, List<Int>> = occurrences
+        .filter { YearMonth.from(it.day) == month }
+        .groupBy { it.day.dayOfMonth }
+        .mapValues { (_, occs) -> (0 until occs.size.coerceAtMost(3)).map { it } }
 
-@Composable
-private fun DayCell(
-    date: LocalDate,
-    isToday: Boolean,
-    isSelected: Boolean,
-    dots: List<Occurrence>,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    val bg = when {
-        isSelected -> MaterialTheme.colorScheme.primaryContainer
-        isToday -> MaterialTheme.colorScheme.secondaryContainer
-        else -> Color.Transparent
-    }
-    Box(
-        modifier
-            .padding(1.dp)
-            .background(bg, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                date.dayOfMonth.toString(),
-                fontSize = 14.sp,
-                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                dots.forEachIndexed { i, occ ->
-                    Box(
-                        Modifier
-                            .size(5.dp)
-                            .background(
-                                feedColor(i),
-                                CircleShape,
-                            )
-                    )
-                }
+    // Hot path: one traditional View, a single onDraw over ~42 cells — no
+    // recomposition, no JIT-bound framework machinery on low-end devices.
+    // State still flows from the ViewModel; this View only projects it.
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    AndroidView(
+        modifier = modifier,
+        factory = { context -> MonthGridView(context) },
+        update = { view ->
+            view.setDarkTheme(isDark)
+            // Re-set each update so the closure always sees the current month.
+            view.listener = object : MonthGridView.Listener {
+                override fun onDaySelected(day: Int) = onSelect(month.atDay(day))
             }
-        }
-    }
+            view.setModel(
+                MonthGridView.Model(
+                    month = month,
+                    leadingBlanks = leading,
+                    selectedDay = if (YearMonth.from(selected) == month) selected.dayOfMonth else -1,
+                    today = if (YearMonth.from(today) == month) today.dayOfMonth else null,
+                    dots = dots,
+                )
+            )
+        },
+    )
 }
 
 @Composable

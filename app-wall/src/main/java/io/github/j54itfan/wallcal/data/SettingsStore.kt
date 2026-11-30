@@ -3,6 +3,7 @@ package io.github.monthbirdapp.wallcal.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -11,12 +12,27 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "wallcal")
 
+/** Wall display view mode; every value here is also settable over the LAN protocol. */
+enum class ViewMode { MONTH, WEEK;
+
+    companion object {
+        fun from(raw: String?): ViewMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MONTH
+    }
+}
+
 class SettingsStore private constructor(private val context: Context) {
 
     companion object {
         private val KEY_FEEDS = stringPreferencesKey("feeds")
         private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         private val KEY_LAST_SYNC = longPreferencesKey("last_sync")
+        private val KEY_BRIGHTNESS = intPreferencesKey("brightness")
+        private val KEY_VIEW_MODE = stringPreferencesKey("view_mode")
+
+        const val MIN_BRIGHTNESS = 10
+        const val MAX_BRIGHTNESS = 100
+        const val DEFAULT_BRIGHTNESS = 100
 
         @Volatile
         private var instance: SettingsStore? = null
@@ -40,6 +56,15 @@ class SettingsStore private constructor(private val context: Context) {
         prefs[KEY_LAST_SYNC] ?: 0L
     }
 
+    /** Screen brightness percent [MIN_BRIGHTNESS, MAX_BRIGHTNESS]; applied to the window. */
+    val brightnessFlow: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[KEY_BRIGHTNESS] ?: DEFAULT_BRIGHTNESS).coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS)
+    }
+
+    val viewModeFlow: Flow<ViewMode> = context.dataStore.data.map { prefs ->
+        ViewMode.from(prefs[KEY_VIEW_MODE])
+    }
+
     suspend fun setFeeds(feeds: List<String>) {
         context.dataStore.edit { it[KEY_FEEDS] = feeds.joinToString("\n") }
     }
@@ -50,5 +75,13 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setLastSync(atMs: Long) {
         context.dataStore.edit { it[KEY_LAST_SYNC] = atMs }
+    }
+
+    suspend fun setBrightness(percent: Int) {
+        context.dataStore.edit { it[KEY_BRIGHTNESS] = percent.coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS) }
+    }
+
+    suspend fun setViewMode(mode: ViewMode) {
+        context.dataStore.edit { it[KEY_VIEW_MODE] = mode.name }
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.monthbirdapp.wallcal.data.IcsRepository
 import io.github.monthbirdapp.wallcal.data.SettingsStore
+import io.github.monthbirdapp.wallcal.data.ViewMode
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,17 +45,24 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val lastSync: StateFlow<Long> = settings.lastSyncFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
+    val brightness: StateFlow<Int> = settings.brightnessFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsStore.DEFAULT_BRIGHTNESS)
+
+    val viewMode: StateFlow<ViewMode> = settings.viewModeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewMode.MONTH)
+
     private val refreshTick = MutableStateFlow(0L)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val occurrences: StateFlow<List<Occurrence>> =
-        combine(refreshTick, feeds, month) { tick, _, _ -> tick }
-            .flatMapLatest {
-                flow {
-                    emit(emptyList())
-                    emit(repo.occurrencesFor(_month.value, ZoneId.systemDefault()))
-                }
+        combine(refreshTick, feeds, month, selectedDay, viewMode) { tick, _, m, selected, mode ->
+            // Week mode slides by selected day, so its expansion window anchors there.
+            val anchor = if (mode == ViewMode.WEEK) YearMonth.from(selected) else m
+            flow {
+                emit(emptyList())
+                emit(repo.occurrencesFor(anchor, ZoneId.systemDefault()))
             }
+        }.flatMapLatest { it }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
@@ -106,5 +114,22 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setKeepScreenOn(enabled: Boolean) {
         viewModelScope.launch { settings.setKeepScreenOn(enabled) }
+    }
+
+    fun setBrightness(percent: Int) {
+        viewModelScope.launch { settings.setBrightness(percent) }
+    }
+
+    fun setViewMode(mode: ViewMode) {
+        viewModelScope.launch { settings.setViewMode(mode) }
+    }
+
+    /** Week-mode navigation: slide the whole 7-day window. */
+    fun prevWeek() {
+        _selectedDay.value = selectedDay.value.minusDays(7)
+    }
+
+    fun nextWeek() {
+        _selectedDay.value = selectedDay.value.plusDays(7)
     }
 }

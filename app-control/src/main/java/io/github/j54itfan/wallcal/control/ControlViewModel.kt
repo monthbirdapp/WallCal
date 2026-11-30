@@ -26,6 +26,8 @@ data class WallDevice(val name: String, val host: String, val port: Int) {
 data class DeviceStatus(
     val revision: Long,
     val keepScreenOn: Boolean,
+    val brightness: Int,
+    val viewMode: String,
     val feeds: List<String>,
     val lastSync: Long,
 )
@@ -118,6 +120,8 @@ class ControlViewModel : ViewModel() {
                 _status.value = DeviceStatus(
                     revision = body.getLong("revision"),
                     keepScreenOn = reported.getBoolean("keep_screen_on"),
+                    brightness = reported.optInt("brightness", 100),
+                    viewMode = reported.optString("view_mode", "month"),
                     feeds = reported.getJSONArray("feeds").let { arr ->
                         (0 until arr.length()).map { arr.getString(it) }
                     },
@@ -130,6 +134,20 @@ class ControlViewModel : ViewModel() {
     fun setKeepScreenOn(enabled: Boolean) {
         val device = _selected.value ?: return
         post(device, "/settings", JSONObject().put("desired", JSONObject().put("keep_screen_on", enabled))) {
+            refreshStatus()
+        }
+    }
+
+    fun setBrightness(percent: Int) {
+        val device = _selected.value ?: return
+        post(device, "/settings", JSONObject().put("desired", JSONObject().put("brightness", percent))) {
+            refreshStatus()
+        }
+    }
+
+    fun setViewMode(mode: String) {
+        val device = _selected.value ?: return
+        post(device, "/settings", JSONObject().put("desired", JSONObject().put("view_mode", mode))) {
             refreshStatus()
         }
     }

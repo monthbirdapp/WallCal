@@ -18,12 +18,17 @@ device-calendar-core shadow contract (`desired` vs `reported`, `revision`
 bumped on every mutation):
 
 ```
-GET  /status    → { protocol_version, revision, reported { keep_screen_on, feeds[], last_sync, uptime_ms } }
-POST /settings  → { desired { keep_screen_on } }
+GET  /status    → { protocol_version, revision,
+                    reported { keep_screen_on, brightness, view_mode, feeds[], last_sync, uptime_ms } }
+POST /settings  → { desired { keep_screen_on?, brightness?(1..100), view_mode?("month"|"week") } }
 POST /feeds     → { add?: url, remove?: url }
 POST /refresh   → {}
 ```
 
+Every setting is one shared state path: the on-device UI and the LAN protocol
+both write through the ViewModel/SettingsStore, so remote and local changes
+always agree. Discovery is mDNS (`_wallcal._tcp`); manual IP entry is the
+fallback when multicast is filtered.
 ## Conformance
 
 `:core` unit tests evaluate the published [conformance

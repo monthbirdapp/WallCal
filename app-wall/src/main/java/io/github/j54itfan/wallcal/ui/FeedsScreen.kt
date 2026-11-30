@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.monthbirdapp.wallcal.data.SettingsStore
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -39,6 +42,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
     val keepScreenOn by vm.keepScreenOn.collectAsState()
     val lastSync by vm.lastSync.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
+    val brightness by vm.brightness.collectAsState()
     var newUrl by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -120,6 +124,21 @@ fun FeedsScreen(vm: WallCalViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Keep screen on", modifier = Modifier.weight(1f))
             Switch(checked = keepScreenOn, onCheckedChange = { vm.setKeepScreenOn(it) })
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Brightness", modifier = Modifier.width(110.dp))
+            Slider(
+                value = brightness.toFloat(),
+                onValueChange = { vm.setBrightness(it.toInt()) },
+                valueRange = SettingsStore.MIN_BRIGHTNESS.toFloat()..SettingsStore.MAX_BRIGHTNESS.toFloat(),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "$brightness%",
+                modifier = Modifier.width(48.dp),
+                textAlign = TextAlign.End,
+            )
         }
     }
 }

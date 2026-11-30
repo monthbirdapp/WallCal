@@ -4,6 +4,7 @@ import android.content.Context
 import fi.iki.elonen.NanoHTTPD
 import io.github.monthbirdapp.wallcal.data.IcsRepository
 import io.github.monthbirdapp.wallcal.data.SettingsStore
+import io.github.monthbirdapp.wallcal.data.ViewMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -61,29 +62,52 @@ class ControlServer(
     }
 
     private fun status(): Response {
-        val (feeds, keepScreenOn, lastSync) = runBlocking {
-            Triple(
-                runCatching { repo.feedsFlow.first() }.getOrDefault(emptyList()),
-                runCatching { settings.keepScreenOnFlow.first() }.getOrDefault(true),
-                runCatching { settings.lastSyncFlow.first() }.getOrDefault(0L),
-            )
+        val (feeds, keepScreenOn, lastSync, brightness, viewMode) = runBlocking {
+            runCatching {
+                SuspendedState(
+                    repo.feedsFlow.first(),
+                    settings.keepScreenOnFlow.first(),
+                    settings.lastSyncFlow.first(),
+                    settings.brightnessFlow.first(),
+                    settings.viewModeFlow.first(),
+                )
+            }.getOrDefault(SuspendedState())
         }
         val body = JSONObject()
             .put("protocol_version", 0)
             .put("revision", currentRevision())
             .put("reported", JSONObject()
                 .put("keep_screen_on", keepScreenOn)
+                .put("brightness", brightness)
+                .put("view_mode", viewMode.name.lowercase())
                 .put("feeds", JSONArray(feeds))
                 .put("last_sync", lastSync)
                 .put("uptime_ms", System.currentTimeMillis() - bootTime))
         return json(Response.Status.OK, body)
     }
 
+    private data class SuspendedState(
+        val feeds: List<String> = emptyList(),
+        val keepScreenOn: Boolean = true,
+        val lastSync: Long = 0L,
+        val brightness: Int = SettingsStore.DEFAULT_BRIGHTNESS,
+        val viewMode: ViewMode = ViewMode.MONTH,
+    )
+
     private fun applySettings(body: JSONObject): Response {
         val desired = body.optJSONObject("desired") ?: return badRequest("missing desired")
         if (desired.has("keep_screen_on")) {
             val value = desired.getBoolean("keep_screen_on")
             runBlocking { settings.setKeepScreenOn(value) }
+        }
+        if (desired.has("brightness")) {
+            val value = desired.optInt("brightness", -1)
+            if (value !in 1..100) return badRequest("brightness must be 1..100")
+            runBlocking { settings.setBrightness(value) }
+        }
+        if (desired.has("view_mode")) {
+            val mode = ViewMode.from(desired.optString("view_mode"))
+            runBlocking { settings.setViewMode(mode) }
         }
         bumpRevision()
         return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))

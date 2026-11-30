@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
     val keepScreenOn by vm.keepScreenOn.collectAsState()
+    val brightness by vm.brightness.collectAsState()
     val context = LocalContext.current
     LaunchedEffect(keepScreenOn) {
         val window = (context as? Activity)?.window ?: return@LaunchedEffect
@@ -66,6 +67,14 @@ private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    // Brightness is app-level (window attribute): no system permission needed,
+    // and the LAN protocol / on-device settings both drive it through the ViewModel.
+    LaunchedEffect(brightness) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        window.attributes = window.attributes.apply {
+            screenBrightness = brightness / 100f
         }
     }
 

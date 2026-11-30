@@ -2,6 +2,7 @@ package io.github.monthbirdapp.wallcal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.monthbirdapp.wallcal.data.ViewMode
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import java.time.LocalDate
 import java.time.YearMonth
@@ -57,14 +59,37 @@ fun CalendarScreen(vm: WallCalViewModel) {
     val selected by vm.selectedDay.collectAsState()
     val occurrences by vm.occurrences.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
+    val viewMode by vm.viewMode.collectAsState()
 
     val isLandscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
+    val week = selected.minusDays(
+        (selected.dayOfWeek.value - java.time.temporal.WeekFields.of(Locale.getDefault()).firstDayOfWeek.value + 7) % 7L
+    )
+
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        MonthHeader(month, refreshing, vm::prevMonth, vm::nextMonth, vm::goToday)
+        MonthHeader(
+            month = month,
+            weekStart = week,
+            viewMode = viewMode,
+            refreshing = refreshing,
+            onPrev = { if (viewMode == ViewMode.MONTH) vm.prevMonth() else vm.prevWeek() },
+            onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() },
+            onToday = vm::goToday,
+            onMode = vm::setViewMode,
+        )
         Spacer(Modifier.height(8.dp))
-        if (isLandscape) {
+        if (viewMode == ViewMode.WEEK) {
+            WeekView(
+                weekStart = week,
+                occurrences = occurrences,
+                selected = selected,
+                today = LocalDate.now(),
+                onSelect = vm::select,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (isLandscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(2f)) {
                     WeekdaysHeader()
@@ -89,17 +114,25 @@ fun CalendarScreen(vm: WallCalViewModel) {
 @Composable
 private fun MonthHeader(
     month: YearMonth,
+    weekStart: LocalDate,
+    viewMode: ViewMode,
     refreshing: Boolean,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
+    onMode: (ViewMode) -> Unit,
 ) {
-    val title = month.atDay(1).format(
-        java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
-    )
+    val title = if (viewMode == ViewMode.WEEK) {
+        val weekEnd = weekStart.plusDays(6)
+        "${weekStart.monthValue}/${weekStart.dayOfMonth} – ${weekEnd.monthValue}/${weekEnd.dayOfMonth}"
+    } else {
+        month.atDay(1).format(
+            java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+        )
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrev) {
-            Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
+            Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "Previous")
         }
         Text(
             title,
@@ -109,7 +142,26 @@ private fun MonthHeader(
             textAlign = TextAlign.Center,
         )
         IconButton(onClick = onNext) {
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "Next month")
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "Next")
+        }
+        // View mode toggle — same setting the LAN protocol can change.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            listOf(ViewMode.MONTH to "Month", ViewMode.WEEK to "Week").forEach { (mode, label) ->
+                val active = mode == viewMode
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable { onMode(mode) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
         Text(
             if (refreshing) "…" else "Today",

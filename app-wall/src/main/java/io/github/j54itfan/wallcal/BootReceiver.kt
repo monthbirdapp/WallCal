@@ -14,5 +14,7 @@ class BootReceiver : BroadcastReceiver() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
+        // AlarmManager registrations do not survive power-off.
+        io.github.monthbirdapp.wallcal.data.ReminderScheduler.onAppEvent(context)
     }
 }

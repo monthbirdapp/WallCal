@@ -13,6 +13,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         val ok = IcsRepository.get(applicationContext).refreshAll(force = false)
+        // Feeds may have changed: reminder alarms are re-derived from cache.
+        ReminderScheduler.reschedule(applicationContext)
         return if (ok) Result.success() else Result.retry()
     }
 }

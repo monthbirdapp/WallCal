@@ -192,6 +192,13 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Reminders", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = st.remindersEnabled,
+                        onCheckedChange = { vm.setReminders(it) },
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("View", modifier = Modifier.width(110.dp))
                     listOf("month", "week").forEach { mode ->
                         val active = st.viewMode == mode

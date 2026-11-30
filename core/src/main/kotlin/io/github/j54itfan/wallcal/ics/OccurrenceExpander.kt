@@ -23,6 +23,10 @@ data class Occurrence(
     val endInstant: Instant?,
     /** Event zone for timed events (null for all-day / floating). */
     val zone: ZoneId?,
+    val description: String = "",
+    val location: String = "",
+    /** Reminder lead times in minutes before startInstant (multiple VALARMs); empty = none. */
+    val reminderMinutes: List<Int> = emptyList(),
 )
 
 object OccurrenceExpander {
@@ -84,6 +88,8 @@ object OccurrenceExpander {
                         Occurrence(
                             uid = event.uid, title = event.summary, day = day,
                             allDay = true, startInstant = null, endInstant = null, zone = null,
+                            description = event.description, location = event.location,
+                            reminderMinutes = emptyList(), // all-day v1: no timed anchor to remind on
                         )
                     )
                 }
@@ -251,6 +257,8 @@ object OccurrenceExpander {
                         Occurrence(
                             uid = event.uid, title = event.summary, day = day,
                             allDay = false, startInstant = start, endInstant = end, zone = zone,
+                            description = event.description, location = event.location,
+                            reminderMinutes = event.reminderMinutes,
                         )
                     )
                 }

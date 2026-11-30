@@ -64,6 +64,15 @@ fun CalendarScreen(vm: WallCalViewModel) {
     val isLandscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
+    // Event detail: tapping an occurrence in the day agenda opens the sheet.
+    val detailState = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Occurrence?>(null)
+    }
+    val detailFor = detailState.value
+    if (detailFor != null) {
+        EventDetailSheet(detailFor!!, onDismiss = { detailState.value = null })
+    }
+
     val week = selected.minusDays(
         (selected.dayOfWeek.value - java.time.temporal.WeekFields.of(Locale.getDefault()).firstDayOfWeek.value + 7) % 7L
     )
@@ -100,13 +109,17 @@ fun CalendarScreen(vm: WallCalViewModel) {
                     selected,
                     occurrences.filter { it.day == selected },
                     Modifier.weight(1f).fillMaxHeight(),
+                    onEventClick = { detailState.value = it },
                 )
             }
         } else {
             WeekdaysHeader()
             MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select)
             Spacer(Modifier.height(8.dp))
-            DayList(selected, occurrences.filter { it.day == selected }, Modifier.height(160.dp))
+            DayList(
+                selected, occurrences.filter { it.day == selected },
+                Modifier.height(160.dp), onEventClick = { detailState.value = it },
+            )
         }
     }
 }
@@ -241,7 +254,12 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun DayList(day: LocalDate, occurrences: List<Occurrence>, modifier: Modifier) {
+private fun DayList(
+    day: LocalDate,
+    occurrences: List<Occurrence>,
+    modifier: Modifier,
+    onEventClick: (Occurrence) -> Unit,
+) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -263,7 +281,14 @@ private fun DayList(day: LocalDate, occurrences: List<Occurrence>, modifier: Mod
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     occurrences.forEach { occ ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onEventClick(occ) }
+                                .padding(vertical = 4.dp),
+                        ) {
                             Box(
                                 Modifier
                                     .size(6.dp)
@@ -276,9 +301,76 @@ private fun DayList(day: LocalDate, occurrences: List<Occurrence>, modifier: Mod
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (occ.reminderMinutes.isNotEmpty()) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "🔔",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Full event details for one occurrence: time range, location, description. */
+@Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+private fun EventDetailSheet(occ: Occurrence, onDismiss: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            Text(
+                occ.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (occ.allDay) {
+                    occ.day.toString()
+                } else {
+                    val zone = occ.zone ?: java.time.ZoneId.systemDefault()
+                    val start = occ.startInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
+                    val end = occ.endInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
+                    buildString {
+                        append(occ.day).append(' ')
+                        if (start != null) append(String.format("%02d:%02d", start.hour, start.minute))
+                        if (end != null && end != start) {
+                            append(" – ")
+                            if (!end.toLocalDate().equals(start?.toLocalDate())) {
+                                append(end.toLocalDate()).append(' ')
+                            }
+                            append(String.format("%02d:%02d", end.hour, end.minute))
+                        }
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (occ.location.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text("Location", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(occ.location, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (occ.description.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text("Notes", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(occ.description, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (occ.reminderMinutes.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Reminders: " + occ.reminderMinutes.sorted().joinToString(", ") {
+                        if (it >= 60 && it % 60 == 0) "${it / 60} h" else "$it min"
+                    } + " before",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

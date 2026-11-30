@@ -28,6 +28,7 @@ data class DeviceStatus(
     val keepScreenOn: Boolean,
     val brightness: Int,
     val viewMode: String,
+    val remindersEnabled: Boolean,
     val feeds: List<String>,
     val lastSync: Long,
 )
@@ -166,6 +167,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     keepScreenOn = reported.getBoolean("keep_screen_on"),
                     brightness = reported.optInt("brightness", 100),
                     viewMode = reported.optString("view_mode", "month"),
+                    remindersEnabled = reported.optBoolean("reminders_enabled", true),
                     feeds = reported.getJSONArray("feeds").let { arr ->
                         (0 until arr.length()).map { arr.getString(it) }
                     },
@@ -192,6 +194,13 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     fun setViewMode(mode: String) {
         val device = _selected.value ?: return
         post(device, "/settings", JSONObject().put("desired", JSONObject().put("view_mode", mode))) {
+            refreshStatus()
+        }
+    }
+
+    fun setReminders(enabled: Boolean) {
+        val device = _selected.value ?: return
+        post(device, "/settings", JSONObject().put("desired", JSONObject().put("reminders_enabled", enabled))) {
             refreshStatus()
         }
     }

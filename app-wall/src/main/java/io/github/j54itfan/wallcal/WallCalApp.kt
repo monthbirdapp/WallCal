@@ -44,6 +44,7 @@ class WallCalApp : Application() {
         }.getOrNull()
         if (role == ROLE_WALL) startLanControl()
         applyHomeAlias(role == ROLE_WALL)
+        io.github.monthbirdapp.wallcal.data.ReminderScheduler.onAppEvent(this)
     }
 
     /**

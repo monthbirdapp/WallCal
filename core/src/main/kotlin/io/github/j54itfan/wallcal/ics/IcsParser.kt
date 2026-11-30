@@ -49,6 +49,10 @@ data class IcsEvent(
     val rrule: Rrule?,
     val exDates: List<DtValue>,
     val isOverride: Boolean,
+    val description: String = "",
+    val location: String = "",
+    /** Lead times in minutes from each supported VALARM (multiple reminders per event). */
+    val reminderMinutes: List<Int> = emptyList(),
 )
 
 class IcsParseException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -147,7 +151,47 @@ object IcsParser {
             rrule = rruleRaw?.let { parseRrule(it) },
             exDates = exDates,
             isOverride = isOverride,
+            description = unescape(byName["DESCRIPTION"]?.firstOrNull()?.value ?: ""),
+            location = unescape(byName["LOCATION"]?.firstOrNull()?.value ?: ""),
+            reminderMinutes = byName["TRIGGER"]
+                ?.mapNotNull { parseReminderTrigger(it.value) }
+                ?.distinct()
+                ?: emptyList(),
         )
+    }
+
+    /**
+     * VALARM TRIGGER as minutes before the event. v1 supports only negative
+     * durations (-PT15M, -PT1H30M, -P1D); absolute DATE-TIME triggers and
+     * after-the-fact triggers return null (no reminder for that VALARM).
+     */
+    fun parseReminderTrigger(raw: String): Int? {
+        val v = raw.trim().uppercase()
+        if (!v.startsWith("-P")) return null
+        var total = 0L
+        var number = 0L
+        var sawNumber = false
+        var inTime = false
+        for (c in v.substring(2)) {
+            when (c) {
+                'P' -> return null
+                'T' -> inTime = true
+                in '0'..'9' -> { number = number * 10 + (c - '0'); sawNumber = true }
+                'W' -> { total += number * 7 * 24 * 60; number = 0; sawNumber = false }
+                'D' -> { total += number * 24 * 60; number = 0; sawNumber = false }
+                'H' -> { if (!inTime) return null; total += number * 60; number = 0; sawNumber = false }
+                'M' -> {
+                    // Bare "M" before T is a month in the date part — unsupported.
+                    if (!inTime) return null
+                    total += number; number = 0; sawNumber = false
+                }
+                'S' -> return null // sub-minute precision: not schedulable at minute granularity
+                else -> return null
+            }
+        }
+        if (sawNumber) return null // trailing number without a unit suffix
+        val minutes = total
+        return if (minutes in 1..60L * 24 * 7) minutes.toInt() else null
     }
 
     fun parseRrule(raw: String): Rrule {

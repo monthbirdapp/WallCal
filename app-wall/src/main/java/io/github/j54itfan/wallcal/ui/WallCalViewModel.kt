@@ -59,6 +59,13 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val role: StateFlow<String?> = settings.roleFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val reminders: StateFlow<Boolean> = settings.remindersFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** True until the wall-role first-run wizard is completed or skipped. */
+    val wizardDone: StateFlow<Boolean> = settings.wizardDoneFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val refreshTick = MutableStateFlow(0L)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -102,6 +109,10 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.refreshAll(force = true) }
             refreshTick.value = System.currentTimeMillis()
+            // Feed content may have changed: reminder alarms re-derive from cache.
+            runCatching {
+                io.github.monthbirdapp.wallcal.data.ReminderScheduler.reschedule(getApplication())
+            }
             _refreshing.value = false
         }
     }
@@ -134,6 +145,17 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSkin(id: String) {
         viewModelScope.launch { settings.setSkin(id) }
+    }
+
+    fun setReminders(enabled: Boolean) {
+        viewModelScope.launch {
+            settings.setReminders(enabled)
+            io.github.monthbirdapp.wallcal.data.ReminderScheduler.reschedule(getApplication())
+        }
+    }
+
+    fun completeWizard() {
+        viewModelScope.launch { settings.setWizardDone() }
     }
 
     fun setRole(role: String) {

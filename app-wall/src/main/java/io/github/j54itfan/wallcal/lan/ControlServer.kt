@@ -62,7 +62,7 @@ class ControlServer(
     }
 
     private fun status(): Response {
-        val (feeds, keepScreenOn, lastSync, brightness, viewMode, skin) = runBlocking {
+        val (feeds, keepScreenOn, lastSync, brightness, viewMode, skin, reminders) = runBlocking {
             runCatching {
                 SuspendedState(
                     repo.feedsFlow.first(),
@@ -71,6 +71,7 @@ class ControlServer(
                     settings.brightnessFlow.first(),
                     settings.viewModeFlow.first(),
                     settings.skinFlow.first(),
+                    settings.remindersFlow.first(),
                 )
             }.getOrDefault(SuspendedState())
         }
@@ -82,6 +83,7 @@ class ControlServer(
                 .put("brightness", brightness)
                 .put("view_mode", viewMode.name.lowercase())
                 .put("skin", skin)
+                .put("reminders_enabled", reminders)
                 .put("feeds", JSONArray(feeds))
                 .put("last_sync", lastSync)
                 .put("uptime_ms", System.currentTimeMillis() - bootTime))
@@ -95,6 +97,7 @@ class ControlServer(
         val brightness: Int = SettingsStore.DEFAULT_BRIGHTNESS,
         val viewMode: ViewMode = ViewMode.MONTH,
         val skin: String = "classic",
+        val reminders: Boolean = true,
     )
 
     private fun applySettings(body: JSONObject): Response {
@@ -117,6 +120,11 @@ class ControlServer(
             val skin = io.github.monthbirdapp.wallcal.ui.theme.Skin.entries
                 .firstOrNull { it.name == raw } ?: return badRequest("unknown skin")
             runBlocking { settings.setSkin(skin.name.lowercase()) }
+        }
+        if (desired.has("reminders_enabled")) {
+            val value = desired.getBoolean("reminders_enabled")
+            runBlocking { settings.setReminders(value) }
+            appScope.launch { io.github.monthbirdapp.wallcal.data.ReminderScheduler.reschedule(context) }
         }
         bumpRevision()
         return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))

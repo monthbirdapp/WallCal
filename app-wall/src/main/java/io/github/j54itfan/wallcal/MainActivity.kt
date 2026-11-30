@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -85,7 +86,15 @@ private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
     val role by vm.role.collectAsState()
     WallCalTheme(skin = Skin.from(skin)) {
         when (role) {
-            WallCalApp.ROLE_WALL -> WallRoleScreen(vm)
+            WallCalApp.ROLE_WALL -> {
+                val wizardDone by vm.wizardDone.collectAsState()
+                val feeds by vm.feeds.collectAsState()
+                if (!wizardDone && feeds.isEmpty()) {
+                    FirstRunWizard(vm)
+                } else {
+                    WallRoleScreen(vm)
+                }
+            }
             WallCalApp.ROLE_CONTROL -> {
                 val controlVm: ControlViewModel = viewModel()
                 ControlScreen(controlVm)
@@ -130,6 +139,51 @@ private fun RoleCard(title: String, body: String, onClick: () -> Unit) {
             Spacer(Modifier.height(Spacing.s))
             Text(body, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Wall role, first run: paste a calendar link to get content on the wall.
+ *  Skippable — the calendar is usable without any feed. */
+@Composable
+private fun FirstRunWizard(vm: WallCalViewModel) {
+    var url by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Column(
+        Modifier.fillMaxSize().padding(Spacing.xl).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterVertically),
+    ) {
+        Text("Welcome to your wall calendar", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Paste a read-only calendar link (Google Calendar → Settings → your calendar → " +
+                "\"Secret address in iCal format\"), or skip and add one later in Settings.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it; error = null },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("ICS / iCal URL") },
+            isError = error != null,
+            supportingText = { error?.let { Text(it) } },
+        )
+        Row {
+            androidx.compose.material3.Button(
+                onClick = {
+                    val trimmed = url.trim()
+                    if (trimmed.isEmpty() || !trimmed.startsWith("http")) {
+                        error = "Enter an https:// link to an .ics calendar"
+                    } else {
+                        vm.addFeed(trimmed)
+                        vm.completeWizard()
+                    }
+                },
+            ) { Text("Add calendar") }
+            Spacer(Modifier.width(Spacing.m))
+            TextButton(onClick = { vm.completeWizard() }) { Text("Skip for now") }
         }
     }
 }
@@ -191,8 +245,27 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
 @Composable
 private fun SettingsScreen(vm: WallCalViewModel) {
     val role by vm.role.collectAsState()
+    val reminders by vm.reminders.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         FeedsScreen(vm)
+        Spacer(Modifier.height(Spacing.m))
+        Row(
+            Modifier.padding(horizontal = Spacing.l),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Event reminders", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Notify before events that set an alarm in the calendar file",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = reminders,
+                onCheckedChange = { vm.setReminders(it) },
+            )
+        }
         Spacer(Modifier.height(Spacing.m))
         PairingCard()
         Spacer(Modifier.height(Spacing.m))

@@ -31,6 +31,8 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_VIEW_MODE = stringPreferencesKey("view_mode")
         private val KEY_SKIN = stringPreferencesKey("skin")
         private val KEY_ROLE = stringPreferencesKey("role")
+        private val KEY_REMINDERS = booleanPreferencesKey("reminders")
+        private val KEY_WIZARD_DONE = booleanPreferencesKey("wizard_done")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -77,8 +79,26 @@ class SettingsStore private constructor(private val context: Context) {
         prefs[KEY_ROLE]
     }
 
+    /** Event reminders (VALARM-driven notifications); also settable over the LAN protocol. */
+    val remindersFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_REMINDERS] ?: true
+    }
+
+    /** First-run wizard completed (only the wall role shows one). */
+    val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WIZARD_DONE] ?: false
+    }
+
     suspend fun setRole(role: String) {
         context.dataStore.edit { it[KEY_ROLE] = role }
+    }
+
+    suspend fun setReminders(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_REMINDERS] = enabled }
+    }
+
+    suspend fun setWizardDone() {
+        context.dataStore.edit { it[KEY_WIZARD_DONE] = true }
     }
 
     suspend fun setSkin(id: String) {

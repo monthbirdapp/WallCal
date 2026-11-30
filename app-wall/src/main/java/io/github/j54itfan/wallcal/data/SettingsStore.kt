@@ -30,6 +30,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_BRIGHTNESS = intPreferencesKey("brightness")
         private val KEY_VIEW_MODE = stringPreferencesKey("view_mode")
         private val KEY_SKIN = stringPreferencesKey("skin")
+        private val KEY_ROLE = stringPreferencesKey("role")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -69,6 +70,15 @@ class SettingsStore private constructor(private val context: Context) {
     /** Skin id; unknown values fall back to CLASSIC. */
     val skinFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[KEY_SKIN] ?: "classic"
+    }
+
+    /** Device role chosen at first run: "wall" | "control" | null (not chosen). */
+    val roleFlow: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_ROLE]
+    }
+
+    suspend fun setRole(role: String) {
+        context.dataStore.edit { it[KEY_ROLE] = role }
     }
 
     suspend fun setSkin(id: String) {

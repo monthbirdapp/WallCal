@@ -55,6 +55,10 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val skin: StateFlow<String> = settings.skinFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "classic")
 
+    /** Device role ("wall" / "control" / null until first-run onboarding). */
+    val role: StateFlow<String?> = settings.roleFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val refreshTick = MutableStateFlow(0L)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -130,6 +134,18 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setSkin(id: String) {
         viewModelScope.launch { settings.setSkin(id) }
+    }
+
+    fun setRole(role: String) {
+        viewModelScope.launch {
+            settings.setRole(role)
+            val app = getApplication<android.app.Application>() as io.github.monthbirdapp.wallcal.WallCalApp
+            app.ensureLanControl(role == io.github.monthbirdapp.wallcal.WallCalApp.ROLE_WALL)
+        }
+    }
+
+    fun clearRole() {
+        viewModelScope.launch { settings.setRole("") }
     }
 
     /** Week-mode navigation: slide the whole 7-day window. */

@@ -29,4 +29,3 @@ dependencyResolutionManagement {
 rootProject.name = "WallCal"
 include(":core")
 include(":app-wall")
-include(":app-control")

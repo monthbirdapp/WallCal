@@ -21,11 +21,22 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- Settable as the device home screen (wall unit = the desktop) -->
+            </intent-filter>
+        </activity>
+
+        <!-- Home-screen eligibility, toggled at runtime by role: enabled only
+             while this device acts as the wall unit (see WallCalApp). -->
+        <activity-alias
+            android:name=".WallLauncherAlias"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <receiver
             android:name=".BootReceiver"

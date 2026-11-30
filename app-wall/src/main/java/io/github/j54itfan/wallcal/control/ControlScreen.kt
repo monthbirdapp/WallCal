@@ -1,8 +1,5 @@
 package io.github.monthbirdapp.wallcal.control
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,24 +37,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.monthbirdapp.wallcal.control.ui.theme.WallCalTheme
+
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            WallCalTheme {
-                ControlScreen()
-            }
-        }
-    }
-}
-
 @Composable
-private fun ControlScreen(vm: ControlViewModel = viewModel()) {
+internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { vm.startDiscovery(context) }
 

@@ -5,16 +5,29 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,13 +35,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.monthbirdapp.wallcal.control.ControlScreen
+import io.github.monthbirdapp.wallcal.control.ControlViewModel
 import io.github.monthbirdapp.wallcal.ui.CalendarScreen
 import io.github.monthbirdapp.wallcal.ui.FeedsScreen
 import io.github.monthbirdapp.wallcal.ui.WallCalViewModel
 import io.github.monthbirdapp.wallcal.ui.theme.Skin
+import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import io.github.monthbirdapp.wallcal.ui.theme.WallCalTheme
 
 class MainActivity : ComponentActivity() {
@@ -58,34 +76,85 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
     val skin by vm.skin.collectAsState()
+    val role by vm.role.collectAsState()
     WallCalTheme(skin = Skin.from(skin)) {
-        val keepScreenOn by vm.keepScreenOn.collectAsState()
-        val brightness by vm.brightness.collectAsState()
-        val context = LocalContext.current
-        LaunchedEffect(keepScreenOn) {
-            val window = (context as? Activity)?.window ?: return@LaunchedEffect
-            if (keepScreenOn) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        when (role) {
+            WallCalApp.ROLE_WALL -> WallRoleScreen(vm)
+            WallCalApp.ROLE_CONTROL -> {
+                val controlVm: ControlViewModel = viewModel()
+                ControlScreen(controlVm)
             }
+            else -> OnboardingScreen(vm)
         }
-        // Brightness is app-level (window attribute): no system permission needed,
-        // and the LAN protocol / on-device settings both drive it through the ViewModel.
-        LaunchedEffect(brightness) {
-            val window = (context as? Activity)?.window ?: return@LaunchedEffect
-            window.attributes = window.attributes.apply {
-                screenBrightness = brightness / 100f
-            }
-        }
-        CalendarTabs(vm)
     }
 }
-@Composable
-private fun CalendarTabs(vm: WallCalViewModel) {
-    var screen by rememberSaveable { mutableStateOf("calendar") }
 
-    Scaffold(        bottomBar = {
+/** First run: pick this device's role. Persisted; re-purposable from Settings later. */
+@Composable
+private fun OnboardingScreen(vm: WallCalViewModel) {
+    Column(
+        Modifier.fillMaxSize().padding(Spacing.xl).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Spacing.l, Alignment.CenterVertically),
+    ) {
+        Text("WallCal", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Which device is this?",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(Spacing.m))
+        RoleCard(
+            title = "Wall calendar",
+            body = "This tablet stays on the wall and shows the calendar. Other devices can control it over Wi-Fi.",
+            onClick = { vm.setRole(WallCalApp.ROLE_WALL) },
+        )
+        RoleCard(
+            title = "Phone controller",
+            body = "This phone finds wall calendars on the network and controls their settings and subscriptions.",
+            onClick = { vm.setRole(WallCalApp.ROLE_CONTROL) },
+        )
+    }
+}
+
+@Composable
+private fun RoleCard(title: String, body: String, onClick: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Column(Modifier.padding(Spacing.l)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(Spacing.s))
+            Text(body, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Wall-unit role: kiosk flags + calendar tabs. */
+@Composable
+private fun WallRoleScreen(vm: WallCalViewModel) {
+    val keepScreenOn by vm.keepScreenOn.collectAsState()
+    val brightness by vm.brightness.collectAsState()
+    val context = LocalContext.current
+
+    LaunchedEffect(keepScreenOn) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        if (keepScreenOn) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+    // Brightness is app-level (window attribute): no system permission needed,
+    // and the LAN protocol / on-device settings both drive it through the ViewModel.
+    LaunchedEffect(brightness) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        window.attributes = window.attributes.apply {
+            screenBrightness = brightness / 100f
+        }
+    }
+
+    var screen by rememberSaveable { mutableStateOf("calendar") }
+    Scaffold(
+        bottomBar = {
             NavigationBar {
                 NavigationBarItem(
                     selected = screen == "calendar",
@@ -94,8 +163,8 @@ private fun CalendarTabs(vm: WallCalViewModel) {
                     label = { Text("Calendar") },
                 )
                 NavigationBarItem(
-                    selected = screen == "feeds",
-                    onClick = { screen = "feeds" },
+                    selected = screen == "settings",
+                    onClick = { screen = "settings" },
                     icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
                     label = { Text("Settings") },
                 )
@@ -106,8 +175,27 @@ private fun CalendarTabs(vm: WallCalViewModel) {
             if (screen == "calendar") {
                 CalendarScreen(vm)
             } else {
-                FeedsScreen(vm)
+                SettingsScreen(vm)
             }
+        }
+    }
+}
+
+/** Settings tab: everything local, plus re-purpose the device role. */
+@Composable
+private fun SettingsScreen(vm: WallCalViewModel) {
+    val role by vm.role.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        FeedsScreen(vm)
+        Spacer(Modifier.height(Spacing.m))
+        Row(Modifier.padding(horizontal = Spacing.l)) {
+            Text(
+                "This device is: " + if (role == WallCalApp.ROLE_WALL) "wall calendar" else "controller",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { vm.clearRole() }) { Text("Change role") }
         }
     }
 }

@@ -14,6 +14,7 @@ import io.github.monthbirdapp.wallcal.lan.ControlServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 class WallCalApp : Application() {
@@ -24,22 +25,58 @@ class WallCalApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val request = PeriodicWorkRequestBuilder<RefreshWorker>(6, TimeUnit.HOURS)
-            .setConstraints(
-                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-            )
-            .build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "feed-refresh",
             ExistingPeriodicWorkPolicy.KEEP,
-            request,
+            PeriodicWorkRequestBuilder<RefreshWorker>(6, TimeUnit.HOURS)
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                )
+                .build(),
         )
 
-        startLanControl()
+        // Only the wall unit serves the LAN control API. Role is picked at
+        // first run and stable afterwards, so a synchronous read is safe here.
+        val role = runCatching {
+            kotlinx.coroutines.runBlocking {
+                io.github.monthbirdapp.wallcal.data.SettingsStore.get(this@WallCalApp).roleFlow.first()
+            }
+        }.getOrNull()
+        if (role == ROLE_WALL) startLanControl()
+        applyHomeAlias(role == ROLE_WALL)
+    }
+
+    /**
+     * Called when the role is (re-)chosen mid-session: starts the LAN control
+     * API if now a wall unit, no-op if already serving or still a controller.
+     */
+    fun ensureLanControl(wall: Boolean) {
+        applyHomeAlias(wall)
+        if (wall && !lanStarted) startLanControl()
+    }
+
+    @Volatile
+    private var lanStarted = false
+
+    /**
+     * Home-screen eligibility is an activity-alias so it can be toggled at
+     * runtime: wall role = eligible as desktop; controller role = hidden from
+     * the home picker.
+     */
+    fun applyHomeAlias(wall: Boolean) {
+        runCatching {
+            packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(this, "io.github.monthbirdapp.wallcal.WallLauncherAlias"),
+                if (wall) android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                android.content.pm.PackageManager.DONT_KILL_APP,
+            )
+        }
     }
 
     /** Brings up the LAN control API and advertises it over mDNS. */
     private fun startLanControl() {
+        lanStarted = true
         val server = ControlServer(this, appScope)
         runCatching { server.startServing() }
             .onFailure { android.util.Log.w("WallCal", "control server failed to start", it); return }
@@ -64,5 +101,7 @@ class WallCalApp : Application() {
 
     companion object {
         const val SERVICE_TYPE = "_wallcal._tcp."
+        const val ROLE_WALL = "wall"
+        const val ROLE_CONTROL = "control"
     }
 }

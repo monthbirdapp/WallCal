@@ -29,6 +29,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_LAST_SYNC = longPreferencesKey("last_sync")
         private val KEY_BRIGHTNESS = intPreferencesKey("brightness")
         private val KEY_VIEW_MODE = stringPreferencesKey("view_mode")
+        private val KEY_SKIN = stringPreferencesKey("skin")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -63,6 +64,15 @@ class SettingsStore private constructor(private val context: Context) {
 
     val viewModeFlow: Flow<ViewMode> = context.dataStore.data.map { prefs ->
         ViewMode.from(prefs[KEY_VIEW_MODE])
+    }
+
+    /** Skin id; unknown values fall back to CLASSIC. */
+    val skinFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SKIN] ?: "classic"
+    }
+
+    suspend fun setSkin(id: String) {
+        context.dataStore.edit { it[KEY_SKIN] = id }
     }
 
     suspend fun setFeeds(feeds: List<String>) {

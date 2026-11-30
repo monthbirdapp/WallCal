@@ -62,7 +62,7 @@ class ControlServer(
     }
 
     private fun status(): Response {
-        val (feeds, keepScreenOn, lastSync, brightness, viewMode) = runBlocking {
+        val (feeds, keepScreenOn, lastSync, brightness, viewMode, skin) = runBlocking {
             runCatching {
                 SuspendedState(
                     repo.feedsFlow.first(),
@@ -70,6 +70,7 @@ class ControlServer(
                     settings.lastSyncFlow.first(),
                     settings.brightnessFlow.first(),
                     settings.viewModeFlow.first(),
+                    settings.skinFlow.first(),
                 )
             }.getOrDefault(SuspendedState())
         }
@@ -80,6 +81,7 @@ class ControlServer(
                 .put("keep_screen_on", keepScreenOn)
                 .put("brightness", brightness)
                 .put("view_mode", viewMode.name.lowercase())
+                .put("skin", skin)
                 .put("feeds", JSONArray(feeds))
                 .put("last_sync", lastSync)
                 .put("uptime_ms", System.currentTimeMillis() - bootTime))
@@ -92,6 +94,7 @@ class ControlServer(
         val lastSync: Long = 0L,
         val brightness: Int = SettingsStore.DEFAULT_BRIGHTNESS,
         val viewMode: ViewMode = ViewMode.MONTH,
+        val skin: String = "classic",
     )
 
     private fun applySettings(body: JSONObject): Response {
@@ -108,6 +111,12 @@ class ControlServer(
         if (desired.has("view_mode")) {
             val mode = ViewMode.from(desired.optString("view_mode"))
             runBlocking { settings.setViewMode(mode) }
+        }
+        if (desired.has("skin")) {
+            val raw = desired.optString("skin", "classic").uppercase()
+            val skin = io.github.monthbirdapp.wallcal.ui.theme.Skin.entries
+                .firstOrNull { it.name == raw } ?: return badRequest("unknown skin")
+            runBlocking { settings.setSkin(skin.name.lowercase()) }
         }
         bumpRevision()
         return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))

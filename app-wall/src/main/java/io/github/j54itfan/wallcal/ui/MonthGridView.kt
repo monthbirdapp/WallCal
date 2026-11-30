@@ -41,10 +41,6 @@ class MonthGridView(context: Context) : View(context) {
 
     companion object {
         private const val COLS = 7
-        private val FEED_COLORS = intArrayOf(
-            0xFF9A5B2B.toInt(), 0xFF2B6C9A.toInt(), 0xFF4C9A2B.toInt(),
-            0xFF8A2B9A.toInt(), 0xFF9A2B45.toInt(), 0xFF2B9A8A.toInt(),
-        )
     }
 
     var listener: Listener? = null
@@ -65,21 +61,19 @@ class MonthGridView(context: Context) : View(context) {
     private var todayBg = 0xFFE7F2EC.toInt()
     private var onBg = 0xFF1C1B1F.toInt()
     private var baseColor = 0xFF1C1B1F.toInt()
+    private var dotColors = intArrayOf()
 
-    /** Dark-theme variant of the fixed palette; set before setModel. */
-    fun setDarkTheme(dark: Boolean) {
-        if (dark) {
-            selectedBg = 0xFF4F378B.toInt()
-            todayBg = 0xFF3A4A42.toInt()
-            onBg = 0xFFE6E0E9.toInt()
-            baseColor = 0xFFE6E0E9.toInt()
-        } else {
-            selectedBg = 0xFFE8DEFF.toInt()
-            todayBg = 0xFFE7F2EC.toInt()
-            onBg = 0xFF1C1B1F.toInt()
-            baseColor = 0xFF1C1B1F.toInt()
-        }
+    /**
+     * Whole palette from the design tokens (same spec the Compose skin uses).
+     * Skinning the classic View is therefore a data swap, never a code change.
+     */
+    fun setPalette(p: io.github.monthbirdapp.wallcal.ui.theme.GridPalette) {
+        selectedBg = p.selectedBg
+        todayBg = p.todayBg
+        onBg = p.onFill
+        baseColor = p.text
         textPaint.color = baseColor
+        dotColors = p.dots.toIntArray()
         invalidate()
     }
 
@@ -127,13 +121,13 @@ class MonthGridView(context: Context) : View(context) {
                 canvas.drawText(day.toString(), cx, cy + textSize / 3f, textPaint)
 
                 val dots = m.dots[day]
-                if (!dots.isNullOrEmpty()) {
+                if (!dots.isNullOrEmpty() && dotColors.isNotEmpty()) {
                     val count = min(dots.size, 3)
                     val spacing = dotRadius * 3f
                     val startX = cx - (count - 1) * spacing / 2f
                     val dotY = cy + textSize / 2f + dotRadius * 2.2f
                     for (i in 0 until count) {
-                        dotPaint.color = FEED_COLORS[dots[i].mod(FEED_COLORS.size)]
+                        dotPaint.color = dotColors[dots[i].mod(dotColors.size)]
                         canvas.drawCircle(startX + i * spacing, dotY, dotRadius, dotPaint)
                     }
                 }

@@ -214,12 +214,15 @@ private fun MonthGrid(
     // Hot path: one traditional View, a single onDraw over ~42 cells — no
     // recomposition, no JIT-bound framework machinery on low-end devices.
     // State still flows from the ViewModel; this View only projects it.
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    // Palette comes from the design tokens so skins propagate here too.
+    val palette = io.github.monthbirdapp.wallcal.ui.theme.gridPaletteOf(
+        io.github.monthbirdapp.wallcal.ui.theme.LocalAppPalette.current
+    )
     AndroidView(
         modifier = modifier,
         factory = { context -> MonthGridView(context) },
         update = { view ->
-            view.setDarkTheme(isDark)
+            view.setPalette(palette)
             // Re-set each update so the closure always sees the current month.
             view.listener = object : MonthGridView.Listener {
                 override fun onDaySelected(day: Int) = onSelect(month.atDay(day))

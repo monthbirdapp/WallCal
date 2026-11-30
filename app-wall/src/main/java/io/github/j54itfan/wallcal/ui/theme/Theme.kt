@@ -2,20 +2,25 @@ package io.github.monthbirdapp.wallcal.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 
-private val LightColors = lightColorScheme()
-private val DarkColors = darkColorScheme()
+/** Active palette; renderers outside MaterialTheme's tree read it from here. */
+val LocalAppPalette = staticCompositionLocalOf { Skin.CLASSIC.spec.light }
 
 @Composable
 fun WallCalTheme(
+    skin: Skin = Skin.CLASSIC,
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
+    val palette = if (darkTheme) skin.spec.dark else skin.spec.light
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        content = content,
+        colorScheme = colorSchemeOf(palette, darkTheme),
+        content = {
+            androidx.compose.runtime.CompositionLocalProvider(LocalAppPalette provides palette) {
+                content()
+            }
+        },
     )
 }

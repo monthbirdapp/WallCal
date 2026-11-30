@@ -1,5 +1,6 @@
 package io.github.monthbirdapp.wallcal.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +44,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
     val lastSync by vm.lastSync.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val brightness by vm.brightness.collectAsState()
+    val skin by vm.skin.collectAsState()
     var newUrl by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -139,6 +141,24 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 modifier = Modifier.width(48.dp),
                 textAlign = TextAlign.End,
             )
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Skin", modifier = Modifier.width(110.dp))
+            listOf(
+                io.github.monthbirdapp.wallcal.ui.theme.Skin.CLASSIC,
+                io.github.monthbirdapp.wallcal.ui.theme.Skin.MONO,
+            ).forEach { s ->
+                Text(
+                    s.spec.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (s.name == skin) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clickable { vm.setSkin(s.name.lowercase()) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }

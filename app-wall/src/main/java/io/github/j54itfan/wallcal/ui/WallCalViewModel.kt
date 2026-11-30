@@ -51,6 +51,10 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val viewMode: StateFlow<ViewMode> = settings.viewModeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewMode.MONTH)
 
+    /** Skin id string ("classic" / "mono"); resolved to [Skin] in the UI layer. */
+    val skin: StateFlow<String> = settings.skinFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "classic")
+
     private val refreshTick = MutableStateFlow(0L)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,6 +126,10 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setViewMode(mode: ViewMode) {
         viewModelScope.launch { settings.setViewMode(mode) }
+    }
+
+    fun setSkin(id: String) {
+        viewModelScope.launch { settings.setSkin(id) }
     }
 
     /** Week-mode navigation: slide the whole 7-day window. */

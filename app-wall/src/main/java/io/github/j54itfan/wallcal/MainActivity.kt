@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.monthbirdapp.wallcal.ui.CalendarScreen
 import io.github.monthbirdapp.wallcal.ui.FeedsScreen
 import io.github.monthbirdapp.wallcal.ui.WallCalViewModel
+import io.github.monthbirdapp.wallcal.ui.theme.Skin
 import io.github.monthbirdapp.wallcal.ui.theme.WallCalTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,9 +37,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         hideSystemBars()
         setContent {
-            WallCalTheme {
-                WallCalScreen()
-            }
+            WallCalScreen()
         }
     }
 
@@ -58,30 +57,35 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
-    val keepScreenOn by vm.keepScreenOn.collectAsState()
-    val brightness by vm.brightness.collectAsState()
-    val context = LocalContext.current
-    LaunchedEffect(keepScreenOn) {
-        val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        if (keepScreenOn) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    val skin by vm.skin.collectAsState()
+    WallCalTheme(skin = Skin.from(skin)) {
+        val keepScreenOn by vm.keepScreenOn.collectAsState()
+        val brightness by vm.brightness.collectAsState()
+        val context = LocalContext.current
+        LaunchedEffect(keepScreenOn) {
+            val window = (context as? Activity)?.window ?: return@LaunchedEffect
+            if (keepScreenOn) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         }
-    }
-    // Brightness is app-level (window attribute): no system permission needed,
-    // and the LAN protocol / on-device settings both drive it through the ViewModel.
-    LaunchedEffect(brightness) {
-        val window = (context as? Activity)?.window ?: return@LaunchedEffect
-        window.attributes = window.attributes.apply {
-            screenBrightness = brightness / 100f
+        // Brightness is app-level (window attribute): no system permission needed,
+        // and the LAN protocol / on-device settings both drive it through the ViewModel.
+        LaunchedEffect(brightness) {
+            val window = (context as? Activity)?.window ?: return@LaunchedEffect
+            window.attributes = window.attributes.apply {
+                screenBrightness = brightness / 100f
+            }
         }
+        CalendarTabs(vm)
     }
-
+}
+@Composable
+private fun CalendarTabs(vm: WallCalViewModel) {
     var screen by rememberSaveable { mutableStateOf("calendar") }
 
-    Scaffold(
-        bottomBar = {
+    Scaffold(        bottomBar = {
             NavigationBar {
                 NavigationBarItem(
                     selected = screen == "calendar",

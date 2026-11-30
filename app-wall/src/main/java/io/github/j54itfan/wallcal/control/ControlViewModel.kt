@@ -32,11 +32,13 @@ data class DeviceStatus(
     val lastSync: Long,
 )
 
-class ControlViewModel : ViewModel() {
+class ControlViewModel(app: android.app.Application) : androidx.lifecycle.AndroidViewModel(app) {
 
     companion object {
         private const val SERVICE_TYPE = "_wallcal._tcp."
         const val DEFAULT_PORT = 8734
+        private const val BOUND_PREFS = "bound_devices"
+        private const val BOUND_KEY = "devices"
     }
 
     private val client = OkHttpClient.Builder()
@@ -59,6 +61,50 @@ class ControlViewModel : ViewModel() {
 
     private var nsdManager: NsdManager? = null
     private val discovered = LinkedHashMap<String, WallDevice>()
+
+    /** Devices previously bound (QR scan / manual connect), kept across launches. */
+    private val _boundDevices = MutableStateFlow(loadBoundDevices())
+    val boundDevices: StateFlow<List<WallDevice>> = _boundDevices.asStateFlow()
+
+    private fun loadBoundDevices(): List<WallDevice> =
+        runCatching {
+            val prefs = getApplication<android.app.Application>()
+                .getSharedPreferences(BOUND_PREFS, Context.MODE_PRIVATE)
+            val arr = JSONArray(prefs.getString(BOUND_KEY, "[]") ?: "[]")
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                WallDevice(o.getString("name"), o.getString("host"), o.getInt("port"))
+            }
+        }.getOrDefault(emptyList())
+
+    private fun saveBoundDevices(devices: List<WallDevice>) {
+        runCatching {
+            val arr = JSONArray()
+            devices.forEach { arr.put(JSONObject().put("name", it.name).put("host", it.host).put("port", it.port)) }
+            getApplication<android.app.Application>()
+                .getSharedPreferences(BOUND_PREFS, Context.MODE_PRIVATE)
+                .edit().putString(BOUND_KEY, arr.toString()).apply()
+        }
+    }
+
+    /** Connects and remembers the device in the bound list (QR scan / manual entry). */
+    fun bind(host: String, port: Int, name: String = host) {
+        val device = WallDevice(name, host.trim(), port)
+        val updated = listOf(device) + _boundDevices.value.filter {
+            it.host != device.host || it.port != device.port
+        }
+        _boundDevices.value = updated
+        saveBoundDevices(updated)
+        _selected.value = device
+        refreshStatus()
+    }
+
+    fun unbind(device: WallDevice) {
+        val updated = _boundDevices.value.filter { it.host != device.host || it.port != device.port }
+        _boundDevices.value = updated
+        saveBoundDevices(updated)
+        if (_selected.value == device) clearSelection()
+    }
 
     /** Starts (or restarts) mDNS discovery. Call from the UI with a context. */
     fun startDiscovery(context: Context) {
@@ -95,9 +141,7 @@ class ControlViewModel : ViewModel() {
     fun connectTo(host: String, port: Int) {
         val h = host.trim()
         if (h.isEmpty()) return
-        val p = if (port in 1..65535) port else DEFAULT_PORT
-        _selected.value = WallDevice(h, h, p)
-        refreshStatus()
+        bind(h, if (port in 1..65535) port else DEFAULT_PORT)
     }
 
     fun select(device: WallDevice) {

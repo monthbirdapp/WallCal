@@ -33,15 +33,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.monthbirdapp.wallcal.control.ControlScreen
 import io.github.monthbirdapp.wallcal.control.ControlViewModel
+import io.github.monthbirdapp.wallcal.control.PairInfo
+import io.github.monthbirdapp.wallcal.control.localLanAddress
+import io.github.monthbirdapp.wallcal.control.qrBitmap
+import io.github.monthbirdapp.wallcal.lan.ControlServer
 import io.github.monthbirdapp.wallcal.ui.CalendarScreen
 import io.github.monthbirdapp.wallcal.ui.FeedsScreen
 import io.github.monthbirdapp.wallcal.ui.WallCalViewModel
@@ -185,8 +191,10 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
 @Composable
 private fun SettingsScreen(vm: WallCalViewModel) {
     val role by vm.role.collectAsState()
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         FeedsScreen(vm)
+        Spacer(Modifier.height(Spacing.m))
+        PairingCard()
         Spacer(Modifier.height(Spacing.m))
         Row(Modifier.padding(horizontal = Spacing.l)) {
             Text(
@@ -196,6 +204,46 @@ private fun SettingsScreen(vm: WallCalViewModel) {
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { vm.clearRole() }) { Text("Change role") }
+        }
+    }
+}
+
+/** Wall unit pairing: shows this device's LAN address as text and a QR code,
+ *  so a phone controller can bind without typing the IP. */
+@Composable
+private fun PairingCard() {
+    val address = remember { localLanAddress() }
+    Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
+        Column(Modifier.padding(Spacing.l)) {
+            Text("Pair a controller", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(Spacing.s))
+            if (address == null) {
+                Text(
+                    "No Wi-Fi network found — connect to Wi-Fi first.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    "On the phone controller, tap \"Scan QR code\" and point it here.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(Spacing.m))
+                val info = remember(address) { PairInfo(address, ControlServer.DEFAULT_PORT) }
+                val bmp = remember(info) { qrBitmap(info.encode(), 360) }
+                androidx.compose.foundation.Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "Pairing QR code for $address",
+                    modifier = Modifier.height(180.dp),
+                )
+                Spacer(Modifier.height(Spacing.s))
+                Text(
+                    "$address:${ControlServer.DEFAULT_PORT}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

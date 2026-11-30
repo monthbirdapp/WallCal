@@ -48,11 +48,20 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     LaunchedEffect(Unit) { vm.startDiscovery(context) }
 
     val devices by vm.devices.collectAsState()
+    val boundDevices by vm.boundDevices.collectAsState()
     val selected by vm.selected.collectAsState()
     val status by vm.status.collectAsState()
     val message by vm.message.collectAsState()
     var newUrl by remember { mutableStateOf("") }
     var manualHost by remember { mutableStateOf("") }
+
+    // QR pairing: scan the code shown on the wall unit's Settings tab.
+    val scanLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        com.journeyapps.barcodescanner.ScanContract()
+    ) { result ->
+        val pair = result.contents?.let { PairInfo.parse(it) }
+        if (pair != null) vm.bind(pair.host, pair.port)
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
 
@@ -65,20 +74,64 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
 
         if (selected == null) {
             Spacer(Modifier.height(16.dp))
-            Text("Looking for wall units on this network…",
-                style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Your wall units",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    scanLauncher.launch(
+                        com.journeyapps.barcodescanner.ScanOptions().apply {
+                            setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                            setPrompt("Scan the QR code on the wall unit")
+                            setBeepEnabled(false)
+                        }
+                    )
+                }) { Text("Scan QR code") }
+            }
             LazyColumn(Modifier.weight(1f)) {
-                items(devices) { device ->
+                items(boundDevices) { device ->
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         onClick = { vm.select(device) },
                     ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(device.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${device.host}:${device.port}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(device.name, style = MaterialTheme.typography.titleMedium)
+                                Text("${device.host}:${device.port}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { vm.unbind(device) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Unbind")
+                            }
+                        }
+                    }
+                }
+                val discoveredOnly = devices.filter { d ->
+                    boundDevices.none { it.host == d.host && it.port == d.port }
+                }
+                if (discoveredOnly.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Discovered on this network",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(discoveredOnly) { device ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            onClick = { vm.bind(device.host, device.port, device.name) },
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(device.name, style = MaterialTheme.typography.titleMedium)
+                                Text("${device.host}:${device.port}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 }

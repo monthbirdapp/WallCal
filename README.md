@@ -8,8 +8,7 @@ Two apps, one repository:
 | Module | What it is |
 |---|---|
 | `:core` | Pure JVM shared layer: time/event model, ICS parsing and recurrence expansion, DST policies. Conformance-tested against the public vectors from [device-calendar-core](https://github.com/monthbird/device-calendar-core). |
-| `:app-wall` | The wall unit app (tablet): month-grid calendar, ICS subscription import, always-on display option, WorkManager refresh with offline cache fallback. Fully usable standalone. |
-| `:app-control` | The controller app (phone): discovers wall units on the LAN via mDNS (`_wallcal._tcp`) and drives them over a small JSON HTTP API — settings, subscriptions, refresh. |
+| `:app-wall` | One app, two roles: at first run the device picks **wall calendar** (kiosk display, serves the LAN control API) or **phone controller** (discovers wall units via mDNS `_wallcal._tcp` + manual IP, drives settings/subscriptions/refresh over JSON HTTP). |
 
 ## LAN control protocol (v0)
 
@@ -52,5 +51,5 @@ would later unlock behind a `LicenseRepository` (interface already in place).
 Android Studio or Gradle 8.14.3+, JDK 17, Android SDK 36. `minSdk 23`.
 
 ```
-./gradlew :app-wall:assembleDebug :app-control:assembleDebug
+./gradlew :app-wall:assembleDebug
 ```

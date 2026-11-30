@@ -1,0 +1,51 @@
+# WallCal
+
+A wall-calendar for repurposed Android tablets, plus a phone app that
+controls it over the local network. Free, offline-first, read-only.
+
+Two apps, one repository:
+
+| Module | What it is |
+|---|---|
+| `:core` | Pure JVM shared layer: time/event model, ICS parsing and recurrence expansion, DST policies. Conformance-tested against the public vectors from [device-calendar-core](https://github.com/monthbird/device-calendar-core). |
+| `:app-wall` | The wall unit app (tablet): month-grid calendar, ICS subscription import, always-on display option, WorkManager refresh with offline cache fallback. Fully usable standalone. |
+| `:app-control` | The controller app (phone): discovers wall units on the LAN via mDNS (`_wallcal._tcp`) and drives them over a small JSON HTTP API — settings, subscriptions, refresh. |
+
+## LAN control protocol (v0)
+
+The wall unit serves HTTP on port `8734`; messages mirror the
+device-calendar-core shadow contract (`desired` vs `reported`, `revision`
+bumped on every mutation):
+
+```
+GET  /status    → { protocol_version, revision, reported { keep_screen_on, feeds[], last_sync, uptime_ms } }
+POST /settings  → { desired { keep_screen_on } }
+POST /feeds     → { add?: url, remove?: url }
+POST /refresh   → {}
+```
+
+## Conformance
+
+`:core` unit tests evaluate the published [conformance
+vectors](https://github.com/monthbird/device-calendar-core/tree/main/vectors/v0)
+(time, DST, all-day, recurrence layers) against this implementation. The same
+fixtures pass in both the Node validator and the Kotlin implementation —
+that is the guarantee.
+
+```
+./gradlew :core:test
+```
+
+## Status
+
+v0 prototype: month grid + ICS subscriptions + LAN control. No reminders,
+no accounts, no write-back to calendar providers. Free-first; Pro features
+would later unlock behind a `LicenseRepository` (interface already in place).
+
+## Building
+
+Android Studio or Gradle 8.14.3+, JDK 17, Android SDK 36. `minSdk 23`.
+
+```
+./gradlew :app-wall:assembleDebug :app-control:assembleDebug
+```

@@ -1,0 +1,182 @@
+package io.github.monthbirdapp.wallcal.control
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+data class WallDevice(val name: String, val host: String, val port: Int) {
+    val baseUrl: String get() = "http://$host:$port"
+}
+
+data class DeviceStatus(
+    val revision: Long,
+    val keepScreenOn: Boolean,
+    val feeds: List<String>,
+    val lastSync: Long,
+)
+
+class ControlViewModel : ViewModel() {
+
+    companion object {
+        private const val SERVICE_TYPE = "_wallcal._tcp."
+    }
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private val _devices = MutableStateFlow<List<WallDevice>>(emptyList())
+    val devices: StateFlow<List<WallDevice>> = _devices.asStateFlow()
+
+    private val _selected = MutableStateFlow<WallDevice?>(null)
+    val selected: StateFlow<WallDevice?> = _selected.asStateFlow()
+
+    private val _status = MutableStateFlow<DeviceStatus?>(null)
+    val status: StateFlow<DeviceStatus?> = _status.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private var nsdManager: NsdManager? = null
+    private val discovered = LinkedHashMap<String, WallDevice>()
+
+    /** Starts (or restarts) mDNS discovery. Call from the UI with a context. */
+    fun startDiscovery(context: Context) {
+        val manager = nsdManager ?: (context.applicationContext
+            .getSystemService(Context.NSD_SERVICE) as NsdManager).also { nsdManager = it }
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(regType: String) {}
+            override fun onDiscoveryStopped(regType: String) {}
+            override fun onStartDiscoveryFailed(regType: String, errorCode: Int) {
+                _message.value = "discovery failed to start ($errorCode)"
+            }
+            override fun onStopDiscoveryFailed(regType: String, errorCode: Int) {}
+            override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                manager.resolveService(serviceInfo, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {}
+                    override fun onServiceResolved(info: NsdServiceInfo) {
+                        val host = info.host?.hostAddress ?: return
+                        val device = WallDevice(info.serviceName, host, info.port)
+                        synchronized(discovered) { discovered[device.name] = device }
+                        _devices.value = synchronized(discovered) { discovered.values.toList() }
+                    }
+                })
+            }
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) {
+                synchronized(discovered) { discovered.remove(serviceInfo.serviceName) }
+                _devices.value = synchronized(discovered) { discovered.values.toList() }
+            }
+        }
+        runCatching { manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
+            .onFailure { _message.value = "discovery unavailable: ${it.message}" }
+    }
+
+    fun select(device: WallDevice) {
+        _selected.value = device
+        refreshStatus()
+    }
+
+    fun clearSelection() {
+        _selected.value = null
+        _status.value = null
+    }
+
+    fun refreshStatus() {
+        val device = _selected.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                get("${device.baseUrl}/status")
+            }.onSuccess { body ->
+                val reported = body.getJSONObject("reported")
+                _status.value = DeviceStatus(
+                    revision = body.getLong("revision"),
+                    keepScreenOn = reported.getBoolean("keep_screen_on"),
+                    feeds = reported.getJSONArray("feeds").let { arr ->
+                        (0 until arr.length()).map { arr.getString(it) }
+                    },
+                    lastSync = reported.getLong("last_sync"),
+                )
+            }.onFailure { _message.value = "status failed: ${it.message}" }
+        }
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        val device = _selected.value ?: return
+        post(device, "/settings", JSONObject().put("desired", JSONObject().put("keep_screen_on", enabled))) {
+            refreshStatus()
+        }
+    }
+
+    fun addFeed(url: String) {
+        val device = _selected.value ?: return
+        if (url.isBlank()) return
+        post(device, "/feeds", JSONObject().put("add", url.trim())) { refreshStatus() }
+    }
+
+    fun removeFeed(url: String) {
+        val device = _selected.value ?: return
+        post(device, "/feeds", JSONObject().put("remove", url)) { refreshStatus() }
+    }
+
+    fun triggerRefresh() {
+        val device = _selected.value ?: return
+        post(device, "/refresh", JSONObject()) { refreshStatus() }
+    }
+
+    private fun post(device: WallDevice, path: String, body: JSONObject, onDone: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url("${device.baseUrl}$path")
+                    .post(body.toString().toRequestBody(jsonType))
+                    .build()
+                client.newCall(request).execute().use { resp ->
+                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
+                    resp.body?.string() ?: "{}"
+                }
+            }.onSuccess {
+                withContext(Dispatchers.Main) { onDone() }
+            }.onFailure { _message.value = "request failed: ${it.message}" }
+        }
+    }
+
+    private fun get(url: String): JSONObject {
+        val request = Request.Builder().url(url).build()
+        client.newCall(request).execute().use { resp ->
+            check(resp.isSuccessful) { "HTTP ${resp.code}" }
+            return JSONObject(resp.body?.string() ?: "{}")
+        }
+    }
+
+    override fun onCleared() {
+        nsdManager?.let { runCatching { it.stopServiceDiscovery(placeholderListener()) } }
+        super.onCleared()
+    }
+
+    private fun placeholderListener(): NsdManager.DiscoveryListener =
+        object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(regType: String) {}
+            override fun onDiscoveryStopped(regType: String) {}
+            override fun onStartDiscoveryFailed(regType: String, errorCode: Int) {}
+            override fun onStopDiscoveryFailed(regType: String, errorCode: Int) {}
+            override fun onServiceFound(serviceInfo: NsdServiceInfo) {}
+            override fun onServiceLost(serviceInfo: NsdServiceInfo) {}
+        }
+}

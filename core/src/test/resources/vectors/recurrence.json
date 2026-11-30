@@ -1,0 +1,46 @@
+[
+  {
+    "id": "rrule-weekly-tuesday-count-4",
+    "layer": "event",
+    "kind": "recurrence_expand",
+    "input": {
+      "start_date": "2026-03-03",
+      "freq": "WEEKLY",
+      "interval": 1,
+      "byday": ["TU"],
+      "count": 4,
+      "tz_id": "Asia/Shanghai"
+    },
+    "expected": { "occurrences": ["2026-03-03", "2026-03-10", "2026-03-17", "2026-03-24"] },
+    "why": "COUNT bounds the series. Expansion is finite even though the rule could be open-ended."
+  },
+  {
+    "id": "rrule-daily-year-rollover",
+    "layer": "event",
+    "kind": "recurrence_expand",
+    "input": {
+      "start_date": "2026-12-30",
+      "freq": "DAILY",
+      "interval": 1,
+      "count": 3,
+      "tz_id": "Asia/Shanghai"
+    },
+    "expected": { "occurrences": ["2026-12-30", "2026-12-31", "2027-01-01"] },
+    "why": "Year boundaries are a calendar operation; millisecond addition gives the wrong date in some zones."
+  },
+  {
+    "id": "rrule-weekly-interval-2",
+    "layer": "event",
+    "kind": "recurrence_expand",
+    "input": {
+      "start_date": "2026-01-06",
+      "freq": "WEEKLY",
+      "interval": 2,
+      "byday": ["TU"],
+      "count": 3,
+      "tz_id": "Europe/Berlin"
+    },
+    "expected": { "occurrences": ["2026-01-06", "2026-01-20", "2026-02-03"] },
+    "why": "INTERVAL applies to the frequency period, not to individual days. Weekly interval 2 means every other Tuesday."
+  }
+]

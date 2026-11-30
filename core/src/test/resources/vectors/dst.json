@@ -1,0 +1,66 @@
+[
+  {
+    "id": "dst-ny-spring-gap-shift-forward",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "America/New_York", "local": "2026-03-08T02:30:00", "policy": "SHIFT_FORWARD" },
+    "expected": { "instant": "2026-03-08T07:30:00Z", "resolved_local": "2026-03-08T03:30:00" },
+    "why": "02:00-03:00 does not exist on 2026-03-08 in New York. Shifting forward preserves the occurrence."
+  },
+  {
+    "id": "dst-ny-spring-gap-skip",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "America/New_York", "local": "2026-03-08T02:30:00", "policy": "SKIP" },
+    "expected": { "instant": null, "resolved_local": null },
+    "why": "The explicit alternative: this cycle has no occurrence at all. Both policies are valid; they must not be mixed."
+  },
+  {
+    "id": "dst-ny-fall-overlap-first",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "America/New_York", "local": "2026-11-01T01:30:00", "policy": "FIRST_OCCURRENCE" },
+    "expected": { "instant": "2026-11-01T05:30:00Z", "resolved_local": "2026-11-01T01:30:00" },
+    "why": "01:30 happens twice; the first is EDT (UTC-4)."
+  },
+  {
+    "id": "dst-ny-fall-overlap-last",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "America/New_York", "local": "2026-11-01T01:30:00", "policy": "LAST_OCCURRENCE" },
+    "expected": { "instant": "2026-11-01T06:30:00Z", "resolved_local": "2026-11-01T01:30:00" },
+    "why": "The second occurrence is EST (UTC-5). A resolver that returns only one instant is hiding a choice."
+  },
+  {
+    "id": "dst-berlin-spring-gap-shift-forward",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "Europe/Berlin", "local": "2026-03-29T02:30:00", "policy": "SHIFT_FORWARD" },
+    "expected": { "instant": "2026-03-29T01:30:00Z", "resolved_local": "2026-03-29T03:30:00" },
+    "why": "CET to CEST. 03:30 CEST +02:00 = 01:30Z. Gap is one hour but the base offset is not the US one."
+  },
+  {
+    "id": "dst-berlin-fall-overlap-first",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "Europe/Berlin", "local": "2026-10-25T02:30:00", "policy": "FIRST_OCCURRENCE" },
+    "expected": { "instant": "2026-10-25T00:30:00Z", "resolved_local": "2026-10-25T02:30:00" },
+    "why": "CEST (+02:00) first. The second occurrence would be 01:30Z in CET."
+  },
+  {
+    "id": "dst-lord-howe-half-hour-gap",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "Australia/Lord_Howe", "local": "2026-10-04T02:15:00", "policy": "SHIFT_FORWARD" },
+    "expected": { "instant": "2026-10-03T15:45:00Z", "resolved_local": "2026-10-04T02:45:00" },
+    "why": "Lord Howe shifts by 30 minutes, not 60. Hard-coded one-hour gap arithmetic fails here."
+  },
+  {
+    "id": "dst-southern-hemisphere-overlap",
+    "layer": "time",
+    "kind": "dst_resolve",
+    "input": { "zone": "Australia/Sydney", "local": "2026-04-05T02:30:00", "policy": "FIRST_OCCURRENCE" },
+    "expected": { "instant": "2026-04-04T15:30:00Z", "resolved_local": "2026-04-05T02:30:00" },
+    "why": "Southern-hemisphere transition: DST ends in April. 02:30 AEDT (+11) = 15:30Z the previous day."
+  }
+]

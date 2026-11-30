@@ -1,0 +1,133 @@
+package io.github.monthbirdapp.wallcal.lan
+
+import android.content.Context
+import fi.iki.elonen.NanoHTTPD
+import io.github.monthbirdapp.wallcal.data.IcsRepository
+import io.github.monthbirdapp.wallcal.data.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+
+/**
+ * LAN control surface (device shadow): the phone control app drives this API.
+ * Message shapes mirror the device-calendar-core shadow contract — `desired`
+ * is what the controller wants, `reported` is what the wall unit is.
+ * Mutations bump `revision` so controllers can detect stale reads.
+ */
+class ControlServer(
+    private val context: Context,
+    private val appScope: CoroutineScope,
+) : NanoHTTPD(DEFAULT_PORT) {
+
+    companion object {
+        const val DEFAULT_PORT = 8734
+        private const val REVISION_KEY = "lan.revision"
+    }
+
+    private val settings = SettingsStore.get(context)
+    private val repo = IcsRepository.get(context)
+
+    private val bootTime: Long = System.currentTimeMillis()
+
+    @Throws(IOException::class)
+    fun startServing() {
+        start(SOCKET_READ_TIMEOUT, false)
+    }
+
+    override fun serve(session: IHTTPSession): Response {
+        return try {
+            route(session)
+        } catch (e: Exception) {
+            json(Response.Status.INTERNAL_ERROR, JSONObject().put("error", e.message ?: "internal error"))
+        }
+    }
+
+    private fun route(session: IHTTPSession): Response {
+        val path = session.uri.trimEnd('/')
+        return when {
+            session.method == Method.GET && path == "/status" -> status()
+            session.method == Method.POST && path == "/settings" -> applySettings(readBody(session))
+            session.method == Method.POST && path == "/feeds" -> applyFeeds(readBody(session))
+            session.method == Method.POST && path == "/refresh" -> triggerRefresh()
+            else -> json(Response.Status.NOT_FOUND, JSONObject().put("error", "unknown route"))
+        }
+    }
+
+    private fun status(): Response {
+        val (feeds, keepScreenOn, lastSync) = runBlocking {
+            Triple(
+                runCatching { repo.feedsFlow.first() }.getOrDefault(emptyList()),
+                runCatching { settings.keepScreenOnFlow.first() }.getOrDefault(true),
+                runCatching { settings.lastSyncFlow.first() }.getOrDefault(0L),
+            )
+        }
+        val body = JSONObject()
+            .put("protocol_version", 0)
+            .put("revision", currentRevision())
+            .put("reported", JSONObject()
+                .put("keep_screen_on", keepScreenOn)
+                .put("feeds", JSONArray(feeds))
+                .put("last_sync", lastSync)
+                .put("uptime_ms", System.currentTimeMillis() - bootTime))
+        return json(Response.Status.OK, body)
+    }
+
+    private fun applySettings(body: JSONObject): Response {
+        val desired = body.optJSONObject("desired") ?: return badRequest("missing desired")
+        if (desired.has("keep_screen_on")) {
+            val value = desired.getBoolean("keep_screen_on")
+            runBlocking { settings.setKeepScreenOn(value) }
+        }
+        bumpRevision()
+        return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))
+    }
+
+    private fun applyFeeds(body: JSONObject): Response {
+        val add = body.optString("add", "").trim()
+        val remove = body.optString("remove", "").trim()
+        if (add.isEmpty() && remove.isEmpty()) return badRequest("nothing to do")
+        runBlocking {
+            if (add.isNotEmpty()) repo.addFeed(add)
+            if (remove.isNotEmpty()) repo.removeFeed(remove)
+            repo.refreshAll(force = true)
+        }
+        bumpRevision()
+        return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))
+    }
+
+    private fun triggerRefresh(): Response {
+        appScope.launch { repo.refreshAll(force = true) }
+        bumpRevision()
+        return json(Response.Status.OK, JSONObject().put("ok", true))
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    private fun badRequest(message: String): Response =
+        json(Response.Status.BAD_REQUEST, JSONObject().put("error", message))
+
+    private fun json(status: Response.Status, body: JSONObject): Response {
+        val resp = newFixedLengthResponse(status, "application/json", body.toString())
+        resp.addHeader("Access-Control-Allow-Origin", "*")
+        return resp
+    }
+
+    private fun readBody(session: IHTTPSession): JSONObject {
+        val map = HashMap<String, String>()
+        session.parseBody(map)
+        val raw = map["postData"] ?: return JSONObject()
+        return JSONObject(raw)
+    }
+
+    private fun currentRevision(): Long =
+        context.getSharedPreferences("lan", Context.MODE_PRIVATE).getLong(REVISION_KEY, 0L)
+
+    private fun bumpRevision() {
+        context.getSharedPreferences("lan", Context.MODE_PRIVATE)
+            .edit().putLong(REVISION_KEY, currentRevision() + 1).apply()
+    }
+}

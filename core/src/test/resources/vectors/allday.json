@@ -1,0 +1,42 @@
+[
+  {
+    "id": "allday-multi-day-new-year",
+    "layer": "event",
+    "kind": "allday_span",
+    "input": { "start_date": "2026-12-30", "end_date": "2027-01-02" },
+    "expected": { "days": 3, "dates": ["2026-12-30", "2026-12-31", "2027-01-01"] },
+    "why": "The end date is exclusive. A three-day event ending on 2 January covers 30, 31, and 1."
+  },
+  {
+    "id": "allday-single-day",
+    "layer": "event",
+    "kind": "allday_span",
+    "input": { "start_date": "2026-03-10", "end_date": "2026-03-11" },
+    "expected": { "days": 1, "dates": ["2026-03-10"] },
+    "why": "A one-day all-day event has a start and the next day as an exclusive end; it is not a zero-length span."
+  },
+  {
+    "id": "allday-leap-year",
+    "layer": "event",
+    "kind": "allday_span",
+    "input": { "start_date": "2028-02-28", "end_date": "2028-03-01" },
+    "expected": { "days": 2, "dates": ["2028-02-28", "2028-02-29"] },
+    "why": "Leap day must be included without any special-casing, because the arithmetic is on calendar dates."
+  },
+  {
+    "id": "allday-month-boundary",
+    "layer": "event",
+    "kind": "allday_span",
+    "input": { "start_date": "2026-01-31", "end_date": "2026-02-03" },
+    "expected": { "days": 3, "dates": ["2026-01-31", "2026-02-01", "2026-02-02"] },
+    "why": "Adding days by milliseconds gives the wrong month lengths and the wrong count."
+  },
+  {
+    "id": "allday-stable-across-zones",
+    "layer": "event",
+    "kind": "allday_anchor",
+    "input": { "date": "2026-12-31", "zones": ["Asia/Shanghai", "America/Los_Angeles", "Pacific/Kiritimati", "Pacific/Midway"] },
+    "expected": { "dates": ["2026-12-31", "2026-12-31", "2026-12-31", "2026-12-31"] },
+    "why": "The date is zone-less. A midnight-instant representation would render as 30 December west of UTC and 1 January at UTC+14."
+  }
+]

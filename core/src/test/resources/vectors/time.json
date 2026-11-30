@@ -1,0 +1,42 @@
+[
+  {
+    "id": "tz-shanghai-winter",
+    "layer": "time",
+    "kind": "zone_convert",
+    "input": { "zone": "Asia/Shanghai", "local": "2026-12-31T23:30:00" },
+    "expected": { "instant": "2026-12-31T15:30:00Z" },
+    "why": "UTC+8 with no daylight saving; the fixed offset happens to be correct here."
+  },
+  {
+    "id": "tz-shanghai-summer",
+    "layer": "time",
+    "kind": "zone_convert",
+    "input": { "zone": "Asia/Shanghai", "local": "2026-07-01T23:30:00" },
+    "expected": { "instant": "2026-07-01T15:30:00Z" },
+    "why": "Same offset in summer. Any implementation that shifts this zone is applying a rule that does not exist."
+  },
+  {
+    "id": "tz-new-york-summer",
+    "layer": "time",
+    "kind": "zone_convert",
+    "input": { "zone": "America/New_York", "local": "2026-06-15T09:00:00" },
+    "expected": { "instant": "2026-06-15T13:00:00Z" },
+    "why": "EDT is UTC-4. A zone stored as an offset would already be wrong in winter."
+  },
+  {
+    "id": "tz-kathmandu-quarter-offset",
+    "layer": "time",
+    "kind": "zone_convert",
+    "input": { "zone": "Asia/Kathmandu", "local": "2026-01-15T12:00:00" },
+    "expected": { "instant": "2026-01-15T06:15:00Z" },
+    "why": "UTC+5:45. Offsets are not whole hours; integer hour arithmetic is a bug."
+  },
+  {
+    "id": "tz-new-york-winter",
+    "layer": "time",
+    "kind": "zone_convert",
+    "input": { "zone": "America/New_York", "local": "2026-01-15T09:00:00" },
+    "expected": { "instant": "2026-01-15T14:00:00Z" },
+    "why": "EST is UTC-5. Compare with tz-new-york-summer: same wall time, different instant."
+  }
+]

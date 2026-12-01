@@ -52,6 +52,10 @@ import io.github.monthbirdapp.wallcal.control.localLanAddress
 import io.github.monthbirdapp.wallcal.control.qrBitmap
 import io.github.monthbirdapp.wallcal.lan.ControlServer
 import io.github.monthbirdapp.wallcal.ui.CalendarScreen
+import io.github.monthbirdapp.wallcal.ui.DeviceSection
+import io.github.monthbirdapp.wallcal.ui.SettingsHeader
+import io.github.monthbirdapp.wallcal.ui.SettingsSection
+import io.github.monthbirdapp.wallcal.ui.SettingSwitchRow
 import io.github.monthbirdapp.wallcal.ui.CrashCard
 import io.github.monthbirdapp.wallcal.ui.DisplaySettings
 import io.github.monthbirdapp.wallcal.ui.MessagesSection
@@ -294,75 +298,49 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
     }
 }
 
-/** Settings screen: everything local, plus re-purpose the device role. */
+/** Settings screen: everything local, plus re-purpose the device role.
+ *  Built from the shared settings components so both roles look the same. */
 @Composable
 private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
-    // The wall unit's settings are a full screen now (no tabs); BACK leaves it.
     androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(
-            Modifier.padding(horizontal = Spacing.l),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.Filled.KeyboardArrowLeft,
-                    contentDescription = stringResource(R.string.back_cd),
-                )
-            }
-            Text(
-                stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+        SettingsHeader(stringResource(R.string.settings_title), onBack = onBack)
         Spacer(Modifier.height(Spacing.s))
         FeedsScreen(vm)
-        Spacer(Modifier.height(Spacing.m))
-        Row(
-            Modifier.padding(horizontal = Spacing.l),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.event_reminders), style = MaterialTheme.typography.bodyMedium)
+        DeviceSection(vm)
+        SettingsSection {
+            SettingSwitchRow(
+                title = stringResource(R.string.event_reminders),
+                description = stringResource(R.string.event_reminders_desc),
+                checked = reminders,
+                onChange = { vm.setReminders(it) },
+            )
+        }
+        DisplaySettings(vm)
+        CrashCard(vm)
+        PairingCard()
+        WeatherCard(vm)
+        ScreensaverCard(vm)
+        MessagesSection(vm)
+        SettingsSection {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.event_reminders_desc),
+                    stringResource(
+                        R.string.this_device_is,
+                        stringResource(if (role == WallCalApp.ROLE_WALL) R.string.role_wall else R.string.role_control),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = { vm.clearRole() }) {
+                    Text(stringResource(R.string.change_role))
+                }
             }
-            androidx.compose.material3.Switch(
-                checked = reminders,
-                onCheckedChange = { vm.setReminders(it) },
-            )
         }
-        Spacer(Modifier.height(Spacing.m))
-        DisplaySettings(vm)
-        Spacer(Modifier.height(Spacing.m))
-        CrashCard(vm)
-        Spacer(Modifier.height(Spacing.m))
-        PairingCard()
-        Spacer(Modifier.height(Spacing.m))
-        WeatherCard(vm)
-        Spacer(Modifier.height(Spacing.m))
-        ScreensaverCard(vm)
-        Spacer(Modifier.height(Spacing.m))
-        MessagesSection(vm)
-        Spacer(Modifier.height(Spacing.m))
-        Row(Modifier.padding(horizontal = Spacing.l)) {
-            Text(
-                stringResource(
-                    R.string.this_device_is,
-                    stringResource(if (role == WallCalApp.ROLE_WALL) R.string.role_wall else R.string.role_control),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { vm.clearRole() }) { Text(stringResource(R.string.change_role)) }
-        }
+        Spacer(Modifier.height(Spacing.l))
     }
 }
 
@@ -371,9 +349,7 @@ private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
 @Composable
 private fun PairingCard() {
     val address = remember { localLanAddress() }
-    Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
-        Column(Modifier.padding(Spacing.l)) {
-            Text(stringResource(R.string.pair_controller), style = MaterialTheme.typography.titleMedium)
+    SettingsSection(title = stringResource(R.string.pair_controller)) {
             Spacer(Modifier.height(Spacing.s))
             if (address == null) {
                 Text(
@@ -402,6 +378,5 @@ private fun PairingCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
     }
 }

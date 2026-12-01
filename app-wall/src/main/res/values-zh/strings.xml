@@ -144,4 +144,6 @@
     <string name="settings_cd">设置</string>
     <string name="back_cd">返回</string>
     <string name="settings_title">设置</string>
+    <string name="message_board_empty">手机控制端发来的留言会显示在这里和屏保上。</string>
+    <string name="device_section">设备</string>
 </resources>

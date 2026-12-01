@@ -1,6 +1,5 @@
 package io.github.monthbirdapp.wallcal.control
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,23 +7,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,15 +33,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.monthbirdapp.wallcal.R
-
+import io.github.monthbirdapp.wallcal.ui.ChipOption
+import io.github.monthbirdapp.wallcal.ui.SectionHint
+import io.github.monthbirdapp.wallcal.ui.SettingChipRow
+import io.github.monthbirdapp.wallcal.ui.SettingLabel
+import io.github.monthbirdapp.wallcal.ui.SettingSwitchRow
+import io.github.monthbirdapp.wallcal.ui.SettingsHeader
+import io.github.monthbirdapp.wallcal.ui.SettingsSection
+import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/**
+ * Phone controller: finds wall units, drives their settings over the LAN.
+ * Built from the same SettingsHeader/Section components as the wall unit's
+ * own settings screen, so both roles share one visual language.
+ */
 @Composable
 internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val context = LocalContext.current
@@ -70,303 +78,334 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
         if (pair != null) vm.bind(pair.host, pair.port)
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.control_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { vm.clearRole() }) { Text(stringResource(R.string.change_role)) }
+    Column(Modifier.fillMaxSize()) {
+        SettingsHeader(stringResource(R.string.control_title)) {
+            TextButton(onClick = { vm.clearRole() }) {
+                Text(stringResource(R.string.change_role))
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        message?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error)
-        }
-
-        if (selected == null) {
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = Spacing.s)
+        ) {
+            message?.let {
                 Text(
-                    stringResource(R.string.your_units),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = {
-                    scanLauncher.launch(
-                        com.journeyapps.barcodescanner.ScanOptions().apply {
-                            setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
-                            setPrompt(scanPrompt)
-                            setBeepEnabled(false)
-                        }
-                    )
-                }) { Text(stringResource(R.string.scan_qr)) }
-            }
-            LazyColumn(Modifier.weight(1f)) {
-                items(boundDevices) { device ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        onClick = { vm.select(device) },
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(device.name, style = MaterialTheme.typography.titleMedium)
-                                Text("${device.host}:${device.port}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            IconButton(onClick = { vm.unbind(device) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.unbind_cd))
-                            }
-                        }
-                    }
-                }
-                val discoveredOnly = devices.filter { d ->
-                    boundDevices.none { it.host == d.host && it.port == d.port }
-                }
-                if (discoveredOnly.isNotEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.discovered_on_network),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                    items(discoveredOnly) { device ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            onClick = { vm.bind(device.host, device.port, device.name) },
-                        ) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(device.name, style = MaterialTheme.typography.titleMedium)
-                                Text("${device.host}:${device.port}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // mDNS is unreliable on some devices/cloud images — manual connect fallback.
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = manualHost,
-                    onValueChange = { manualHost = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.manual_ip)) },
-                )
-                TextButton(onClick = { vm.connectTo(manualHost, ControlViewModel.DEFAULT_PORT) }) {
-                    Text(stringResource(R.string.connect))
-                }
-            }
-        } else {
-            val device = selected!!
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { vm.clearSelection() }) { Text(stringResource(R.string.devices)) }
-                Text(device.name, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.width(12.dp))
-                TextButton(onClick = { vm.triggerRefresh() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.refresh_now))
-                }
-            }
-
-            val st = status
-            if (st == null) {
-                Text(stringResource(R.string.loading_status), style = MaterialTheme.typography.bodyMedium)
-            } else {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.keep_screen_on), modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = st.keepScreenOn,
-                        onCheckedChange = { vm.setKeepScreenOn(it) },
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.brightness), modifier = Modifier.width(110.dp))
-                    Slider(
-                        value = st.brightness.toFloat(),
-                        onValueChange = { vm.setBrightness(it.toInt()) },
-                        valueRange = 10f..100f,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "${st.brightness}%",
-                        modifier = Modifier.width(48.dp),
-                        textAlign = TextAlign.End,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.reminders), modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = st.remindersEnabled,
-                        onCheckedChange = { vm.setReminders(it) },
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.view), modifier = Modifier.width(110.dp))
-                    listOf("month" to R.string.view_month, "week" to R.string.view_week).forEach { (mode, labelRes) ->
-                        val active = st.viewMode == mode
-                        TextButton(onClick = { vm.setViewMode(mode) }) {
-                            Text(
-                                stringResource(labelRes),
-                                color = if (active) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                st.display?.let { d ->
-                    Spacer(Modifier.height(12.dp))
-                    Text(stringResource(R.string.display_language), style = MaterialTheme.typography.titleSmall)
-
-                    ChipRowHorizontal {
-                        listOf(true to R.string.clock_24, false to R.string.clock_12).forEach { (is24, label) ->
-                            FilterChip(
-                                selected = d.clock24 == is24,
-                                onClick = { vm.setDisplay("clock_24" to is24) },
-                                label = { Text(stringResource(label)) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                    }
-                    ChipRowHorizontal {
-                        listOf("" to R.string.week_locale, "monday" to R.string.week_monday, "sunday" to R.string.week_sunday).forEach { (tag, label) ->
-                            FilterChip(
-                                selected = d.weekStart == tag,
-                                onClick = { vm.setDisplay("week_start" to tag) },
-                                label = { Text(stringResource(label)) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                    }
-                    ChipRowHorizontal {
-                        listOf("C" to "°C", "F" to "°F").forEach { (unit, label) ->
-                            FilterChip(
-                                selected = d.tempUnit == unit,
-                                onClick = { vm.setDisplay("temp_unit" to unit) },
-                                label = { Text(label) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                    }
-                    ChipRowHorizontal {
-                        listOf("0.85" to R.string.font_small, "1.0" to R.string.font_standard,
-                            "1.15" to R.string.font_large, "1.3" to R.string.font_xl).forEach { (scale, label) ->
-                            FilterChip(
-                                selected = d.fontScale == scale,
-                                onClick = { vm.setDisplay("font_scale" to scale) },
-                                label = { Text(stringResource(label)) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                    }
-                    ChipRowHorizontal {
-                        listOf("" to R.string.lang_system, "en" to R.string.lang_en, "zh-CN" to R.string.lang_zh).forEach { (tag, label) ->
-                            FilterChip(
-                                selected = d.language == tag,
-                                onClick = { vm.setDisplay("language" to tag) },
-                                label = { Text(stringResource(label)) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                    }
-                    var tz by remember(d.timezone) { mutableStateOf(d.timezone) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = tz,
-                            onValueChange = { tz = it },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            label = { Text(stringResource(R.string.timezone_hint)) },
-                        )
-                        TextButton(onClick = { vm.setDisplay("timezone" to tz.trim()) }) {
-                            Text(stringResource(R.string.save))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Text(stringResource(R.string.feeds_title), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (st.lastSync == 0L) stringResource(R.string.feeds_never_synced)
-                    else stringResource(
-                        R.string.feeds_last_sync,
-                        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                            .withZone(ZoneId.systemDefault())
-                            .format(Instant.ofEpochMilli(st.lastSync)),
-                    ),
+                    it,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-
-                LazyColumn(Modifier.weight(1f)) {
-                    items(st.feeds) { feed ->
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            Text(feed, style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f), maxLines = 2)
-                            IconButton(onClick = { vm.removeFeed(feed) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_feed_cd))
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = newUrl,
-                        onValueChange = { newUrl = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.ics_url_label)) },
-                    )
-                    IconButton(
-                        onClick = { vm.addFeed(newUrl); newUrl = "" },
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_feed_cd))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.write_note)) },
-                    )
-                    IconButton(
-                        onClick = { vm.sendMessage(note); note = "" },
-                        enabled = note.isNotBlank(),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.send_note))
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(R.string.revision, st.revision),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
                 )
             }
+
+            if (selected == null) {
+                ConnectionsSection(
+                    boundDevices = boundDevices,
+                    devices = devices,
+                    manualHost = manualHost,
+                    onManualHost = { manualHost = it },
+                    onScan = {
+                        scanLauncher.launch(
+                            com.journeyapps.barcodescanner.ScanOptions().apply {
+                                setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                                setPrompt(scanPrompt)
+                                setBeepEnabled(false)
+                            }
+                        )
+                    },
+                    onSelect = vm::select,
+                    onUnbind = vm::unbind,
+                    onBind = { vm.bind(it.host, it.port, it.name) },
+                    onConnectManual = { vm.connectTo(manualHost, ControlViewModel.DEFAULT_PORT) },
+                )
+            } else {
+                val device = selected!!
+                SettingsHeader(
+                    title = device.name,
+                    onBack = { vm.clearSelection() },
+                ) {
+                    TextButton(onClick = { vm.triggerRefresh() }) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.refresh_now))
+                    }
+                }
+                Spacer(Modifier.height(Spacing.xs))
+
+                val st = status
+                if (st == null) {
+                    SectionHint(stringResource(R.string.loading_status))
+                } else {
+                    PublishedDeviceSections(
+                        st = st,
+                        vm = vm,
+                        newUrl = newUrl,
+                        onNewUrl = { newUrl = it },
+                        note = note,
+                        onNote = { note = it },
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.l))
+        }
+    }
+}
+
+/** Pairing/binding surface shown when no wall unit is selected. */
+@Composable
+private fun ConnectionsSection(
+    boundDevices: List<WallDevice>,
+    devices: List<WallDevice>,
+    manualHost: String,
+    onManualHost: (String) -> Unit,
+    onScan: () -> Unit,
+    onSelect: (WallDevice) -> Unit,
+    onUnbind: (WallDevice) -> Unit,
+    onBind: (WallDevice) -> Unit,
+    onConnectManual: () -> Unit,
+) {
+    SettingsSection(title = stringResource(R.string.your_units)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionHint(stringResource(R.string.discovered_on_network))
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onScan) { Text(stringResource(R.string.scan_qr)) }
+        }
+        if (boundDevices.isEmpty()) {
+            SectionHint(stringResource(R.string.scan_prompt))
+        } else {
+            boundDevices.forEach { device ->
+                DeviceRow(device, onClick = { onSelect(device) }, trailing = {
+                    IconButton(onClick = { onUnbind(device) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.unbind_cd))
+                    }
+                })
+            }
+        }
+    }
+
+    val discoveredOnly = devices.filter { d -> boundDevices.none { it.host == d.host && it.port == d.port } }
+    if (discoveredOnly.isNotEmpty()) {
+        SettingsSection(title = stringResource(R.string.discovered_on_network)) {
+            discoveredOnly.forEach { device ->
+                DeviceRow(device, onClick = { onBind(device) })
+            }
+        }
+    }
+
+    // mDNS is unreliable on some devices/cloud images — manual connect fallback.
+    SettingsSection {
+        SettingLabel(stringResource(R.string.manual_ip))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = manualHost,
+                onValueChange = onManualHost,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text(stringResource(R.string.manual_ip)) },
+            )
+            TextButton(onClick = onConnectManual) { Text(stringResource(R.string.connect)) }
         }
     }
 }
 
 @Composable
-private fun ChipRowHorizontal(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), content = content)
+private fun DeviceRow(
+    device: WallDevice,
+    onClick: () -> Unit,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onClick, modifier = Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(device.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${device.host}:${device.port}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Everything the wall unit publishes, grouped into the same sections as its own settings. */
+@Composable
+private fun PublishedDeviceSections(
+    st: DeviceStatus,
+    vm: ControlViewModel,
+    newUrl: String,
+    onNewUrl: (String) -> Unit,
+    note: String,
+    onNote: (String) -> Unit,
+) {
+    SettingsSection(title = stringResource(R.string.device_section)) {
+        SettingSwitchRow(
+            title = stringResource(R.string.keep_screen_on),
+            checked = st.keepScreenOn,
+            onChange = { vm.setKeepScreenOn(it) },
+        )
+        SettingLabel(stringResource(R.string.brightness))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Slider(
+                value = st.brightness.toFloat(),
+                onValueChange = { vm.setBrightness(it.toInt()) },
+                valueRange = 10f..100f,
+                modifier = Modifier.weight(1f),
+            )
+            Text("${st.brightness}%", modifier = Modifier.width(48.dp), textAlign = TextAlign.End)
+        }
+        SettingSwitchRow(
+            title = stringResource(R.string.reminders),
+            checked = st.remindersEnabled,
+            onChange = { vm.setReminders(it) },
+        )
+        SettingLabel(stringResource(R.string.view))
+        SettingChipRow(
+            options = listOf(
+                ChipOption("month", stringResource(R.string.view_month)),
+                ChipOption("week", stringResource(R.string.view_week)),
+            ),
+            selected = st.viewMode,
+            onSelect = { vm.setViewMode(it) },
+        )
+    }
+
+    st.display?.let { d ->
+        SettingsSection(title = stringResource(R.string.display_language)) {
+            SettingLabel(stringResource(R.string.clock))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption(true, stringResource(R.string.clock_24)),
+                    ChipOption(false, stringResource(R.string.clock_12)),
+                ),
+                selected = d.clock24,
+                onSelect = { vm.setDisplay("clock_24" to it) },
+            )
+            SettingLabel(stringResource(R.string.week_starts_on))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption("", stringResource(R.string.week_locale)),
+                    ChipOption("monday", stringResource(R.string.week_monday)),
+                    ChipOption("sunday", stringResource(R.string.week_sunday)),
+                ),
+                selected = d.weekStart,
+                onSelect = { vm.setDisplay("week_start" to it) },
+            )
+            SettingLabel(stringResource(R.string.temperature))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption("C", stringResource(R.string.unit_c)),
+                    ChipOption("F", stringResource(R.string.unit_f)),
+                ),
+                selected = d.tempUnit,
+                onSelect = { vm.setDisplay("temp_unit" to it) },
+            )
+            SettingLabel(stringResource(R.string.font_size))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption("0.85", stringResource(R.string.font_small)),
+                    ChipOption("1.0", stringResource(R.string.font_standard)),
+                    ChipOption("1.15", stringResource(R.string.font_large)),
+                    ChipOption("1.3", stringResource(R.string.font_xl)),
+                ),
+                selected = d.fontScale,
+                onSelect = { vm.setDisplay("font_scale" to it) },
+            )
+            SettingLabel(stringResource(R.string.language))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption("", stringResource(R.string.lang_system)),
+                    ChipOption("en", stringResource(R.string.lang_en)),
+                    ChipOption("zh-CN", stringResource(R.string.lang_zh)),
+                ),
+                selected = d.language,
+                onSelect = { vm.setDisplay("language" to it) },
+            )
+            var tz by remember(d.timezone) { mutableStateOf(d.timezone) }
+            SettingLabel(stringResource(R.string.timezone_label))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = tz,
+                    onValueChange = { tz = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.timezone_hint)) },
+                )
+                TextButton(onClick = { vm.setDisplay("timezone" to tz.trim()) }) {
+                    Text(stringResource(R.string.save))
+                }
+            }
+        }
+    }
+
+    SettingsSection(title = stringResource(R.string.feeds_title)) {
+        Text(
+            if (st.lastSync == 0L) stringResource(R.string.feeds_never_synced)
+            else stringResource(
+                R.string.feeds_last_sync,
+                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                    .withZone(ZoneId.systemDefault())
+                    .format(Instant.ofEpochMilli(st.lastSync)),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        st.feeds.forEach { feed ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    feed,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                )
+                IconButton(onClick = { vm.removeFeed(feed) }) {
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_feed_cd))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = newUrl,
+                onValueChange = onNewUrl,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text(stringResource(R.string.ics_url_label)) },
+            )
+            IconButton(onClick = { vm.addFeed(newUrl); onNewUrl("") }) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_feed_cd))
+            }
+        }
+    }
+
+    SettingsSection(title = stringResource(R.string.message_board)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = note,
+                onValueChange = onNote,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text(stringResource(R.string.write_note)) },
+            )
+            IconButton(
+                onClick = { vm.sendMessage(note); onNote("") },
+                enabled = note.isNotBlank(),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.send_note))
+            }
+        }
+    }
+
+    Text(
+        stringResource(R.string.revision, st.revision),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
+    )
 }

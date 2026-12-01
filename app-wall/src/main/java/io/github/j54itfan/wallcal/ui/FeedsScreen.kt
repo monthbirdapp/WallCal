@@ -1,20 +1,18 @@
 package io.github.monthbirdapp.wallcal.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -24,8 +22,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,38 +39,39 @@ import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.SettingsStore
 import io.github.monthbirdapp.wallcal.ui.theme.Skin
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/** Calendar subscriptions + sync status. */
 @Composable
 fun FeedsScreen(vm: WallCalViewModel) {
     val feeds by vm.feeds.collectAsState()
     val feedErrors by vm.feedErrors.collectAsState()
-    val keepScreenOn by vm.keepScreenOn.collectAsState()
     val lastSync by vm.lastSync.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
-    val brightness by vm.brightness.collectAsState()
-    val skin by vm.skin.collectAsState()
     val displayZone by vm.displayPrefs.collectAsState()
     var newUrl by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-
-        Text(stringResource(R.string.feeds_title), style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (lastSync == 0L) stringResource(R.string.feeds_never_synced) else
-                stringResource(
-                    R.string.feeds_last_sync,
-                    DateTimeFormatter.ofPattern("yyyy-MM-dd ").withZone(displayZone.zone)
-                        .format(Instant.ofEpochMilli(lastSync)) + displayZone.timeText(
+    SettingsSection(title = stringResource(R.string.feeds_title)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (lastSync == 0L) stringResource(R.string.feeds_never_synced) else
+                    stringResource(
+                        R.string.feeds_last_sync,
+                        DateTimeFormatter.ofPattern("yyyy-MM-dd ").withZone(displayZone.zone)
+                            .format(Instant.ofEpochMilli(lastSync)) + displayZone.timeText(
                             java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(lastSync), displayZone.zone))
-                ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { vm.refresh() }, enabled = !refreshing) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (refreshing) stringResource(R.string.refreshing) else stringResource(R.string.refresh_now))
+            }
+        }
         if (feedErrors.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(
                     if (feedErrors.size > 1) R.string.feeds_sync_problem_many
@@ -82,9 +81,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Spacer(Modifier.height(12.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = newUrl,
                 onValueChange = { newUrl = it },
@@ -92,7 +89,6 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 singleLine = true,
                 label = { Text(stringResource(R.string.ics_url_label)) },
             )
-            Spacer(Modifier.width(8.dp))
             IconButton(
                 onClick = {
                     if (newUrl.isNotBlank()) {
@@ -104,26 +100,21 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_feed_cd))
             }
         }
-
-        Spacer(Modifier.height(12.dp))
-
         if (feeds.isEmpty()) {
-            Text(
-                stringResource(R.string.feeds_no_feeds),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SectionHint(stringResource(R.string.feeds_no_feeds))
         } else {
-            LazyColumn(Modifier.weight(1f)) {
-                items(feeds.size) { index ->
-                    val feed = feeds[index]
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            // Small fixed-height list: the settings page scrolls as a whole
+            // (a nested vertical scroller inside a scrolling parent crashes).
+            LazyColumn(Modifier.height((feeds.size * 44).dp.coerceAtMost(220.dp))) {
+                itemsIndexed(feeds) { index, feed ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier
                                     .size(8.dp)
                                     .background(feedColor(index), CircleShape)
                             )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 feed,
                                 style = MaterialTheme.typography.bodySmall,
@@ -145,27 +136,24 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 }
             }
         }
+    }
+}
 
-        Spacer(Modifier.height(12.dp))
+/** Device controls: screen behaviour, brightness, skin. */
+@Composable
+fun DeviceSection(vm: WallCalViewModel) {
+    val keepScreenOn by vm.keepScreenOn.collectAsState()
+    val brightness by vm.brightness.collectAsState()
+    val skin by vm.skin.collectAsState()
 
+    SettingsSection(title = stringResource(R.string.device_section)) {
+        SettingSwitchRow(
+            title = stringResource(R.string.keep_screen_on),
+            checked = keepScreenOn,
+            onChange = { vm.setKeepScreenOn(it) },
+        )
+        SettingLabel(stringResource(R.string.brightness))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_now))
-            }
-            Text(
-                if (refreshing) stringResource(R.string.refreshing) else stringResource(R.string.refresh_now),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.keep_screen_on), modifier = Modifier.weight(1f))
-            Switch(checked = keepScreenOn, onCheckedChange = { vm.setKeepScreenOn(it) })
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.brightness), modifier = Modifier.width(110.dp))
             Slider(
                 value = brightness.toFloat(),
                 onValueChange = { vm.setBrightness(it.toInt()) },
@@ -178,23 +166,14 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 textAlign = TextAlign.End,
             )
         }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.skin), modifier = Modifier.width(110.dp))
-            listOf(
-                io.github.monthbirdapp.wallcal.ui.theme.Skin.CLASSIC,
-                io.github.monthbirdapp.wallcal.ui.theme.Skin.MONO,
-            ).forEach { s ->
-                Text(
-                    stringResource(if (s == Skin.MONO) R.string.skin_mono else R.string.skin_classic),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (s.name == skin) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clickable { vm.setSkin(s.name.lowercase()) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
+        SettingLabel(stringResource(R.string.skin))
+        SettingChipRow(
+            options = listOf(
+                ChipOption(Skin.CLASSIC, stringResource(R.string.skin_classic)),
+                ChipOption(Skin.MONO, stringResource(R.string.skin_mono)),
+            ),
+            selected = Skin.entries.firstOrNull { it.name.equals(skin, true) } ?: Skin.CLASSIC,
+            onSelect = { vm.setSkin(it.name.lowercase()) },
+        )
     }
 }

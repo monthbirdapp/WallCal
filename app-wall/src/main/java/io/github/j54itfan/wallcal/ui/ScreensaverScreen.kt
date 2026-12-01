@@ -38,6 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.monthbirdapp.wallcal.data.WeatherStore
+import io.github.monthbirdapp.wallcal.ui.theme.AppType
+import io.github.monthbirdapp.wallcal.ui.theme.LocalFontScale
+import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import java.io.File
 import java.time.LocalDate
@@ -57,18 +60,20 @@ private const val SLIDE_MS = 5 * 60 * 1000L
 fun ScreensaverScreen(
     onExit: () -> Unit,
     weather: WeatherStore,
+    prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs = io.github.monthbirdapp.wallcal.data.DisplayPrefs.DEFAULT,
 ) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf(loadPhotos(context)) }
     var index by remember { mutableIntStateOf(0) }
-    var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
+    var now by remember { mutableStateOf(java.time.LocalDateTime.now(prefs.zone)) }
     var showControls by remember { mutableStateOf(false) }
     val currentWeather by weather.current.collectAsState()
+    val fontScale = LocalFontScale.current
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(prefs) {
         weather.refreshIfNeeded()
         while (true) {
-            now = java.time.LocalDateTime.now()
+            now = java.time.LocalDateTime.now(prefs.zone)
             delay(20_000)
         }
     }
@@ -112,38 +117,38 @@ fun ScreensaverScreen(
             )
         }
 
-        Column(Modifier.padding(28.dp)) {
+        Column(Modifier.padding(Spacing.xxl)) {
             Text(
-                DateTimeFormatter.ofPattern("HH:mm").format(now),
+                prefs.timeText(now),
                 color = Color.White,
-                fontSize = 64.sp,
+                fontSize = (AppType.CLOCK * fontScale).sp,
                 fontWeight = FontWeight.Light,
             )
             Text(
                 now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()) + ", " +
                     DateTimeFormatter.ofPattern("MMMM d").format(now),
                 color = Color.White.copy(alpha = 0.85f),
-                fontSize = 18.sp,
+                fontSize = (AppType.HEAD * fontScale).sp,
             )
             currentWeather?.let { w ->
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.s))
                 Text(
-                    "${w.glyph} ${w.temperature}°  ↑${w.max}° ↓${w.min}°",
+                    "${w.glyph} ${prefs.tempText(w.temperature)}  ${prefs.tempRangeText(w.max, w.min)}",
                     color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 20.sp,
+                    fontSize = (AppType.DISPLAY * fontScale).sp,
                 )
             }
         }
 
         // Newest message board note, bottom-left, subtle card.
-        Box(Modifier.align(Alignment.BottomStart).padding(28.dp)) {
-            LatestMessage()
+        Box(Modifier.align(Alignment.BottomStart).padding(Spacing.xxl)) {
+            LatestMessage(prefs)
         }
 
         if (showControls) {
             Surface(
-                modifier = Modifier.align(Alignment.TopEnd).padding(20.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.l),
+                shape = RoundedCornerShape(Spacing.cardRadius),
                 color = Color.Black.copy(alpha = 0.6f),
             ) {
                 TextButton(onClick = onExit) {
@@ -155,20 +160,21 @@ fun ScreensaverScreen(
 }
 
 @Composable
-private fun LatestMessage() {
+private fun LatestMessage(prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs) {
     val context = LocalContext.current
+    val fontScale = LocalFontScale.current
     var latest by remember { mutableStateOf<Pair<String, Long>?>(null) }
     LaunchedEffect(Unit) {
         io.github.monthbirdapp.wallcal.data.SettingsStore.get(context).messagesFlow.collect { latest = it.firstOrNull() }
     }
     latest?.let { (text, at) ->
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(Spacing.chipRadius),
             color = Color.Black.copy(alpha = 0.55f),
         ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text("✉ " + DateTimeFormatter.ofPattern("MM-dd HH:mm").format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                Text(text, color = Color.White, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s + 2.dp)) {
+                Text("✉ " + DateTimeFormatter.ofPattern("MM-dd ").format(java.time.Instant.ofEpochMilli(at).atZone(prefs.zone)) + prefs.timeText(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(at), prefs.zone)), color = Color.White.copy(alpha = 0.7f), fontSize = (AppType.TINY * fontScale).sp)
+                Text(text, color = Color.White, fontSize = (AppType.HEAD * fontScale).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

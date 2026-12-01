@@ -50,6 +50,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
     val refreshing by vm.refreshing.collectAsState()
     val brightness by vm.brightness.collectAsState()
     val skin by vm.skin.collectAsState()
+    val displayZone by vm.displayPrefs.collectAsState()
     var newUrl by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -58,8 +59,9 @@ fun FeedsScreen(vm: WallCalViewModel) {
         Spacer(Modifier.height(4.dp))
         Text(
             if (lastSync == 0L) "Never synced" else
-                "Last sync: " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
-                    .format(Instant.ofEpochMilli(lastSync)),
+                "Last sync: " + DateTimeFormatter.ofPattern("yyyy-MM-dd ").withZone(displayZone.zone)
+                    .format(Instant.ofEpochMilli(lastSync)) + displayZone.timeText(
+                        java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(lastSync), displayZone.zone)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -46,6 +46,7 @@ fun WeekView(
     onSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
     onSelectEvent: (Occurrence) -> Unit = {},
+    prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs = io.github.monthbirdapp.wallcal.data.DisplayPrefs.DEFAULT,
 ) {
     Row(modifier.fillMaxSize()) {
         val days = (0 until 7).map { weekStart.plusDays(it.toLong()) }
@@ -60,6 +61,7 @@ fun WeekView(
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(day) },
                 onSelectEvent = onSelectEvent,
+                prefs = prefs,
             )
         }
     }
@@ -74,6 +76,7 @@ private fun DayColumn(
     modifier: Modifier,
     onClick: () -> Unit,
     onSelectEvent: (Occurrence) -> Unit,
+    prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs,
 ) {
     Column(
         modifier
@@ -134,7 +137,7 @@ private fun DayColumn(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            timePrefix(occ) + occ.title,
+                            timePrefix(occ, prefs) + occ.title,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -155,10 +158,10 @@ private fun DayColumn(
     }
 }
 
-private fun timePrefix(occ: Occurrence): String {
+private fun timePrefix(occ: Occurrence, prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs): String {
     if (occ.allDay) return ""
     val start = occ.startInstant ?: return ""
-    val zone = occ.zone ?: java.time.ZoneId.systemDefault()
+    val zone = occ.zone ?: prefs.zone
     val time = java.time.LocalDateTime.ofInstant(start, zone)
-    return String.format("%02d:%02d ", time.hour, time.minute)
+    return prefs.timeText(time) + " "
 }

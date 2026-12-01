@@ -60,6 +60,7 @@ fun CalendarScreen(vm: WallCalViewModel) {
     val occurrences by vm.occurrences.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
+    val prefs by vm.displayPrefs.collectAsState()
 
     val isLandscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -70,11 +71,11 @@ fun CalendarScreen(vm: WallCalViewModel) {
     }
     val detailFor = detailState.value
     if (detailFor != null) {
-        EventDetailSheet(detailFor!!, onDismiss = { detailState.value = null })
+        EventDetailSheet(detailFor!!, prefs = prefs, onDismiss = { detailState.value = null })
     }
 
     val week = selected.minusDays(
-        (selected.dayOfWeek.value - java.time.temporal.WeekFields.of(Locale.getDefault()).firstDayOfWeek.value + 7) % 7L
+        (selected.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L
     )
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -94,16 +95,17 @@ fun CalendarScreen(vm: WallCalViewModel) {
                 weekStart = week,
                 occurrences = occurrences,
                 selected = selected,
-                today = LocalDate.now(),
+                today = LocalDate.now(prefs.zone),
                 onSelect = vm::select,
                 modifier = Modifier.fillMaxSize(),
                 onSelectEvent = { detailState.value = it },
+                prefs = prefs,
             )
         } else if (isLandscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(2f)) {
-                    WeekdaysHeader()
-                    MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select)
+                    WeekdaysHeader(prefs.firstDayOfWeek)
+                    MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek)
                 }
                 Spacer(Modifier.width(12.dp))
                 DayList(
@@ -111,15 +113,17 @@ fun CalendarScreen(vm: WallCalViewModel) {
                     occurrences.filter { it.day == selected },
                     Modifier.weight(1f).fillMaxHeight(),
                     onEventClick = { detailState.value = it },
+                    prefs = prefs,
                 )
             }
         } else {
-            WeekdaysHeader()
-            MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select)
+            WeekdaysHeader(prefs.firstDayOfWeek)
+            MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek)
             Spacer(Modifier.height(8.dp))
             DayList(
                 selected, occurrences.filter { it.day == selected },
                 Modifier.height(160.dp), onEventClick = { detailState.value = it },
+                prefs = prefs,
             )
         }
     }
@@ -189,8 +193,7 @@ private fun MonthHeader(
 }
 
 @Composable
-private fun WeekdaysHeader() {
-    val firstDay = java.time.temporal.WeekFields.of(Locale.getDefault()).firstDayOfWeek
+private fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
     Row(Modifier.fillMaxWidth()) {
         for (i in 0 until 7) {
             val day = firstDay.plus(i.toLong())
@@ -212,11 +215,11 @@ private fun MonthGrid(
     selected: LocalDate,
     modifier: Modifier = Modifier,
     onSelect: (LocalDate) -> Unit,
+    today: LocalDate = LocalDate.now(),
+    firstDay: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
 ) {
-    val firstDay = java.time.temporal.WeekFields.of(Locale.getDefault()).firstDayOfWeek
     val firstOfMonth = month.atDay(1)
     val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
-    val today = LocalDate.now()
 
     // Dot color index per visible day (only occurrences inside this month —
     // the window includes neighbor months and day-of-month would collide).
@@ -260,6 +263,7 @@ private fun DayList(
     occurrences: List<Occurrence>,
     modifier: Modifier,
     onEventClick: (Occurrence) -> Unit,
+    prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -297,7 +301,7 @@ private fun DayList(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                timePrefix(occ) + occ.title,
+                                timePrefix(occ, prefs) + occ.title,
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -320,7 +324,7 @@ private fun DayList(
 /** Full event details for one occurrence: time range, location, description. */
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-private fun EventDetailSheet(occ: Occurrence, onDismiss: () -> Unit) {
+private fun EventDetailSheet(occ: Occurrence, prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs, onDismiss: () -> Unit) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
             Text(
@@ -333,18 +337,18 @@ private fun EventDetailSheet(occ: Occurrence, onDismiss: () -> Unit) {
                 if (occ.allDay) {
                     occ.day.toString()
                 } else {
-                    val zone = occ.zone ?: java.time.ZoneId.systemDefault()
+                    val zone = occ.zone ?: prefs.zone
                     val start = occ.startInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
                     val end = occ.endInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
                     buildString {
                         append(occ.day).append(' ')
-                        if (start != null) append(String.format("%02d:%02d", start.hour, start.minute))
+                        if (start != null) append(prefs.timeText(start))
                         if (end != null && end != start) {
                             append(" – ")
                             if (!end.toLocalDate().equals(start?.toLocalDate())) {
                                 append(end.toLocalDate()).append(' ')
                             }
-                            append(String.format("%02d:%02d", end.hour, end.minute))
+                            if (end != null) append(prefs.timeText(end))
                         }
                     }
                 },
@@ -377,10 +381,10 @@ private fun EventDetailSheet(occ: Occurrence, onDismiss: () -> Unit) {
     }
 }
 
-private fun timePrefix(occ: Occurrence): String {
+private fun timePrefix(occ: Occurrence, prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs): String {
     if (occ.allDay) return ""
     val start = occ.startInstant ?: return ""
-    val zone = occ.zone ?: java.time.ZoneId.systemDefault()
+    val zone = occ.zone ?: prefs.zone
     val time = java.time.LocalDateTime.ofInstant(start, zone)
-    return String.format("%02d:%02d ", time.hour, time.minute)
+    return prefs.timeText(time) + " "
 }

@@ -79,18 +79,67 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val messages: StateFlow<List<Pair<String, Long>>> = settings.messagesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Font-size multiplier string; normalized in the UI theme layer. */
+    val fontScale: StateFlow<String> = settings.fontScaleFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "1.0")
+
+    /** App language tag; empty = follow system. */
+    val language: StateFlow<String> = settings.languageFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** Timezone id string; empty = device zone. */
+    val timezone: StateFlow<String> = settings.timezoneFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** 12/24-hour clock toggle. */
+    val clock24: StateFlow<Boolean> = settings.clock24Flow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** "monday" / "sunday" / "" (follow locale). */
+    val weekStart: StateFlow<String> = settings.weekStartFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** "C" or "F". */
+    val tempUnit: StateFlow<String> = settings.tempUnitFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "C")
+
+    /**
+     * Unified localization bundle — the ONE value every screen formats from
+     * (timezone, 12/24h, week start, temperature unit).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val displayPrefs: StateFlow<io.github.monthbirdapp.wallcal.data.DisplayPrefs> =
+        combine(settings.timezoneFlow, settings.clock24Flow, settings.weekStartFlow, settings.tempUnitFlow) {
+                tz, clock24, weekStart, tempUnit ->
+            io.github.monthbirdapp.wallcal.data.DisplayPrefs(
+                zone = runCatching { ZoneId.of(tz.trim()) }.getOrDefault(ZoneId.systemDefault()),
+                clock24 = clock24,
+                firstDayOfWeek = io.github.monthbirdapp.wallcal.data.DisplayPrefs.firstDay(weekStart),
+                tempUnit = if (tempUnit == "F") "F" else "C",
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            io.github.monthbirdapp.wallcal.data.DisplayPrefs.DEFAULT)
+
+    /** Newest locally-captured crash report, if any (Settings shows it). */
+    val lastCrash: StateFlow<io.github.monthbirdapp.wallcal.data.CrashReporter.Report?> =
+        MutableStateFlow(io.github.monthbirdapp.wallcal.data.CrashReporter.latest(app))
+
     private val weather = io.github.monthbirdapp.wallcal.data.WeatherStore.get(app)
 
     private val refreshTick = MutableStateFlow(0L)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val occurrences: StateFlow<List<Occurrence>> =
-        combine(refreshTick, feeds, month, selectedDay, viewMode) { tick, _, m, selected, mode ->
+        combine(refreshTick, feeds, month, selectedDay, viewMode, displayPrefs) { args ->
+            val m = args[2] as YearMonth
+            val selected = args[3] as LocalDate
+            val mode = args[4] as ViewMode
+            val zone = (args[5] as io.github.monthbirdapp.wallcal.data.DisplayPrefs).zone
             // Week mode slides by selected day, so its expansion window anchors there.
             val anchor = if (mode == ViewMode.WEEK) YearMonth.from(selected) else m
             flow {
                 emit(emptyList())
-                emit(repo.occurrencesFor(anchor, ZoneId.systemDefault()))
+                emit(repo.occurrencesFor(anchor, zone))
             }
         }.flatMapLatest { it }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -186,6 +235,41 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun postMessage(text: String) {
         viewModelScope.launch { settings.addMessage(text.trim(), System.currentTimeMillis()) }
+    }
+
+    fun setFontScale(raw: String) {
+        viewModelScope.launch { settings.setFontScale(raw) }
+    }
+
+    fun setLanguage(tag: String) {
+        viewModelScope.launch { settings.setLanguage(tag) }
+    }
+
+    /** Sets a display timezone; blank or invalid falls back to the device zone. */
+    fun setTimezone(id: String) {
+        val clean = id.trim()
+        val valid = clean.isEmpty() || runCatching { ZoneId.of(clean) }.isSuccess
+        if (!valid) return
+        viewModelScope.launch { settings.setTimezone(clean) }
+    }
+
+    fun setClock24(on: Boolean) {
+        viewModelScope.launch { settings.setClock24(on) }
+    }
+
+    fun setWeekStart(day: String) {
+        viewModelScope.launch { settings.setWeekStart(day) }
+    }
+
+    fun setTempUnit(unit: String) {
+        viewModelScope.launch { settings.setTempUnit(unit) }
+    }
+
+    fun clearCrashReport() {
+        viewModelScope.launch {
+            io.github.monthbirdapp.wallcal.data.CrashReporter.clear(getApplication())
+            (lastCrash as MutableStateFlow).value = null
+        }
     }
 
     fun setRole(role: String) {

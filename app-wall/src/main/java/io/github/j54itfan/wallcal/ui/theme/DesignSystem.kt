@@ -23,8 +23,34 @@ object Spacing {
     val m: Dp = 12.dp
     val l: Dp = 16.dp
     val xl: Dp = 24.dp
+    val xxl: Dp = 28.dp
     val chipRadius: Dp = 16.dp
     val cardRadius: Dp = 12.dp
+}
+
+/**
+ * Type-scale tokens (sp, at scale 1.0). Screens take values from here, not
+ * literals; the user font-size setting multiplies them (see [LocalFontScale]).
+ */
+object AppType {
+    /** Screensaver wall clock. */
+    const val CLOCK: Float = 64f
+    /** Screensaver date / weather line. */
+    const val DISPLAY: Float = 20f
+    /** Day-of-week / month header scale. */
+    const val HEAD: Float = 18f
+    /** Event chip / agenda text. */
+    const val BODY: Float = 15f
+    /** Secondary hints. */
+    const val SMALL: Float = 13f
+    /** Message-board timestamp. */
+    const val TINY: Float = 12f
+
+    /** User-selectable multipliers applied on top of [AppType] and M3 typography. */
+    val SCALES = listOf(0.85f, 1.0f, 1.15f, 1.3f)
+
+    fun normalize(raw: String?): Float =
+        SCALES.firstOrNull { it.toString() == raw } ?: 1.0f
 }
 
 /**

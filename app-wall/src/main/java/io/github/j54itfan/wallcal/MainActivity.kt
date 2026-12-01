@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.first
 import io.github.monthbirdapp.wallcal.control.ControlScreen
 import io.github.monthbirdapp.wallcal.control.ControlViewModel
 import io.github.monthbirdapp.wallcal.control.PairInfo
@@ -50,20 +51,35 @@ import io.github.monthbirdapp.wallcal.control.localLanAddress
 import io.github.monthbirdapp.wallcal.control.qrBitmap
 import io.github.monthbirdapp.wallcal.lan.ControlServer
 import io.github.monthbirdapp.wallcal.ui.CalendarScreen
+import io.github.monthbirdapp.wallcal.ui.CrashCard
+import io.github.monthbirdapp.wallcal.ui.DisplaySettings
 import io.github.monthbirdapp.wallcal.ui.MessagesSection
 import io.github.monthbirdapp.wallcal.ui.ScreensaverCard
 import io.github.monthbirdapp.wallcal.ui.ScreensaverScreen
 import io.github.monthbirdapp.wallcal.ui.WeatherCard
 import io.github.monthbirdapp.wallcal.ui.FeedsScreen
 import io.github.monthbirdapp.wallcal.ui.WallCalViewModel
+import io.github.monthbirdapp.wallcal.ui.theme.AppType
 import io.github.monthbirdapp.wallcal.ui.theme.Skin
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import io.github.monthbirdapp.wallcal.ui.theme.WallCalTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Re-assert the stored per-app language before the first frame; on
+        // API 33+ this only sticks when called from an activity context.
+        val storedLanguage = runCatching {
+            kotlinx.coroutines.runBlocking {
+                io.github.monthbirdapp.wallcal.data.SettingsStore.get(this@MainActivity).languageFlow.first()
+            }
+        }.getOrNull().orEmpty()
+        if (storedLanguage.isNotEmpty()) {
+            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                androidx.core.os.LocaleListCompat.forLanguageTags(storedLanguage)
+            )
+        }
         hideSystemBars()
         setContent {
             WallCalScreen()
@@ -88,7 +104,8 @@ class MainActivity : ComponentActivity() {
 private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
     val skin by vm.skin.collectAsState()
     val role by vm.role.collectAsState()
-    WallCalTheme(skin = Skin.from(skin)) {
+    val fontScale by vm.fontScale.collectAsState()
+    WallCalTheme(skin = Skin.from(skin), fontScale = AppType.normalize(fontScale)) {
         when (role) {
             WallCalApp.ROLE_WALL -> {
                 val wizardDone by vm.wizardDone.collectAsState()
@@ -236,9 +253,11 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
 
     if (screensaverOn) {
         val weather = remember { io.github.monthbirdapp.wallcal.data.WeatherStore.get(context) }
+        val prefs by vm.displayPrefs.collectAsState()
         io.github.monthbirdapp.wallcal.ui.ScreensaverScreen(
             onExit = { vm.setScreensaver(false) },
             weather = weather,
+            prefs = prefs,
         )
         return
     }
@@ -297,6 +316,10 @@ private fun SettingsScreen(vm: WallCalViewModel) {
                 onCheckedChange = { vm.setReminders(it) },
             )
         }
+        Spacer(Modifier.height(Spacing.m))
+        DisplaySettings(vm)
+        Spacer(Modifier.height(Spacing.m))
+        CrashCard(vm)
         Spacer(Modifier.height(Spacing.m))
         PairingCard()
         Spacer(Modifier.height(Spacing.m))

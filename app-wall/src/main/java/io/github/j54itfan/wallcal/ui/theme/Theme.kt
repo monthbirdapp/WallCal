@@ -2,23 +2,60 @@ package io.github.monthbirdapp.wallcal.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 
 /** Active palette; renderers outside MaterialTheme's tree read it from here. */
 val LocalAppPalette = staticCompositionLocalOf { Skin.CLASSIC.spec.light }
+
+/** User font-size multiplier (from Settings → Display); UI reads it for raw sp uses. */
+val LocalFontScale = staticCompositionLocalOf { 1.0f }
+
+/** Scales every M3 text style — one knob drives all Compose typography. */
+private fun scaledTypography(scale: Float): Typography {
+    val base = Typography()
+    return Typography(
+        displayLarge = base.displayLarge.scaled(scale),
+        displayMedium = base.displayMedium.scaled(scale),
+        displaySmall = base.displaySmall.scaled(scale),
+        headlineLarge = base.headlineLarge.scaled(scale),
+        headlineMedium = base.headlineMedium.scaled(scale),
+        headlineSmall = base.headlineSmall.scaled(scale),
+        titleLarge = base.titleLarge.scaled(scale),
+        titleMedium = base.titleMedium.scaled(scale),
+        titleSmall = base.titleSmall.scaled(scale),
+        bodyLarge = base.bodyLarge.scaled(scale),
+        bodyMedium = base.bodyMedium.scaled(scale),
+        bodySmall = base.bodySmall.scaled(scale),
+        labelLarge = base.labelLarge.scaled(scale),
+        labelMedium = base.labelMedium.scaled(scale),
+        labelSmall = base.labelSmall.scaled(scale),
+    )
+}
+
+private fun TextStyle.scaled(scale: Float): TextStyle =
+    if (scale == 1.0f) this else copy(fontSize = (fontSize.value * scale).sp)
 
 @Composable
 fun WallCalTheme(
     skin: Skin = Skin.CLASSIC,
     darkTheme: Boolean = isSystemInDarkTheme(),
+    fontScale: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
     val palette = if (darkTheme) skin.spec.dark else skin.spec.light
     MaterialTheme(
         colorScheme = colorSchemeOf(palette, darkTheme),
+        typography = scaledTypography(fontScale),
         content = {
-            androidx.compose.runtime.CompositionLocalProvider(LocalAppPalette provides palette) {
+            CompositionLocalProvider(
+                LocalAppPalette provides palette,
+                LocalFontScale provides fontScale,
+            ) {
                 content()
             }
         },

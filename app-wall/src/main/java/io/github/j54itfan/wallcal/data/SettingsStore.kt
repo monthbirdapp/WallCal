@@ -38,6 +38,12 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_WEATHER_LAT = stringPreferencesKey("weather_lat")
         private val KEY_WEATHER_LON = stringPreferencesKey("weather_lon")
         private val KEY_MESSAGES = stringPreferencesKey("messages")
+        private val KEY_FONT_SCALE = stringPreferencesKey("font_scale")
+        private val KEY_LANGUAGE = stringPreferencesKey("language")
+        private val KEY_TIMEZONE = stringPreferencesKey("timezone")
+        private val KEY_CLOCK_24 = booleanPreferencesKey("clock_24")
+        private val KEY_WEEK_START = stringPreferencesKey("week_start")
+        private val KEY_TEMP_UNIT = stringPreferencesKey("temp_unit")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -122,6 +128,60 @@ class SettingsStore private constructor(private val context: Context) {
             if (i > 0) line.substring(0, i) to (line.substring(i + 1).toLongOrNull() ?: 0L)
             else line to 0L
         } ?: emptyList()
+    }
+
+    /** Font-size multiplier string ("0.85" / "1.0" / "1.15" / "1.3"). */
+    val fontScaleFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_FONT_SCALE] ?: "1.0"
+    }
+
+    /** App language as a BCP-47 tag; empty = follow the system. */
+    val languageFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_LANGUAGE] ?: ""
+    }
+
+    /** Display timezone id; empty = the device's zone. */
+    val timezoneFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_TIMEZONE] ?: ""
+    }
+
+    /** true = 24h clock, false = 12h (AM/PM). */
+    val clock24Flow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_CLOCK_24] ?: true
+    }
+
+    /** "monday" / "sunday" / "" = follow locale. */
+    val weekStartFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEEK_START] ?: ""
+    }
+
+    /** "C" or "F". */
+    val tempUnitFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_TEMP_UNIT] ?: "C"
+    }
+
+    suspend fun setClock24(on: Boolean) {
+        context.dataStore.edit { it[KEY_CLOCK_24] = on }
+    }
+
+    suspend fun setWeekStart(day: String) {
+        context.dataStore.edit { it[KEY_WEEK_START] = day }
+    }
+
+    suspend fun setTempUnit(unit: String) {
+        context.dataStore.edit { it[KEY_TEMP_UNIT] = if (unit == "F") "F" else "C" }
+    }
+
+    suspend fun setFontScale(raw: String) {
+        context.dataStore.edit { it[KEY_FONT_SCALE] = raw }
+    }
+
+    suspend fun setLanguage(tag: String) {
+        context.dataStore.edit { it[KEY_LANGUAGE] = tag }
+    }
+
+    suspend fun setTimezone(id: String) {
+        context.dataStore.edit { it[KEY_TIMEZONE] = id }
     }
 
     suspend fun setRole(role: String) {

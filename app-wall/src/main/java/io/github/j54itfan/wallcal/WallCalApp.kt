@@ -35,13 +35,24 @@ class WallCalApp : Application() {
                 .build(),
         )
 
+        io.github.monthbirdapp.wallcal.data.CrashReporter.install(this)
+
         // Only the wall unit serves the LAN control API. Role is picked at
         // first run and stable afterwards, so a synchronous read is safe here.
-        val role = runCatching {
+        val (role, language) = runCatching {
             kotlinx.coroutines.runBlocking {
-                io.github.monthbirdapp.wallcal.data.SettingsStore.get(this@WallCalApp).roleFlow.first()
+                val settings = io.github.monthbirdapp.wallcal.data.SettingsStore.get(this@WallCalApp)
+                settings.roleFlow.first() to settings.languageFlow.first()
             }
-        }.getOrNull()
+        }.getOrNull() ?: (null to "")
+
+        // Per-app language: AppCompat persists it across restarts on API<33,
+        // but re-assert here so the first frames after a crash/restart match.
+        if (!language.isNullOrEmpty()) {
+            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                androidx.core.os.LocaleListCompat.forLanguageTags(language)
+            )
+        }
         if (role == ROLE_WALL) startLanControl()
         applyHomeAlias(role == ROLE_WALL)
         io.github.monthbirdapp.wallcal.data.ReminderScheduler.onAppEvent(this)

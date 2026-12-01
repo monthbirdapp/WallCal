@@ -40,8 +40,8 @@
     <string name="feeds_title">日历订阅</string>
     <string name="feeds_never_synced">尚未同步</string>
     <string name="feeds_last_sync">上次同步：%1$s</string>
-    <string name="feeds_sync_problem_one">同步出现问题——正在显示缓存的事件：</string>
-    <string name="feeds_sync_problem_many">同步出现问题——正在显示缓存的事件：</string>
+    <string name="feeds_sync_problem_one">有 1 个订阅同步失败，正在显示上次保存的事件。</string>
+    <string name="feeds_sync_problem_many">部分订阅同步失败，正在显示上次保存的事件。</string>
     <string name="feeds_no_feeds">还没有订阅源。\n\n添加只读日历链接：\n• Google 日历 → 设置 → 你的日历 → \"Secret address in iCal format\"\n• Apple 日历 → 共享 → 公用日历地址</string>
     <string name="add_feed_cd">添加订阅</string>
     <string name="remove_feed_cd">移除订阅</string>
@@ -87,7 +87,7 @@
 
     <!-- Weather -->
     <string name="weather">天气</string>
-    <string name="weather_hint">搜索城市，用于屏保上的天气信息（Open-Meteo，免费）。</string>
+    <string name="weather_hint">选择时钟天气行显示的城市。</string>
     <string name="weather_showing">当前城市：%1$s</string>
     <string name="clear">清除</string>
     <string name="city_name">城市名称</string>
@@ -157,4 +157,15 @@
     <string name="ss_disabled_hint">开启屏保后才能选择照片和轮播设置；再次开启时会沿用上一次的配置。</string>
     <string name="ss_idle">无操作后进入屏保（分钟）</string>
     <string name="no_events">暂无日程</string>
+
+    <!-- Settings index -->
+    <string name="settings_diagnostics">诊断</string>
+    <string name="settings_calendar_summary">ICS / iCal 订阅链接</string>
+    <string name="settings_display_summary">字号、语言、时钟、每周起始日</string>
+    <string name="settings_screensaver_summary">照片轮播、间隔、无操作时长</string>
+    <string name="settings_message_summary">手机控制端发来的留言</string>
+    <string name="settings_weather_summary">时钟天气行所用城市</string>
+    <string name="settings_device_summary">常亮、亮度、皮肤、事件提醒</string>
+    <string name="settings_connection_summary">显示二维码用于手机配对</string>
+    <string name="settings_diagnostics_summary">上次崩溃详情</string>
 </resources>

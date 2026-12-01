@@ -38,10 +38,10 @@
     <!-- Feeds -->
     <string name="ics_url_label">ICS / iCal URL</string>
     <string name="feeds_title">Calendar subscriptions</string>
-    <string name="feeds_never_synced">Never synced</string>
+    <string name="feeds_never_synced">Not synced yet</string>
     <string name="feeds_last_sync">Last sync: %1$s</string>
-    <string name="feeds_sync_problem_one">Sync problem — showing cached events:</string>
-    <string name="feeds_sync_problem_many">Sync problems — showing cached events:</string>
+    <string name="feeds_sync_problem_one">One feed could not sync — showing the last saved events.</string>
+    <string name="feeds_sync_problem_many">Some feeds could not sync — showing the last saved events.</string>
     <string name="feeds_no_feeds">No feeds yet.\n\nAdd a read-only calendar link:\n• Google Calendar → Settings → your calendar → \"Secret address in iCal format\"\n• Apple Calendar → share → public calendar address</string>
     <string name="add_feed_cd">Add feed</string>
     <string name="remove_feed_cd">Remove feed</string>
@@ -87,7 +87,7 @@
 
     <!-- Weather -->
     <string name="weather">Weather</string>
-    <string name="weather_hint">Search a city for the screensaver\'s weather line (Open-Meteo, free).</string>
+    <string name="weather_hint">City shown in the clock weather line.</string>
     <string name="weather_showing">Showing weather for %1$s</string>
     <string name="clear">Clear</string>
     <string name="city_name">City name</string>
@@ -157,4 +157,15 @@
     <string name="ss_disabled_hint">Turn on the screensaver to choose photos and slideshow settings. Your last setup is reused when you turn it back on.</string>
     <string name="ss_idle">Enter screensaver after (idle)</string>
     <string name="no_events">No events</string>
+
+    <!-- Settings index -->
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_calendar_summary">ICS / iCal subscription links</string>
+    <string name="settings_display_summary">Font size, language, clock, week start</string>
+    <string name="settings_screensaver_summary">Slideshow, interval, idle timeout</string>
+    <string name="settings_message_summary">Notes sent from the phone controller</string>
+    <string name="settings_weather_summary">City for the weather line</string>
+    <string name="settings_device_summary">Keep screen on, brightness, skin, reminders</string>
+    <string name="settings_connection_summary">Show a QR code for pairing a phone</string>
+    <string name="settings_diagnostics_summary">Last crash details</string>
 </resources>

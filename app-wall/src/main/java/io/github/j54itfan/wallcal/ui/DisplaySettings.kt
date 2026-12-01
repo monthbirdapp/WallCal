@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.ui.theme.AppType
 import java.time.ZoneId
+import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
 
 /**
  * The ONE entry for every localization/display knob: font size, language,
@@ -38,7 +39,7 @@ fun DisplaySettings(vm: WallCalViewModel) {
     var tzInput by remember(timezone) { mutableStateOf(timezone) }
     var tzError by remember { mutableStateOf(false) }
 
-    SettingsSection(title = stringResource(R.string.display_language)) {
+    SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
         SettingLabel(stringResource(R.string.font_size))
         SettingChipRow(
             options = AppType.SCALES.map {
@@ -150,7 +151,7 @@ fun CrashCard(vm: WallCalViewModel) {
     val report = crash ?: return
     val context = LocalContext.current
 
-    SettingsSection(title = stringResource(R.string.last_crash)) {
+    SettingsSection(title = stringResource(R.string.last_crash), icon = WallIcons.Diagnostics) {
         Text(
             report.summary,
             style = MaterialTheme.typography.bodySmall,

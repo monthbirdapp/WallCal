@@ -32,6 +32,9 @@ class MonthGridView(context: Context) : View(context) {
         fun onSwipeMonth(direction: Int) {}
     }
 
+    /** Up to three event lines per day: title + source colour index. */
+    data class DayEvent(val title: String, val feedIndex: Int)
+
     /** Everything the grid draws, delivered as one immutable snapshot. */
     data class Model(
         val month: YearMonth,
@@ -39,7 +42,9 @@ class MonthGridView(context: Context) : View(context) {
         val selectedDay: Int,
         val today: Int?, // day-of-month if the grid month is the current month, else null
         /** day -> dot color indices (feed colors), max 3 shown. */
-        val dots: Map<Int, List<Int>>,
+        val dots: Map<Int, List<Int>> = emptyMap(),
+        /** day -> event titles, max 3 drawn under the day number. */
+        val events: Map<Int, List<DayEvent>> = emptyMap(),
         /** User font-size multiplier, same knob the Compose typography uses. */
         val fontScale: Float = 1.0f,
     )
@@ -78,6 +83,9 @@ class MonthGridView(context: Context) : View(context) {
         color = 0xFF1C1B1F.toInt()
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val titlePaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.LEFT
+    }
     private val cellBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -138,18 +146,19 @@ class MonthGridView(context: Context) : View(context) {
 
                 val isSelected = day == m.selectedDay
                 val isToday = day == m.today
-                // Selected: solid soft circle. Today: accent ring only. No
-                // full-cell blocks — keeps the sheet calm and editorial.
+                // Day number sits near the top of the cell so event lines can
+                // stack underneath (a bare number leaves the grid empty).
+                val numberCy = row * cellH + cellH * 0.16f + textSize * 0.5f
                 when {
                     isSelected -> {
                         cellBgPaint.color = selectedBg
-                        canvas.drawCircle(cx, cy, selRadius, cellBgPaint)
+                        canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
                         textPaint.typeface = Typeface.DEFAULT_BOLD
                         textPaint.color = onBg
                     }
                     isToday -> {
                         ringPaint.color = accentColor
-                        canvas.drawCircle(cx, cy, ringRadius, ringPaint)
+                        canvas.drawCircle(cx, numberCy, ringRadius, ringPaint)
                         textPaint.typeface = Typeface.DEFAULT_BOLD
                         textPaint.color = accentColor
                     }
@@ -158,17 +167,44 @@ class MonthGridView(context: Context) : View(context) {
                         textPaint.color = baseColor
                     }
                 }
-                canvas.drawText(day.toString(), cx, cy + textSize / 3f, textPaint)
+                canvas.drawText(day.toString(), cx, numberCy + textSize / 3f, textPaint)
 
-                val dots = m.dots[day]
-                if (!dots.isNullOrEmpty() && dotColors.isNotEmpty()) {
-                    val count = min(dots.size, 3)
-                    val spacing = dotRadius * 3.2f
-                    val startX = cx - (count - 1) * spacing / 2f
-                    val dotY = cy + textSize * 0.78f
-                    for (i in 0 until count) {
-                        dotPaint.color = dotColors[dots[i].mod(dotColors.size)]
-                        canvas.drawCircle(startX + i * spacing, dotY, dotRadius, dotPaint)
+                // Event lines: title with a leading source-colour dot, up to 3.
+                // Size follows the day number so a wall display stays legible
+                // from across the room; the cap only guards huge screens.
+                val events = m.events[day]
+                if (!events.isNullOrEmpty()) {
+                    val lineSize = (textSize * 0.50f).coerceIn(10f, 30f)
+                    titlePaint.textSize = lineSize
+                    titlePaint.color = baseColor
+                    val lineH = lineSize * 1.4f
+                    var ty = numberCy + textSize * 0.75f + lineH
+                    val left = col * cellW + cellW * 0.08f
+                    val dotR = (lineSize * 0.20f).coerceAtLeast(1.8f)
+                    val available = cellW * 0.84f - dotR * 4f
+                    events.take(3).forEach { ev ->
+                        if (ty < (row + 1) * cellH - lineSize * 0.3f) {
+                            dotPaint.color = dotColors[ev.feedIndex.mod(dotColors.size.coerceAtLeast(1))]
+                            canvas.drawCircle(left + dotR, ty - lineSize * 0.36f, dotR, dotPaint)
+                            val shown = android.text.TextUtils.ellipsize(
+                                ev.title, titlePaint, available, android.text.TextUtils.TruncateAt.END
+                            )
+                            canvas.drawText(shown, 0, shown.length, left + dotR * 3.2f, ty, titlePaint)
+                            ty += lineH
+                        }
+                    }
+                } else {
+                    // A single dot row still marks busy-but-untitled days.
+                    val dots = m.dots[day]
+                    if (!dots.isNullOrEmpty() && dotColors.isNotEmpty()) {
+                        val count = min(dots.size, 3)
+                        val spacing = dotRadius * 3.2f
+                        val startX = cx - (count - 1) * spacing / 2f
+                        val dotY = numberCy + textSize * 0.78f
+                        for (i in 0 until count) {
+                            dotPaint.color = dotColors[dots[i].mod(dotColors.size)]
+                            canvas.drawCircle(startX + i * spacing, dotY, dotRadius, dotPaint)
+                        }
                     }
                 }
             }

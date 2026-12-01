@@ -32,6 +32,7 @@ import io.github.monthbirdapp.wallcal.data.WeatherStore
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import java.io.File
+import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
 
 /** Weather location card: city search via Open-Meteo geocoding, tap to select. */
 @Composable
@@ -43,7 +44,7 @@ fun WeatherCard(vm: WallCalViewModel) {
     val context = LocalContext.current
     val weather = remember(context) { WeatherStore.get(context) }
 
-    SettingsSection(title = stringResource(R.string.weather)) {
+    SettingsSection(title = stringResource(R.string.weather), icon = WallIcons.Weather) {
         if (city.isBlank()) {
             SectionHint(stringResource(R.string.weather_hint))
         } else {
@@ -109,7 +110,7 @@ fun ScreensaverCard(vm: WallCalViewModel) {
         }
     }
 
-    SettingsSection(title = stringResource(R.string.screensaver_title)) {
+    SettingsSection(title = stringResource(R.string.screensaver_title), icon = WallIcons.Photos) {
         SettingSwitchRow(
             title = stringResource(R.string.screensaver_desc),
             checked = enabled,
@@ -177,7 +178,7 @@ fun MessagesSection(vm: WallCalViewModel) {
     val messages by vm.messages.collectAsState()
     var text by remember { mutableStateOf("") }
 
-    SettingsSection(title = stringResource(R.string.message_board)) {
+    SettingsSection(title = stringResource(R.string.message_board), icon = WallIcons.Message) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = text,

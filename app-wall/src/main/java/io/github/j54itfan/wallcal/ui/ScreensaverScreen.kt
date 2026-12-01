@@ -57,12 +57,11 @@ private const val SLIDE_MS = 5 * 60 * 1000L
 /**
  * Photo screensaver: full-bleed images rotating every 5 minutes, with a
  * clock/date/weather overlay and the newest note from the message board.
- * Any tap briefly reveals the exit button.
+ * A single tap anywhere — or BACK — dismisses it immediately.
  */
 @Composable
 fun ScreensaverScreen(
     onExit: () -> Unit,
-    onOpenSettings: () -> Unit = {},
     weather: WeatherStore,
     prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs = io.github.monthbirdapp.wallcal.data.DisplayPrefs.DEFAULT,
     intervalMs: Long = SLIDE_MS,
@@ -72,7 +71,6 @@ fun ScreensaverScreen(
     var photos by remember { mutableStateOf(loadPhotos(context)) }
     var index by remember { mutableIntStateOf(0) }
     val now = rememberNow(prefs.zone, intervalMs = 20_000)
-    var showControls by remember { mutableStateOf(false) }
     val currentWeather by weather.current.collectAsState()
     val fontScale = LocalFontScale.current
 
@@ -93,18 +91,14 @@ fun ScreensaverScreen(
             }
         }
     }
-    LaunchedEffect(showControls) {
-        if (showControls) {
-            delay(6_000)
-            showControls = false
-        }
-    }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable { showControls = true },
+            // Spec: one tap anywhere dismisses the screensaver — no reveal
+            // step, no corner button.
+            .clickable(onClick = onExit),
     ) {
         if (photos.isNotEmpty()) {
             // Gentle crossfade between slides instead of a hard cut.
@@ -164,29 +158,6 @@ fun ScreensaverScreen(
             LatestMessage(prefs)
         }
 
-        if (showControls) {
-            Row(
-                Modifier.align(Alignment.TopEnd).padding(Spacing.l),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(Spacing.cardRadius),
-                    color = Color.Black.copy(alpha = 0.6f),
-                ) {
-                    TextButton(onClick = onOpenSettings) {
-                        Text(stringResource(R.string.settings_cd), color = Color.White)
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(Spacing.cardRadius),
-                    color = Color.Black.copy(alpha = 0.6f),
-                ) {
-                    TextButton(onClick = onExit) {
-                        Text(stringResource(R.string.exit_screensaver), color = Color.White)
-                    }
-                }
-            }
-        }
     }
 }
 

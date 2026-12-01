@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,8 @@ import io.github.monthbirdapp.wallcal.ui.CalendarScreen
 import io.github.monthbirdapp.wallcal.ui.DeviceSection
 import io.github.monthbirdapp.wallcal.ui.SettingsHeader
 import io.github.monthbirdapp.wallcal.ui.SettingsSection
+import io.github.monthbirdapp.wallcal.ui.SettingsNavRow
+import io.github.monthbirdapp.wallcal.ui.Hairline
 import io.github.monthbirdapp.wallcal.ui.SettingSwitchRow
 import io.github.monthbirdapp.wallcal.ui.CrashCard
 import io.github.monthbirdapp.wallcal.ui.DisplaySettings
@@ -70,6 +73,7 @@ import io.github.monthbirdapp.wallcal.ui.theme.AppType
 import io.github.monthbirdapp.wallcal.ui.theme.Skin
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import io.github.monthbirdapp.wallcal.ui.theme.WallCalTheme
+import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
 
 class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
@@ -309,11 +313,6 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
                 // Leaving the screensaver is a natural moment for fresh data.
                 vm.refreshIfStale()
             },
-            onOpenSettings = {
-                screensaverShowing = false
-                lastInteraction = System.currentTimeMillis()
-                screen = "settings"
-            },
             weather = weather,
             prefs = prefs,
             intervalMs = ssInterval * 1000L,
@@ -352,49 +351,170 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
     }
 }
 
-/** Settings screen: everything local, plus re-purpose the device role.
- *  Built from the shared settings components so both roles look the same. */
+/** Settings.
+ *  Wide landscape (≥960dp): two scrolling columns, every section visible at
+ *  once — there is room, so hiding things behind sub-pages would just add
+ *  taps. Narrow (portrait/phone): an index plus one section per page. */
 @Composable
 private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
-    androidx.activity.compose.BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        SettingsHeader(stringResource(R.string.settings_title), onBack = onBack)
-        Spacer(Modifier.height(Spacing.s))
-        FeedsScreen(vm)
-        DeviceSection(vm)
-        SettingsSection {
-            SettingSwitchRow(
-                title = stringResource(R.string.event_reminders),
-                description = stringResource(R.string.event_reminders_desc),
-                checked = reminders,
-                onChange = { vm.setReminders(it) },
-            )
-        }
-        DisplaySettings(vm)
-        CrashCard(vm)
-        PairingCard()
-        WeatherCard(vm)
-        ScreensaverCard(vm)
-        MessagesSection(vm)
-        SettingsSection {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(
-                        R.string.this_device_is,
-                        stringResource(if (role == WallCalApp.ROLE_WALL) R.string.role_wall else R.string.role_control),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { vm.clearRole() }) {
-                    Text(stringResource(R.string.change_role))
+    val wide = LocalConfiguration.current.screenWidthDp >= 960
+    var page by remember { mutableStateOf<String?>(null) }
+    val goBack: () -> Unit = { if (page == null) onBack() else page = null }
+    androidx.activity.compose.BackHandler(onBack = goBack)
+
+    if (wide) {
+        Column(Modifier.fillMaxSize()) {
+            SettingsHeader(stringResource(R.string.settings_title), onBack = onBack)
+            Row(Modifier.weight(1f)) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                ) {
+                    FeedsScreen(vm)
+                    DisplaySettings(vm)
+                    RemindersSwitch(reminders) { vm.setReminders(it) }
+                    ScreensaverCard(vm)
+                    Spacer(Modifier.height(Spacing.l))
+                }
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                ) {
+                    MessagesSection(vm)
+                    WeatherCard(vm)
+                    DeviceSection(vm)
+                    RoleFooter(role) { vm.clearRole() }
+                    PairingCard()
+                    CrashCard(vm)
+                    Spacer(Modifier.height(Spacing.l))
                 }
             }
         }
-        Spacer(Modifier.height(Spacing.l))
+        return
+    }
+
+    val title = when (page) {
+        null -> stringResource(R.string.settings_title)
+        "calendar" -> stringResource(R.string.feeds_title)
+        "display" -> stringResource(R.string.display_language)
+        "screensaver" -> stringResource(R.string.screensaver_title)
+        "message" -> stringResource(R.string.message_board)
+        "weather" -> stringResource(R.string.weather)
+        "device" -> stringResource(R.string.device_section)
+        "connection" -> stringResource(R.string.pair_controller)
+        else -> stringResource(R.string.settings_diagnostics)
+    }
+    Column(Modifier.fillMaxSize()) {
+        SettingsHeader(title, onBack = goBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            when (page) {
+                null -> SettingsIndex(onOpen = { page = it })
+                "calendar" -> FeedsScreen(vm)
+                "display" -> {
+                    DisplaySettings(vm)
+                    RemindersSwitch(reminders) { vm.setReminders(it) }
+                }
+                "screensaver" -> ScreensaverCard(vm)
+                "message" -> MessagesSection(vm)
+                "weather" -> WeatherCard(vm)
+                "device" -> {
+                    DeviceSection(vm)
+                    RoleFooter(role) { vm.clearRole() }
+                }
+                "connection" -> PairingCard()
+                else -> CrashCard(vm)
+            }
+            Spacer(Modifier.height(Spacing.l))
+        }
+    }
+}
+
+@Composable
+private fun RemindersSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    SettingsSection {
+        SettingSwitchRow(
+            title = stringResource(R.string.event_reminders),
+            description = stringResource(R.string.event_reminders_desc),
+            checked = checked,
+            onChange = onChange,
+        )
+    }
+}
+
+@Composable
+private fun RoleFooter(role: String?, onChangeRole: () -> Unit) {
+    SettingsSection {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(
+                    R.string.this_device_is,
+                    stringResource(
+                        if (role == WallCalApp.ROLE_WALL) R.string.role_wall
+                        else R.string.role_control
+                    ),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onChangeRole) {
+                Text(stringResource(R.string.change_role))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsIndex(onOpen: (String) -> Unit) {
+    SettingsSection {
+        SettingsNavRow(
+            stringResource(R.string.feeds_title),
+            stringResource(R.string.settings_calendar_summary),
+            icon = WallIcons.Calendar,
+        ) { onOpen("calendar") }
+        Hairline()
+        SettingsNavRow(
+            stringResource(R.string.display_language),
+            stringResource(R.string.settings_display_summary),
+            icon = WallIcons.Sliders,
+        ) { onOpen("display") }
+        Hairline()
+        SettingsNavRow(
+            stringResource(R.string.screensaver_title),
+            stringResource(R.string.settings_screensaver_summary),
+            icon = WallIcons.Photos,
+        ) { onOpen("screensaver") }
+        Hairline()
+        SettingsNavRow(
+            stringResource(R.string.message_board),
+            stringResource(R.string.settings_message_summary),
+            icon = WallIcons.Message,
+        ) { onOpen("message") }
+    }
+    SettingsSection {
+        SettingsNavRow(
+            stringResource(R.string.weather),
+            stringResource(R.string.settings_weather_summary),
+            icon = WallIcons.Weather,
+        ) { onOpen("weather") }
+        Hairline()
+        SettingsNavRow(
+            stringResource(R.string.device_section),
+            stringResource(R.string.settings_device_summary),
+            icon = WallIcons.Device,
+        ) { onOpen("device") }
+        Hairline()
+        SettingsNavRow(
+            stringResource(R.string.pair_controller),
+            stringResource(R.string.settings_connection_summary),
+            icon = WallIcons.Pair,
+        ) { onOpen("connection") }
+        Hairline()
+        SettingsNavRow(
+            stringResource(R.string.settings_diagnostics),
+            stringResource(R.string.settings_diagnostics_summary),
+            icon = WallIcons.Diagnostics,
+        ) { onOpen("diagnostics") }
     }
 }
 
@@ -403,7 +523,7 @@ private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
 @Composable
 private fun PairingCard() {
     val address = remember { localLanAddress() }
-    SettingsSection(title = stringResource(R.string.pair_controller)) {
+    SettingsSection(title = stringResource(R.string.pair_controller), icon = WallIcons.Pair) {
             Spacer(Modifier.height(Spacing.s))
             if (address == null) {
                 Text(

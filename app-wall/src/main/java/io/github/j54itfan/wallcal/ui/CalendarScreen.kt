@@ -109,24 +109,25 @@ fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSi
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(2f)) {
                     WeekdaysHeader(prefs.firstDayOfWeek)
-                    MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth)
+                    MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
                 }
                 Spacer(Modifier.width(12.dp))
                 DayList(
                     selected,
                     occurrences.filter { it.day == selected },
-                    Modifier.weight(1f).fillMaxHeight(),
+                    Modifier.width(320.dp).fillMaxHeight(),
                     onEventClick = { detailState.value = it },
                     prefs = prefs,
                 )
             }
         } else {
             WeekdaysHeader(prefs.firstDayOfWeek)
-            MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth)
+            MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
             Spacer(Modifier.height(8.dp))
             DayList(
                 selected, occurrences.filter { it.day == selected },
-                Modifier.height(160.dp), onEventClick = { detailState.value = it },
+                Modifier.fillMaxWidth().weight(0.45f),
+                onEventClick = { detailState.value = it },
                 prefs = prefs,
             )
         }
@@ -204,6 +205,7 @@ private fun MonthGrid(
     firstDay: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
     onPrev: () -> Unit = {},
     onNext: () -> Unit = {},
+    prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs = io.github.monthbirdapp.wallcal.data.DisplayPrefs.DEFAULT,
 ) {
     val firstOfMonth = month.atDay(1)
     val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
@@ -214,6 +216,21 @@ private fun MonthGrid(
         .filter { YearMonth.from(it.day) == month }
         .groupBy { it.day.dayOfMonth }
         .mapValues { (_, occs) -> occs.take(3).map { it.feedIndex } }
+
+    // Titles give the month cells their information — a grid of bare dots
+    // reads as a placeholder on a large wall display.
+    val events: Map<Int, List<MonthGridView.DayEvent>> = occurrences
+        .filter { YearMonth.from(it.day) == month }
+        .groupBy { it.day.dayOfMonth }
+        .mapValues { (_, occs) ->
+            occs.take(3).map {
+                MonthGridView.DayEvent(
+                    title = if (it.allDay) it.title
+                    else "${timePrefix(it, prefs)}${it.title}".trim(),
+                    feedIndex = it.feedIndex,
+                )
+            }
+        }
 
     // Hot path: one traditional View, a single onDraw over ~42 cells — no
     // recomposition, no JIT-bound framework machinery on low-end devices.
@@ -242,6 +259,7 @@ private fun MonthGrid(
                     selectedDay = if (YearMonth.from(selected) == month) selected.dayOfMonth else -1,
                     today = if (YearMonth.from(today) == month) today.dayOfMonth else null,
                     dots = dots,
+                    events = events,
                     fontScale = fontScale,
                 )
             )
@@ -265,11 +283,24 @@ private fun DayList(
             1.dp, MaterialTheme.colorScheme.outlineVariant
         ),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(Spacing.m)) {
+            // Micro weekday over a localized date — an ISO "2026-10-17"
+            // header reads like a debug dump, not a product.
+            val locale = Locale.getDefault()
             Text(
-                day.toString(),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                day.dayOfWeek.getDisplayName(TextStyle.FULL, locale).uppercase(locale),
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+            Text(
+                day.format(
+                    java.time.format.DateTimeFormatter
+                        .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                        .withLocale(locale)
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
             if (occurrences.isEmpty()) {

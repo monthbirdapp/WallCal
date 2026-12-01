@@ -40,6 +40,7 @@ import io.github.monthbirdapp.wallcal.data.SettingsStore
 import io.github.monthbirdapp.wallcal.ui.theme.Skin
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
 
 /** Calendar subscriptions + sync status. */
 @Composable
@@ -51,7 +52,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
     val displayZone by vm.displayPrefs.collectAsState()
     var newUrl by remember { mutableStateOf("") }
 
-    SettingsSection(title = stringResource(R.string.feeds_title)) {
+    SettingsSection(title = stringResource(R.string.feeds_title), icon = WallIcons.Calendar) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (lastSync == 0L) stringResource(R.string.feeds_never_synced) else
@@ -146,7 +147,7 @@ fun DeviceSection(vm: WallCalViewModel) {
     val brightness by vm.brightness.collectAsState()
     val skin by vm.skin.collectAsState()
 
-    SettingsSection(title = stringResource(R.string.device_section)) {
+    SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
         SettingSwitchRow(
             title = stringResource(R.string.keep_screen_on),
             checked = keepScreenOn,

@@ -50,6 +50,7 @@ import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
 
 /**
  * Phone controller: finds wall units, drives their settings over the LAN.
@@ -177,7 +178,7 @@ private fun ConnectionsSection(
     onBind: (WallDevice) -> Unit,
     onConnectManual: () -> Unit,
 ) {
-    SettingsSection(title = stringResource(R.string.your_units)) {
+    SettingsSection(title = stringResource(R.string.your_units), icon = WallIcons.Device) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionHint(stringResource(R.string.discovered_on_network))
             Spacer(Modifier.weight(1f))
@@ -257,7 +258,7 @@ private fun PublishedDeviceSections(
     note: String,
     onNote: (String) -> Unit,
 ) {
-    SettingsSection(title = stringResource(R.string.device_section)) {
+    SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
         SettingSwitchRow(
             title = stringResource(R.string.keep_screen_on),
             checked = st.keepScreenOn,
@@ -289,7 +290,7 @@ private fun PublishedDeviceSections(
         )
     }
 
-    SettingsSection(title = stringResource(R.string.screensaver_title)) {
+    SettingsSection(title = stringResource(R.string.screensaver_title), icon = WallIcons.Photos) {
         SettingSwitchRow(
             title = stringResource(R.string.screensaver_desc),
             checked = st.screensaver,
@@ -326,7 +327,7 @@ private fun PublishedDeviceSections(
     }
 
     st.display?.let { d ->
-        SettingsSection(title = stringResource(R.string.display_language)) {
+        SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
             SettingLabel(stringResource(R.string.clock))
             SettingChipRow(
                 options = listOf(
@@ -393,7 +394,7 @@ private fun PublishedDeviceSections(
         }
     }
 
-    SettingsSection(title = stringResource(R.string.feeds_title)) {
+    SettingsSection(title = stringResource(R.string.feeds_title), icon = WallIcons.Calendar) {
         Text(
             if (st.lastSync == 0L) stringResource(R.string.feeds_never_synced)
             else stringResource(
@@ -432,7 +433,7 @@ private fun PublishedDeviceSections(
         }
     }
 
-    SettingsSection(title = stringResource(R.string.message_board)) {
+    SettingsSection(title = stringResource(R.string.message_board), icon = WallIcons.Message) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = note,

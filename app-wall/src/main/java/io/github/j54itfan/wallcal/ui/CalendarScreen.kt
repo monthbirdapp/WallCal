@@ -235,6 +235,7 @@ private fun MonthGrid(
     val palette = io.github.monthbirdapp.wallcal.ui.theme.gridPaletteOf(
         io.github.monthbirdapp.wallcal.ui.theme.LocalAppPalette.current
     )
+    val fontScale = io.github.monthbirdapp.wallcal.ui.theme.LocalFontScale.current
     AndroidView(
         modifier = modifier,
         factory = { context -> MonthGridView(context) },
@@ -251,6 +252,7 @@ private fun MonthGrid(
                     selectedDay = if (YearMonth.from(selected) == month) selected.dayOfMonth else -1,
                     today = if (YearMonth.from(today) == month) today.dayOfMonth else null,
                     dots = dots,
+                    fontScale = fontScale,
                 )
             )
         },

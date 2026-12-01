@@ -19,9 +19,11 @@ bumped on every mutation):
 ```
 GET  /status    → { protocol_version, revision,
                     reported { keep_screen_on, brightness, view_mode, skin,
-                               reminders_enabled, screensaver, feeds[], last_sync, uptime_ms } }
+                               reminders_enabled, screensaver, feeds[], last_sync, uptime_ms,
+                               display { font_scale, language, timezone, clock_24, week_start, temp_unit } } }
 POST /settings  → { desired { keep_screen_on?, brightness?(1..100), view_mode?("month"|"week"),
-                              skin?, reminders_enabled? } }
+                              skin?, reminders_enabled?, display? { font_scale?, language?,
+                              timezone?, clock_24?, week_start?, temp_unit? } } }
 POST /feeds     → { add?: url, remove?: url }
 POST /refresh   → {}
 POST /message   → { text }   // message board: the note shows on the wall's screensaver

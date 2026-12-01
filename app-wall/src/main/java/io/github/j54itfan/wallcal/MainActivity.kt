@@ -171,6 +171,24 @@ private fun FirstRunWizard(vm: WallCalViewModel) {
     var url by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Reminders need the notification permission; ask during onboarding so a
+    // freshly set-up wall unit can fire VALARMs without a second visit.
+    val wizardContext = LocalContext.current
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+        ) { }
+        LaunchedEffect(Unit) {
+            val ctx = wizardContext as? android.app.Activity ?: return@LaunchedEffect
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     Column(
         Modifier.fillMaxSize().padding(Spacing.xl).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterVertically),

@@ -76,6 +76,18 @@ class ControlServer(
                 )
             }.getOrDefault(SuspendedState())
         }
+        val display = runBlocking {
+            runCatching {
+                DisplaySettingsState(
+                    fontScale = settings.fontScaleFlow.first(),
+                    language = settings.languageFlow.first(),
+                    timezone = settings.timezoneFlow.first(),
+                    clock24 = settings.clock24Flow.first(),
+                    weekStart = settings.weekStartFlow.first(),
+                    tempUnit = settings.tempUnitFlow.first(),
+                )
+            }.getOrDefault(DisplaySettingsState())
+        }
         val body = JSONObject()
             .put("protocol_version", 0)
             .put("revision", currentRevision())
@@ -86,6 +98,13 @@ class ControlServer(
                 .put("skin", skin)
                 .put("reminders_enabled", reminders)
                 .put("screensaver", runBlocking { settings.screensaverFlow.first() })
+                .put("display", JSONObject()
+                    .put("font_scale", display.fontScale)
+                    .put("language", display.language)
+                    .put("timezone", display.timezone)
+                    .put("clock_24", display.clock24)
+                    .put("week_start", display.weekStart)
+                    .put("temp_unit", display.tempUnit))
                 .put("feeds", JSONArray(feeds))
                 .put("last_sync", lastSync)
                 .put("uptime_ms", System.currentTimeMillis() - bootTime))
@@ -100,6 +119,15 @@ class ControlServer(
         val viewMode: ViewMode = ViewMode.MONTH,
         val skin: String = "classic",
         val reminders: Boolean = true,
+    )
+
+    private data class DisplaySettingsState(
+        val fontScale: String = "1.0",
+        val language: String = "",
+        val timezone: String = "",
+        val clock24: Boolean = true,
+        val weekStart: String = "",
+        val tempUnit: String = "C",
     )
 
     private fun applySettings(body: JSONObject): Response {
@@ -128,8 +156,51 @@ class ControlServer(
             runBlocking { settings.setReminders(value) }
             appScope.launch { io.github.monthbirdapp.wallcal.data.ReminderScheduler.reschedule(context) }
         }
+        desired.optJSONObject("display")?.let { d -> applyDisplaySettings(d)?.let { return it } }
         bumpRevision()
         return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))
+    }
+
+    /**
+     * Display/localization settings (same shape as /status reported.display).
+     * Returns a non-null error response when a value is invalid.
+     */
+    private fun applyDisplaySettings(d: JSONObject): Response? {
+        if (d.has("font_scale")) {
+            val raw = d.optString("font_scale")
+            if (io.github.monthbirdapp.wallcal.ui.theme.AppType.SCALES.none { it.toString() == raw }) {
+                return badRequest("font_scale must be one of 0.85/1.0/1.15/1.3")
+            }
+            runBlocking { settings.setFontScale(raw) }
+        }
+        if (d.has("language")) {
+            val raw = d.optString("language")
+            if (raw.isNotEmpty() && raw !in setOf("en", "zh-CN")) {
+                return badRequest("language must be \"\", \"en\" or \"zh-CN\"")
+            }
+            runBlocking { settings.setLanguage(raw) }
+        }
+        if (d.has("timezone")) {
+            val raw = d.optString("timezone").trim()
+            if (raw.isNotEmpty() && runCatching { java.time.ZoneId.of(raw) }.isFailure) {
+                return badRequest("unknown timezone id")
+            }
+            runBlocking { settings.setTimezone(raw) }
+        }
+        if (d.has("clock_24")) {
+            runBlocking { settings.setClock24(d.getBoolean("clock_24")) }
+        }
+        if (d.has("week_start")) {
+            val raw = d.optString("week_start")
+            if (raw !in setOf("", "monday", "sunday")) {
+                return badRequest("week_start must be \"\", \"monday\" or \"sunday\"")
+            }
+            runBlocking { settings.setWeekStart(raw) }
+        }
+        if (d.has("temp_unit")) {
+            runBlocking { settings.setTempUnit(d.optString("temp_unit")) }
+        }
+        return null
     }
 
     private fun applyFeeds(body: JSONObject): Response {

@@ -37,6 +37,8 @@ class MonthGridView(context: Context) : View(context) {
         val today: Int?, // day-of-month if the grid month is the current month, else null
         /** day -> dot color indices (feed colors), max 3 shown. */
         val dots: Map<Int, List<Int>>,
+        /** User font-size multiplier, same knob the Compose typography uses. */
+        val fontScale: Float = 1.0f,
     )
 
     companion object {
@@ -90,7 +92,7 @@ class MonthGridView(context: Context) : View(context) {
 
         val cellW = width.toFloat() / COLS
         val cellH = height.toFloat() / rows
-        val textSize = min(cellH * 0.22f, cellW * 0.28f).coerceAtLeast(28f)
+        val textSize = min(cellH * 0.22f, cellW * 0.28f).coerceAtLeast(28f) * m.fontScale
         textPaint.textSize = textSize
         val dotRadius = textSize * 0.10f
         val corner = textSize * 0.6f

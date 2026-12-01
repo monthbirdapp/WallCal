@@ -44,6 +44,9 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_CLOCK_24 = booleanPreferencesKey("clock_24")
         private val KEY_WEEK_START = stringPreferencesKey("week_start")
         private val KEY_TEMP_UNIT = stringPreferencesKey("temp_unit")
+        private val KEY_SS_INTERVAL = intPreferencesKey("ss_interval_s")
+        private val KEY_SS_MODE = stringPreferencesKey("ss_mode")
+        private val KEY_SS_IDLE_MIN = intPreferencesKey("ss_idle_min")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -119,6 +122,33 @@ class SettingsStore private constructor(private val context: Context) {
 
     val weatherLonFlow: Flow<Double> = context.dataStore.data.map { prefs ->
         prefs[KEY_WEATHER_LON]?.toDoubleOrNull() ?: 0.0
+    }
+
+    /** Screensaver slide interval in seconds (15..3600, default 5 min). */
+    val ssIntervalFlow: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[KEY_SS_INTERVAL] ?: 300).coerceIn(15, 3600)
+    }
+
+    /** Screensaver slide order: "sequence" or "shuffle". */
+    val ssModeFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SS_MODE] ?: "sequence"
+    }
+
+    /** Minutes of no interaction before the wall enters the screensaver. */
+    val ssIdleMinFlow: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[KEY_SS_IDLE_MIN] ?: 5).coerceIn(1, 60)
+    }
+
+    suspend fun setSsIdleMin(minutes: Int) {
+        context.dataStore.edit { it[KEY_SS_IDLE_MIN] = minutes.coerceIn(1, 60) }
+    }
+
+    suspend fun setSsInterval(seconds: Int) {
+        context.dataStore.edit { it[KEY_SS_INTERVAL] = seconds.coerceIn(15, 3600) }
+    }
+
+    suspend fun setSsMode(mode: String) {
+        context.dataStore.edit { it[KEY_SS_MODE] = if (mode == "shuffle") "shuffle" else "sequence" }
     }
 
     /** Message board: newest first, newest 20 kept ("text<sep>at" lines). */

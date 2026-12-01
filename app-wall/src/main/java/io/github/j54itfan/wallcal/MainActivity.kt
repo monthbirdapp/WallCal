@@ -38,12 +38,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import io.github.monthbirdapp.wallcal.control.ControlScreen
 import io.github.monthbirdapp.wallcal.control.ControlViewModel
@@ -273,21 +275,64 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
 
     val screensaverOn by vm.screensaver.collectAsState()
 
-    if (screensaverOn) {
+    // Kiosk home: custom status bar on top (date/time, weather, month/week
+    // toggle, settings entry); no bottom chrome. Settings is a full screen.
+    // The screensaver is a real screensaver: the switch in Settings only
+    // ENABLES it; it takes over after ssIdleMin minutes without any
+    // interaction. Exiting returns to the calendar, feature still enabled.
+    var screen by rememberSaveable { mutableStateOf("home") }
+    val ssIdleMin by vm.ssIdleMin.collectAsState()
+    var lastInteraction by remember { mutableStateOf(System.currentTimeMillis()) }
+    var screensaverShowing by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(screensaverOn, ssIdleMin, screen) {
+        if (!screensaverOn || screen != "home") {
+            screensaverShowing = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(5_000)
+            val idleMs = System.currentTimeMillis() - lastInteraction
+            if (idleMs >= ssIdleMin * 60_000L) screensaverShowing = true
+        }
+    }
+
+    if (screensaverOn && screensaverShowing) {
         val weather = remember { io.github.monthbirdapp.wallcal.data.WeatherStore.get(context) }
         val prefs by vm.displayPrefs.collectAsState()
+        val ssInterval by vm.ssInterval.collectAsState()
+        val ssMode by vm.ssMode.collectAsState()
         io.github.monthbirdapp.wallcal.ui.ScreensaverScreen(
-            onExit = { vm.setScreensaver(false) },
+            onExit = {
+                screensaverShowing = false
+                lastInteraction = System.currentTimeMillis()
+            },
+            onOpenSettings = {
+                screensaverShowing = false
+                lastInteraction = System.currentTimeMillis()
+                screen = "settings"
+            },
             weather = weather,
             prefs = prefs,
+            intervalMs = ssInterval * 1000L,
+            shuffle = ssMode == "shuffle",
         )
         return
     }
 
-    // Kiosk home: custom status bar on top (date/time, weather, month/week
-    // toggle, settings entry); no bottom chrome. Settings is a full screen.
-    var screen by rememberSaveable { mutableStateOf("home") }
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .fillMaxSize()
+            // Any interaction on the home screen postpones the screensaver.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent()
+                        lastInteraction = System.currentTimeMillis()
+                    }
+                }
+            }
+    ) {
         if (screen == "home") {
             io.github.monthbirdapp.wallcal.ui.WallStatusBar(vm, onOpenSettings = { screen = "settings" })
             Spacer(Modifier.height(Spacing.s))

@@ -150,4 +150,10 @@
     <string name="status_offline">未连接</string>
     <string name="not_connected">未连接到挂墙设备，请点击“立即刷新”重连</string>
     <string name="status_failed">无法获取状态：%1$s</string>
+    <string name="ss_interval">轮播间隔</string>
+    <string name="ss_mode">轮播模式</string>
+    <string name="ss_sequence">顺序</string>
+    <string name="ss_shuffle">随机</string>
+    <string name="ss_disabled_hint">开启屏保后才能选择照片和轮播设置；再次开启时会沿用上一次的配置。</string>
+    <string name="ss_idle">无操作后进入屏保（分钟）</string>
 </resources>

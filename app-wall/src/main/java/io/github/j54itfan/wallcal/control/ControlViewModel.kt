@@ -33,6 +33,11 @@ data class DeviceStatus(
     val lastSync: Long,
     /** Wall-side localization/display settings; null when the wall runs an older build. */
     val display: WallDisplay? = null,
+    val screensaver: Boolean = false,
+    val screensaverIdleMin: Int = 5,
+    val screensaverIntervalS: Int = 300,
+    val screensaverMode: String = "sequence",
+    val screensaverPhotos: Int = 0,
 )
 
 data class WallDisplay(
@@ -192,6 +197,11 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                         (0 until arr.length()).map { arr.getString(it) }
                     },
                     lastSync = reported.getLong("last_sync"),
+                    screensaver = reported.optBoolean("screensaver", false),
+                    screensaverIdleMin = reported.optInt("screensaver_idle_min", 5),
+                    screensaverIntervalS = reported.optInt("screensaver_interval_s", 300),
+                    screensaverMode = reported.optString("screensaver_mode", "sequence"),
+                    screensaverPhotos = reported.optInt("screensaver_photos", 0),
                     display = reported.optJSONObject("display")?.let { d ->
                         WallDisplay(
                             fontScale = d.optString("font_scale", "1.0"),
@@ -255,6 +265,37 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         val device = _selected.value ?: return
         if (text.isBlank()) return
         post(device, "/message", JSONObject().put("text", text.trim())) { }
+    }
+
+    fun setScreensaver(on: Boolean) {
+        val device = _selected.value ?: return
+        post(device, "/settings", JSONObject().put("desired", JSONObject().put("screensaver", on))) {
+            refreshStatus()
+        }
+    }
+
+    fun setScreensaverIdle(minutes: Int) {
+        val device = _selected.value ?: return
+        post(device, "/settings",
+            JSONObject().put("desired", JSONObject().put("screensaver_idle_min", minutes))) {
+            refreshStatus()
+        }
+    }
+
+    fun setScreensaverInterval(seconds: Int) {
+        val device = _selected.value ?: return
+        post(device, "/settings",
+            JSONObject().put("desired", JSONObject().put("screensaver_interval_s", seconds))) {
+            refreshStatus()
+        }
+    }
+
+    fun setScreensaverMode(mode: String) {
+        val device = _selected.value ?: return
+        post(device, "/settings",
+            JSONObject().put("desired", JSONObject().put("screensaver_mode", mode))) {
+            refreshStatus()
+        }
     }
 
     /** Pushes display/localization settings to the wall unit. */

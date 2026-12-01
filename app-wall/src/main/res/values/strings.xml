@@ -150,4 +150,10 @@
     <string name="status_offline">Offline</string>
     <string name="not_connected">Not connected to the wall unit — tap Refresh to reconnect</string>
     <string name="status_failed">Status unavailable: %1$s</string>
+    <string name="ss_interval">Slideshow interval</string>
+    <string name="ss_mode">Slide order</string>
+    <string name="ss_sequence">Sequence</string>
+    <string name="ss_shuffle">Shuffle</string>
+    <string name="ss_disabled_hint">Turn on the screensaver to choose photos and slideshow settings. Your last setup is reused when you turn it back on.</string>
+    <string name="ss_idle">Enter screensaver after (idle)</string>
 </resources>

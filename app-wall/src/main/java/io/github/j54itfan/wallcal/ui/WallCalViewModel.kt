@@ -73,6 +73,15 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val screensaver: StateFlow<Boolean> = settings.screensaverFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val ssInterval: StateFlow<Int> = settings.ssIntervalFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 300)
+
+    val ssIdleMin: StateFlow<Int> = settings.ssIdleMinFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 5)
+
+    val ssMode: StateFlow<String> = settings.ssModeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "sequence")
+
     val weatherCity: StateFlow<String> = settings.weatherCityFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
@@ -224,6 +233,18 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setScreensaver(on: Boolean) {
         viewModelScope.launch { settings.setScreensaver(on) }
+    }
+
+    fun setSsIdleMin(minutes: Int) {
+        viewModelScope.launch { settings.setSsIdleMin(minutes) }
+    }
+
+    fun setSsInterval(seconds: Int) {
+        viewModelScope.launch { settings.setSsInterval(seconds) }
+    }
+
+    fun setSsMode(mode: String) {
+        viewModelScope.launch { settings.setSsMode(mode) }
     }
 
     fun setWeatherLocation(city: String, lat: Double, lon: Double) {

@@ -289,6 +289,42 @@ private fun PublishedDeviceSections(
         )
     }
 
+    SettingsSection(title = stringResource(R.string.screensaver_title)) {
+        SettingSwitchRow(
+            title = stringResource(R.string.screensaver_desc),
+            checked = st.screensaver,
+            onChange = { vm.setScreensaver(it) },
+        )
+        if (st.screensaver) {
+            SectionHint(stringResource(R.string.photo_count, st.screensaverPhotos))
+            SettingLabel(stringResource(R.string.ss_idle))
+            SettingChipRow(
+                options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, "${it}m") },
+                selected = st.screensaverIdleMin,
+                onSelect = { vm.setScreensaverIdle(it) },
+            )
+            SettingLabel(stringResource(R.string.ss_interval))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption(30, "30s"), ChipOption(60, "1m"),
+                    ChipOption(300, "5m"), ChipOption(600, "10m"),
+                    ChipOption(1800, "30m"),
+                ),
+                selected = st.screensaverIntervalS,
+                onSelect = { vm.setScreensaverInterval(it) },
+            )
+            SettingLabel(stringResource(R.string.ss_mode))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption("sequence", stringResource(R.string.ss_sequence)),
+                    ChipOption("shuffle", stringResource(R.string.ss_shuffle)),
+                ),
+                selected = st.screensaverMode,
+                onSelect = { vm.setScreensaverMode(it) },
+            )
+        }
+    }
+
     st.display?.let { d ->
         SettingsSection(title = stringResource(R.string.display_language)) {
             SettingLabel(stringResource(R.string.clock))

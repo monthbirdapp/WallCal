@@ -80,11 +80,15 @@ fun WeatherCard(vm: WallCalViewModel) {
     }
 }
 
-/** Photo screensaver card: toggle + image picker (multi-select, copied to app storage). */
+/** Photo screensaver: enable switch; slideshow settings unlock when enabled.
+ *  Photos and interval/mode persist, so re-enabling reuses the last setup. */
 @Composable
 fun ScreensaverCard(vm: WallCalViewModel) {
     val context = LocalContext.current
     val enabled by vm.screensaver.collectAsState()
+    val interval by vm.ssInterval.collectAsState()
+    val mode by vm.ssMode.collectAsState()
+    val idleMin by vm.ssIdleMin.collectAsState()
     var photoCount by remember { mutableIntStateOf(countPhotos(context)) }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -106,25 +110,63 @@ fun ScreensaverCard(vm: WallCalViewModel) {
     }
 
     SettingsSection(title = stringResource(R.string.screensaver_title)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (photoCount == 0) stringResource(R.string.no_photos)
-                else stringResource(R.string.photo_count, photoCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { picker.launch(arrayOf("image/*")) }) {
-                Text(stringResource(R.string.choose_photos))
-            }
-        }
         SettingSwitchRow(
             title = stringResource(R.string.screensaver_desc),
             checked = enabled,
             onChange = { vm.setScreensaver(it) },
         )
+        if (enabled) {
+            // Slideshow setup is editable only while the screensaver is on;
+            // it is persisted and reused next time it is enabled.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (photoCount == 0) stringResource(R.string.no_photos)
+                    else stringResource(R.string.photo_count, photoCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { picker.launch(arrayOf("image/*")) }) {
+                    Text(stringResource(R.string.choose_photos))
+                }
+            }
+            SettingLabel(stringResource(R.string.ss_idle))
+            SettingChipRow(
+                options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, "${it}m") },
+                selected = idleMin,
+                onSelect = { vm.setSsIdleMin(it) },
+            )
+            SettingLabel(stringResource(R.string.ss_interval))
+            SettingChipRow(
+                options = SLIDE_INTERVALS.map { (secs, label) ->
+                    ChipOption(secs, label)
+                },
+                selected = interval,
+                onSelect = { vm.setSsInterval(it) },
+            )
+            SettingLabel(stringResource(R.string.ss_mode))
+            SettingChipRow(
+                options = listOf(
+                    ChipOption("sequence", stringResource(R.string.ss_sequence)),
+                    ChipOption("shuffle", stringResource(R.string.ss_shuffle)),
+                ),
+                selected = mode,
+                onSelect = { vm.setSsMode(it) },
+            )
+        } else {
+            SectionHint(stringResource(R.string.ss_disabled_hint))
+        }
     }
 }
+
+/** Slide interval choices (seconds → label). */
+private val SLIDE_INTERVALS = listOf(
+    30 to "30s",
+    60 to "1m",
+    300 to "5m",
+    600 to "10m",
+    1800 to "30m",
+)
 
 private fun countPhotos(context: Context): Int =
     File(context.filesDir, "screensaver").listFiles()?.size ?: 0

@@ -51,6 +51,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
+/** Fallback slide interval when the caller doesn't pass one. */
 private const val SLIDE_MS = 5 * 60 * 1000L
 
 /**
@@ -61,8 +62,11 @@ private const val SLIDE_MS = 5 * 60 * 1000L
 @Composable
 fun ScreensaverScreen(
     onExit: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     weather: WeatherStore,
     prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs = io.github.monthbirdapp.wallcal.data.DisplayPrefs.DEFAULT,
+    intervalMs: Long = SLIDE_MS,
+    shuffle: Boolean = false,
 ) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf(loadPhotos(context)) }
@@ -76,10 +80,17 @@ fun ScreensaverScreen(
     androidx.activity.compose.BackHandler(onBack = onExit)
 
     LaunchedEffect(prefs) { weather.refreshIfNeeded() }
-    LaunchedEffect(photos.size) {
+    LaunchedEffect(photos.size, intervalMs, shuffle) {
         while (photos.size > 1) {
-            delay(SLIDE_MS)
-            index = (index + 1) % photos.size
+            delay(intervalMs)
+            index = if (shuffle) {
+                // Random next slide, never the one already showing.
+                val offsets = (1 until photos.size).toList()
+                val keep = index % photos.size
+                (keep + offsets.random()) % photos.size
+            } else {
+                (index + 1) % photos.size
+            }
         }
     }
     LaunchedEffect(showControls) {
@@ -154,13 +165,25 @@ fun ScreensaverScreen(
         }
 
         if (showControls) {
-            Surface(
-                modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.l),
-                shape = RoundedCornerShape(Spacing.cardRadius),
-                color = Color.Black.copy(alpha = 0.6f),
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(Spacing.l),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
-                TextButton(onClick = onExit) {
-                    Text(stringResource(R.string.exit_screensaver), color = Color.White)
+                Surface(
+                    shape = RoundedCornerShape(Spacing.cardRadius),
+                    color = Color.Black.copy(alpha = 0.6f),
+                ) {
+                    TextButton(onClick = onOpenSettings) {
+                        Text(stringResource(R.string.settings_cd), color = Color.White)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(Spacing.cardRadius),
+                    color = Color.Black.copy(alpha = 0.6f),
+                ) {
+                    TextButton(onClick = onExit) {
+                        Text(stringResource(R.string.exit_screensaver), color = Color.White)
+                    }
                 }
             }
         }

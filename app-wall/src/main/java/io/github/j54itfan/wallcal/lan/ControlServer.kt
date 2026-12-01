@@ -98,6 +98,10 @@ class ControlServer(
                 .put("skin", skin)
                 .put("reminders_enabled", reminders)
                 .put("screensaver", runBlocking { settings.screensaverFlow.first() })
+                .put("screensaver_interval_s", runBlocking { settings.ssIntervalFlow.first() })
+                .put("screensaver_idle_min", runBlocking { settings.ssIdleMinFlow.first() })
+                .put("screensaver_mode", runBlocking { settings.ssModeFlow.first() })
+                .put("screensaver_photos", photoCount())
                 .put("display", JSONObject()
                     .put("font_scale", display.fontScale)
                     .put("language", display.language)
@@ -155,6 +159,26 @@ class ControlServer(
             val value = desired.getBoolean("reminders_enabled")
             runBlocking { settings.setReminders(value) }
             appScope.launch { io.github.monthbirdapp.wallcal.data.ReminderScheduler.reschedule(context) }
+        }
+        if (desired.has("screensaver")) {
+            runBlocking { settings.setScreensaver(desired.getBoolean("screensaver")) }
+        }
+        if (desired.has("screensaver_interval_s")) {
+            val secs = desired.optInt("screensaver_interval_s", -1)
+            if (secs !in 15..3600) return badRequest("screensaver_interval_s must be 15..3600")
+            runBlocking { settings.setSsInterval(secs) }
+        }
+        if (desired.has("screensaver_idle_min")) {
+            val mins = desired.optInt("screensaver_idle_min", -1)
+            if (mins !in 1..60) return badRequest("screensaver_idle_min must be 1..60")
+            runBlocking { settings.setSsIdleMin(mins) }
+        }
+        if (desired.has("screensaver_mode")) {
+            val mode = desired.optString("screensaver_mode")
+            if (mode !in setOf("sequence", "shuffle")) {
+                return badRequest("screensaver_mode must be \"sequence\" or \"shuffle\"")
+            }
+            runBlocking { settings.setSsMode(mode) }
         }
         desired.optJSONObject("display")?.let { d -> applyDisplaySettings(d)?.let { return it } }
         bumpRevision()
@@ -232,6 +256,10 @@ class ControlServer(
     }
 
     // ------------------------------------------------------------ helpers
+
+    /** Number of photos stored for the screensaver (the wall reuses them). */
+    private fun photoCount(): Int =
+        java.io.File(context.filesDir, "screensaver").listFiles()?.size ?: 0
 
     private fun badRequest(message: String): Response =
         json(Response.Status.BAD_REQUEST, JSONObject().put("error", message))

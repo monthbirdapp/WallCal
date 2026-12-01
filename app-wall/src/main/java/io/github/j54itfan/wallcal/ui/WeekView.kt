@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +49,25 @@ fun WeekView(
     modifier: Modifier = Modifier,
     onSelectEvent: (Occurrence) -> Unit = {},
     prefs: io.github.monthbirdapp.wallcal.data.DisplayPrefs = io.github.monthbirdapp.wallcal.data.DisplayPrefs.DEFAULT,
+    onSwipe: (Int) -> Unit = {},
 ) {
-    Row(modifier.fillMaxSize()) {
+    Row(
+        modifier
+            .fillMaxSize()
+            // Horizontal drag = slide the 7-day window; taps stay with the chips.
+            .pointerInput(Unit) {
+                var accumulated = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { accumulated = 0f },
+                    onDragEnd = {
+                        if (accumulated < -140f) onSwipe(1)
+                        else if (accumulated > 140f) onSwipe(-1)
+                    },
+                ) { _, dragAmount ->
+                    accumulated += dragAmount
+                }
+            },
+    ) {
         val days = (0 until 7).map { weekStart.plusDays(it.toLong()) }
         days.forEachIndexed { index, day ->
             if (index > 0) Spacer(Modifier.width(6.dp))

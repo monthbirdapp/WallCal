@@ -158,10 +158,20 @@ class ReminderReceiver : BroadcastReceiver() {
         val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
             .format(LocalDateTime.ofInstant(Instant.ofEpochMilli(startAt), ZoneId.systemDefault()))
         val text = if (lead > 0) context.getString(R.string.reminder_text_min, time, lead) else time
+        // Tapping the notification opens the app on the wall unit.
+        val openApp = android.app.PendingIntent.getActivity(
+            context,
+            startAt.toInt(),
+            android.content.Intent()
+                .setClassName(context, "io.github.monthbirdapp.wallcal.MainActivity")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(title)
             .setContentText(text)
+            .setContentIntent(openApp)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()

@@ -101,14 +101,23 @@ fun ScreensaverScreen(
             .background(Color.Black)
             .clickable { showControls = true },
     ) {
-        val bitmap = photos.getOrNull(index % photos.size.coerceAtLeast(1))
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (photos.isNotEmpty()) {
+            // Gentle crossfade between slides instead of a hard cut.
+            androidx.compose.animation.Crossfade(
+                targetState = index,
+                animationSpec = androidx.compose.animation.core.tween(700),
+                label = "screensaver-slide",
+            ) { slide ->
+                val bitmap = photos.getOrNull(slide % photos.size)
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             // Scrim keeps the overlay readable on bright photos.
             Box(
                 Modifier

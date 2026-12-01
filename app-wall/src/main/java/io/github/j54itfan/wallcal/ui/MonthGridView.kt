@@ -27,6 +27,9 @@ class MonthGridView(context: Context) : View(context) {
     interface Listener {
         /** Day numbers outside 1..daysInMonth are leading blanks. */
         fun onDaySelected(day: Int)
+
+        /** Horizontal fling on the grid: -1 = swipe right (previous), +1 = next. */
+        fun onSwipeMonth(direction: Int) {}
     }
 
     /** Everything the grid draws, delivered as one immutable snapshot. */
@@ -46,6 +49,27 @@ class MonthGridView(context: Context) : View(context) {
     }
 
     var listener: Listener? = null
+
+    private val flingDetector = android.view.GestureDetector(
+        context,
+        object : android.view.GestureDetector.SimpleOnGestureListener() {
+            // Required for the detector to track the gesture through to a fling.
+            override fun onDown(e: android.view.MotionEvent): Boolean = true
+
+            override fun onFling(
+                e1: android.view.MotionEvent?,
+                e2: android.view.MotionEvent,
+                velocityX: Float,
+                velocityY: Float,
+            ): Boolean {
+                if (kotlin.math.abs(velocityX) > kotlin.math.abs(velocityY) * 1.2f) {
+                    listener?.onSwipeMonth(if (velocityX < 0) 1 else -1)
+                    return true
+                }
+                return false
+            }
+        },
+    )
 
     private var model: Model? = null
 
@@ -138,6 +162,7 @@ class MonthGridView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        flingDetector.onTouchEvent(event)
         if (event.action != android.view.MotionEvent.ACTION_UP) return true
         val m = model ?: return true
         val daysInMonth = m.month.lengthOfMonth()

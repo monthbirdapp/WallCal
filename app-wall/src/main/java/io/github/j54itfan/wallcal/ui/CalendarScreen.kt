@@ -103,12 +103,13 @@ fun CalendarScreen(vm: WallCalViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 onSelectEvent = { detailState.value = it },
                 prefs = prefs,
+                onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
             )
         } else if (isLandscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(2f)) {
                     WeekdaysHeader(prefs.firstDayOfWeek)
-                    MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek)
+                    MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth)
                 }
                 Spacer(Modifier.width(12.dp))
                 DayList(
@@ -121,7 +122,7 @@ fun CalendarScreen(vm: WallCalViewModel) {
             }
         } else {
             WeekdaysHeader(prefs.firstDayOfWeek)
-            MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek)
+            MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth)
             Spacer(Modifier.height(8.dp))
             DayList(
                 selected, occurrences.filter { it.day == selected },
@@ -224,6 +225,8 @@ private fun MonthGrid(
     onSelect: (LocalDate) -> Unit,
     today: LocalDate = LocalDate.now(),
     firstDay: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
+    onPrev: () -> Unit = {},
+    onNext: () -> Unit = {},
 ) {
     val firstOfMonth = month.atDay(1)
     val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
@@ -251,6 +254,9 @@ private fun MonthGrid(
             // Re-set each update so the closure always sees the current month.
             view.listener = object : MonthGridView.Listener {
                 override fun onDaySelected(day: Int) = onSelect(month.atDay(day))
+                override fun onSwipeMonth(direction: Int) {
+                    if (direction > 0) onNext() else onPrev()
+                }
             }
             view.setModel(
                 MonthGridView.Model(

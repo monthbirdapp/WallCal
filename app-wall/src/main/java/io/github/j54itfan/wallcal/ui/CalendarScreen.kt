@@ -97,6 +97,7 @@ fun CalendarScreen(vm: WallCalViewModel) {
                 today = LocalDate.now(),
                 onSelect = vm::select,
                 modifier = Modifier.fillMaxSize(),
+                onSelectEvent = { detailState.value = it },
             )
         } else if (isLandscape) {
             Row(Modifier.fillMaxSize()) {
@@ -222,7 +223,7 @@ private fun MonthGrid(
     val dots: Map<Int, List<Int>> = occurrences
         .filter { YearMonth.from(it.day) == month }
         .groupBy { it.day.dayOfMonth }
-        .mapValues { (_, occs) -> (0 until occs.size.coerceAtMost(3)).map { it } }
+        .mapValues { (_, occs) -> occs.take(3).map { it.feedIndex } }
 
     // Hot path: one traditional View, a single onDraw over ~42 cells — no
     // recomposition, no JIT-bound framework machinery on low-end devices.
@@ -292,7 +293,7 @@ private fun DayList(
                             Box(
                                 Modifier
                                     .size(6.dp)
-                                    .background(feedColor(0), CircleShape)
+                                    .background(feedColor(occ.feedIndex), CircleShape)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(

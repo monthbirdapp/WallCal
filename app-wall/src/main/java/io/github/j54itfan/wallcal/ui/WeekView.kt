@@ -45,6 +45,7 @@ fun WeekView(
     today: LocalDate,
     onSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    onSelectEvent: (Occurrence) -> Unit = {},
 ) {
     Row(modifier.fillMaxSize()) {
         val days = (0 until 7).map { weekStart.plusDays(it.toLong()) }
@@ -58,6 +59,7 @@ fun WeekView(
                 isToday = day == today,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(day) },
+                onSelectEvent = onSelectEvent,
             )
         }
     }
@@ -71,6 +73,7 @@ private fun DayColumn(
     isToday: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
+    onSelectEvent: (Occurrence) -> Unit,
 ) {
     Column(
         modifier
@@ -118,6 +121,7 @@ private fun DayColumn(
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.clickable { onSelectEvent(occ) },
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -126,7 +130,7 @@ private fun DayColumn(
                         Box(
                             Modifier
                                 .size(6.dp)
-                                .background(feedColor(0), CircleShape)
+                                .background(feedColor(occ.feedIndex), CircleShape)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(

@@ -27,6 +27,8 @@ data class Occurrence(
     val location: String = "",
     /** Reminder lead times in minutes before startInstant (multiple VALARMs); empty = none. */
     val reminderMinutes: List<Int> = emptyList(),
+    /** Subscription source index (dot color); set by the repository, not the parser. */
+    val feedIndex: Int = 0,
 )
 
 object OccurrenceExpander {

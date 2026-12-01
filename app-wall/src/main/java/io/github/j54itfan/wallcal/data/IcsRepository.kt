@@ -59,12 +59,18 @@ class IcsRepository private constructor(private val context: Context) {
         val feeds = currentFeeds()
         if (feeds.contains(trimmed)) return
         settings.setFeeds(feeds + trimmed)
-        refreshOne(trimmed)
+        val error = refreshOne(trimmed)
+        _feedErrors.value = if (error == null) {
+            _feedErrors.value - trimmed
+        } else {
+            _feedErrors.value + (trimmed to error)
+        }
     }
 
     suspend fun removeFeed(url: String) {
         settings.setFeeds(currentFeeds() - url)
         cacheFile(url).delete()
+        _feedErrors.value -= url
     }
 
     private suspend fun currentFeeds(): List<String> = feedsFlow.first()
@@ -76,47 +82,70 @@ class IcsRepository private constructor(private val context: Context) {
 
         val feeds = currentFeeds()
         var anySuccess = false
+        val errors = mutableMapOf<String, String>()
         for (url in feeds) {
-            if (refreshOne(url)) anySuccess = true
+            val error = refreshOne(url)
+            if (error == null) anySuccess = true else errors[url] = error
         }
+        // Drop errors for feeds that no longer exist.
+        _feedErrors.value = errors.filterKeys { it in feeds.toSet() }
         if (anySuccess) settings.setLastSync(System.currentTimeMillis())
         anySuccess
     }
 
-    private suspend fun refreshOne(url: String): Boolean = withContext(Dispatchers.IO) {
+    /** Fetches one feed and updates the cache; null on success, else a human-readable error. */
+    private suspend fun refreshOne(url: String): String? = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder().url(url).build()
             val response = client.newCall(request).execute()
             response.use {
-                if (!it.isSuccessful) return@withContext false
-                val body = it.body?.string() ?: return@withContext false
+                if (!it.isSuccessful) return@withContext "HTTP ${it.code}" +
+                    if (it.code == 401 || it.code == 403) " — link may have expired" else ""
+                val body = it.body?.string() ?: return@withContext "empty response"
+                if (!body.contains("BEGIN:VCALENDAR") && !body.contains("BEGIN:VEVENT")) {
+                    return@withContext "not an iCalendar file"
+                }
                 cacheFile(url).writeText(body, Charsets.UTF_8)
-                true
+                null
             }
-        } catch (_: Exception) {
-            false
+        } catch (e: java.io.IOException) {
+            "network unreachable — showing cached events"
+        } catch (e: Exception) {
+            e.message ?: "fetch failed"
         }
     }
 
     /** Parsed events for all feeds, from cache only (no network on the UI path). */
     suspend fun cachedEvents(): List<IcsEvent> = withContext(Dispatchers.IO) {
-        cacheDir().listFiles()?.filter { it.isFile }?.flatMap { file ->
-            runCatching { IcsParser.parse(file.readText()) }.getOrDefault(emptyList())
-        } ?: emptyList()
+        currentFeeds().flatMap { url ->
+            val file = cacheFile(url)
+            if (file.isFile) runCatching { IcsParser.parse(file.readText()) }.getOrDefault(emptyList())
+            else emptyList()
+        }
     }
+
+    /** Last sync outcome per feed URL (empty = no known errors). In-memory, UI-visible. */
+    private val _feedErrors = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String>>(emptyMap())
+    val feedErrors: kotlinx.coroutines.flow.StateFlow<Map<String, String>> = _feedErrors
 
     suspend fun occurrencesFor(
         month: YearMonth,
         displayZone: ZoneId,
-    ): List<Occurrence> {
+    ): List<Occurrence> = withContext(Dispatchers.IO) {
         val windowStart = month.atDay(1).minusDays(10)
         val windowEndExclusive = month.plusMonths(1).atDay(1).plusDays(10)
-        val events = cachedEvents()
-        return OccurrenceExpander.expand(events, windowStart, windowEndExclusive, displayZone)
-            .sortedWith(
-                compareBy<Occurrence> { it.day }
-                    .thenByDescending { it.allDay }
-                    .thenBy { it.startInstant ?: java.time.Instant.EPOCH }
-            )
+        // Expand per feed so each occurrence keeps its subscription index (dot color).
+        currentFeeds().mapIndexed { index, url ->
+            val file = cacheFile(url)
+            val events = if (file.isFile) {
+                runCatching { IcsParser.parse(file.readText()) }.getOrDefault(emptyList())
+            } else emptyList()
+            OccurrenceExpander.expand(events, windowStart, windowEndExclusive, displayZone)
+                .map { it.copy(feedIndex = index) }
+        }.flatten().sortedWith(
+            compareBy<Occurrence> { it.day }
+                .thenByDescending { it.allDay }
+                .thenBy { it.startInstant ?: java.time.Instant.EPOCH }
+        )
     }
 }

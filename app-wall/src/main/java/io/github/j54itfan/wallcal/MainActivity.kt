@@ -212,6 +212,22 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
         }
     }
 
+    // API 33+: notifications are opt-in at runtime; ask once when the wall UI starts.
+    if (android.os.Build.VERSION.SDK_INT >= 33) {
+        val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+        ) { }
+        LaunchedEffect(Unit) {
+            val ctx = context as? android.app.Activity ?: return@LaunchedEffect
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     var screen by rememberSaveable { mutableStateOf("calendar") }
     Scaffold(
         bottomBar = {

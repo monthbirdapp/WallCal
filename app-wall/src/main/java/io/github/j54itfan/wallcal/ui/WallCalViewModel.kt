@@ -42,6 +42,10 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val feeds: StateFlow<List<String>> = repo.feedsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Per-feed last sync errors (URL → message); empty map = all healthy. */
+    val feedErrors: StateFlow<Map<String, String>> = repo.feedErrors
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val lastSync: StateFlow<Long> = settings.lastSyncFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 

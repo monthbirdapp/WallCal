@@ -1,6 +1,8 @@
 package io.github.monthbirdapp.wallcal.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -40,6 +44,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun FeedsScreen(vm: WallCalViewModel) {
     val feeds by vm.feeds.collectAsState()
+    val feedErrors by vm.feedErrors.collectAsState()
     val keepScreenOn by vm.keepScreenOn.collectAsState()
     val lastSync by vm.lastSync.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
@@ -58,6 +63,15 @@ fun FeedsScreen(vm: WallCalViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (feedErrors.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Sync problem" + (if (feedErrors.size > 1) "s" else "") +
+                    " — showing cached events:",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -91,19 +105,31 @@ fun FeedsScreen(vm: WallCalViewModel) {
             )
         } else {
             LazyColumn(Modifier.weight(1f)) {
-                items(feeds) { feed ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    ) {
-                        Text(
-                            feed,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                        )
-                        IconButton(onClick = { vm.removeFeed(feed) }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Remove feed")
+                items(feeds.size) { index ->
+                    val feed = feeds[index]
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(feedColor(index), CircleShape)
+                            )
+                            Text(
+                                feed,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                            )
+                            IconButton(onClick = { vm.removeFeed(feed) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove feed")
+                            }
+                        }
+                        feedErrors[feed]?.let { error ->
+                            Text(
+                                error,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }

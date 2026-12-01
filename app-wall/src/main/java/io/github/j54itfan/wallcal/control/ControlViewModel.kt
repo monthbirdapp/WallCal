@@ -31,6 +31,17 @@ data class DeviceStatus(
     val remindersEnabled: Boolean,
     val feeds: List<String>,
     val lastSync: Long,
+    /** Wall-side localization/display settings; null when the wall runs an older build. */
+    val display: WallDisplay? = null,
+)
+
+data class WallDisplay(
+    val fontScale: String,
+    val language: String,
+    val timezone: String,
+    val clock24: Boolean,
+    val weekStart: String,
+    val tempUnit: String,
 )
 
 class ControlViewModel(app: android.app.Application) : androidx.lifecycle.AndroidViewModel(app) {
@@ -172,6 +183,16 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                         (0 until arr.length()).map { arr.getString(it) }
                     },
                     lastSync = reported.getLong("last_sync"),
+                    display = reported.optJSONObject("display")?.let { d ->
+                        WallDisplay(
+                            fontScale = d.optString("font_scale", "1.0"),
+                            language = d.optString("language", ""),
+                            timezone = d.optString("timezone", ""),
+                            clock24 = d.optBoolean("clock_24", true),
+                            weekStart = d.optString("week_start", ""),
+                            tempUnit = d.optString("temp_unit", "C"),
+                        )
+                    },
                 )
             }.onFailure { _message.value = "status failed: ${it.message}" }
         }
@@ -221,6 +242,24 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         val device = _selected.value ?: return
         if (text.isBlank()) return
         post(device, "/message", JSONObject().put("text", text.trim())) { }
+    }
+
+    /** Pushes display/localization settings to the wall unit. */
+    fun setDisplay(vararg pairs: Pair<String, Any?>) {
+        val device = _selected.value ?: return
+        val d = JSONObject()
+        pairs.forEach { (k, v) -> if (v != null) d.put(k, v) }
+        if (d.length() == 0) return
+        post(device, "/settings", JSONObject().put("desired", JSONObject().put("display", d))) {
+            refreshStatus()
+        }
+    }
+
+    /** Back to the role picker (single app, two roles). */
+    fun clearRole() {
+        viewModelScope.launch {
+            io.github.monthbirdapp.wallcal.data.SettingsStore.get(getApplication()).setRole("")
+        }
     }
 
     fun triggerRefresh() {

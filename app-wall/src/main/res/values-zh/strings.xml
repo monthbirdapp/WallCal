@@ -1,0 +1,144 @@
+<resources>
+    <string name="app_name">WallCal</string>
+    <string name="reminder_channel_name">事件提醒</string>
+
+    <!-- Onboarding / role -->
+    <string name="which_device">这台设备是哪种角色？</string>
+    <string name="role_wall_title">挂墙日历</string>
+    <string name="role_wall_body">这台平板挂在墙上显示日历，其他设备可通过 Wi-Fi 控制它。</string>
+    <string name="role_control_title">手机控制端</string>
+    <string name="role_control_body">这台手机可发现网络中的挂墙日历，并控制其设置与订阅。</string>
+    <string name="this_device_is">当前设备角色：%1$s</string>
+    <string name="role_wall">挂墙日历</string>
+    <string name="role_control">控制端</string>
+    <string name="change_role">切换角色</string>
+
+    <!-- First-run wizard -->
+    <string name="wizard_title">欢迎使用你的挂墙日历</string>
+    <string name="wizard_hint">粘贴只读日历链接（Google 日历 → 设置 → 你的日历 → \"Secret address in iCal format\"），也可以先跳过，稍后在设置中添加。</string>
+    <string name="wizard_error_ics_link">请输入指向 .ics 日历的 https:// 链接</string>
+    <string name="add_calendar">添加日历</string>
+    <string name="skip_for_now">暂时跳过</string>
+
+    <!-- Navigation -->
+    <string name="nav_calendar">日历</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- Reminders toggle -->
+    <string name="event_reminders">事件提醒</string>
+    <string name="event_reminders_desc">在日历文件中设置了提醒的事件开始前发出通知</string>
+    <string name="reminder_text_min">%1$s · 提前 %2$d 分钟</string>
+
+    <!-- Pairing -->
+    <string name="pair_controller">配对控制端</string>
+    <string name="no_wifi">未找到 Wi-Fi 网络，请先连接 Wi-Fi。</string>
+    <string name="pairing_hint">在手机控制端上点按\"扫码配对\"，然后对准这里。</string>
+    <string name="pairing_qr_cd">%1$s 的配对二维码</string>
+
+    <!-- Feeds -->
+    <string name="ics_url_label">ICS / iCal 链接</string>
+    <string name="feeds_title">日历订阅</string>
+    <string name="feeds_never_synced">尚未同步</string>
+    <string name="feeds_last_sync">上次同步：%1$s</string>
+    <string name="feeds_sync_problem_one">同步出现问题——正在显示缓存的事件：</string>
+    <string name="feeds_sync_problem_many">同步出现问题——正在显示缓存的事件：</string>
+    <string name="feeds_no_feeds">还没有订阅源。\n\n添加只读日历链接：\n• Google 日历 → 设置 → 你的日历 → \"Secret address in iCal format\"\n• Apple 日历 → 共享 → 公用日历地址</string>
+    <string name="add_feed_cd">添加订阅</string>
+    <string name="remove_feed_cd">移除订阅</string>
+    <string name="refresh_now">立即刷新</string>
+    <string name="refreshing">正在刷新…</string>
+    <string name="keep_screen_on">屏幕常亮</string>
+    <string name="brightness">亮度</string>
+    <string name="skin">皮肤</string>
+    <string name="skin_classic">经典</string>
+    <string name="skin_mono">单色</string>
+
+    <!-- Display & language settings -->
+    <string name="display_language">显示与语言</string>
+    <string name="font_size">字号</string>
+    <string name="font_small">小</string>
+    <string name="font_standard">标准</string>
+    <string name="font_large">大</string>
+    <string name="font_xl">特大</string>
+    <string name="language">语言</string>
+    <string name="lang_system">跟随系统</string>
+    <string name="lang_en">English</string>
+    <string name="lang_zh">中文</string>
+    <string name="clock">时钟</string>
+    <string name="clock_24">24 小时制</string>
+    <string name="clock_12">12 小时制</string>
+    <string name="week_starts_on">一周起始</string>
+    <string name="week_locale">跟随地区</string>
+    <string name="week_monday">周一</string>
+    <string name="week_sunday">周日</string>
+    <string name="temperature">温度</string>
+    <string name="unit_c">°C</string>
+    <string name="unit_f">°F</string>
+    <string name="timezone_label">时区（留空 = 使用本机时钟）</string>
+    <string name="timezone_hint">例如 Asia/Shanghai</string>
+    <string name="timezone_error">无法识别的时区 ID</string>
+    <string name="save">保存</string>
+    <string name="wall_clock_uses">挂墙时钟使用 %1$s</string>
+
+    <!-- Crash card -->
+    <string name="last_crash">上次崩溃</string>
+    <string name="copy_details">复制详情</string>
+    <string name="dismiss">关闭</string>
+
+    <!-- Weather -->
+    <string name="weather">天气</string>
+    <string name="weather_hint">搜索城市，用于屏保上的天气信息（Open-Meteo，免费）。</string>
+    <string name="weather_showing">当前城市：%1$s</string>
+    <string name="clear">清除</string>
+    <string name="city_name">城市名称</string>
+
+    <!-- Photo screensaver -->
+    <string name="screensaver_title">照片屏保</string>
+    <string name="no_photos">还没有照片</string>
+    <string name="photo_count">%1$d 张照片</string>
+    <string name="choose_photos">选择照片</string>
+    <string name="screensaver_desc">显示照片、时钟和天气，代替日历</string>
+    <string name="exit_screensaver">退出屏保</string>
+
+    <!-- Message board -->
+    <string name="message_board">留言板</string>
+    <string name="write_note">写一条留言贴到墙上</string>
+    <string name="post">发布</string>
+    <string name="send_note">发送留言</string>
+    <string name="notes_hint">手机控制端的留言会显示在这里和屏保上。</string>
+
+    <!-- Calendar screen -->
+    <string name="today">今天</string>
+    <string name="view_month">月</string>
+    <string name="view_week">周</string>
+    <string name="prev_cd">上一个</string>
+    <string name="next_cd">下一个</string>
+    <string name="location">地点</string>
+    <string name="notes">备注</string>
+    <string name="reminders_line">提醒：提前 %1$s</string>
+    <string name="reminders_hours">%1$d 小时</string>
+    <string name="reminders_minutes">%1$d 分钟</string>
+
+    <!-- Control screen -->
+    <string name="control_title">WallCal 控制</string>
+    <string name="your_units">你的挂墙设备</string>
+    <string name="scan_prompt">扫描挂墙设备上的二维码</string>
+    <string name="scan_qr">扫码配对</string>
+    <string name="unbind_cd">解绑</string>
+    <string name="discovered_on_network">在本网络中发现</string>
+    <string name="manual_ip">挂墙设备 IP（手动）</string>
+    <string name="connect">连接</string>
+    <string name="devices">设备</string>
+    <string name="loading_status">正在加载状态…</string>
+    <string name="reminders">提醒</string>
+    <string name="view">视图</string>
+    <string name="revision">版本 %1$d</string>
+
+    <!-- ICS feed errors (non-Composable contexts) -->
+    <string name="ics_error_http">HTTP %1$d</string>
+    <string name="ics_error_http_expired">HTTP %1$d——链接可能已过期</string>
+    <string name="ics_error_empty">响应为空</string>
+    <string name="ics_error_not_ics">不是 iCalendar 文件</string>
+    <string name="ics_error_network">网络不可用——正在显示缓存的事件</string>
+    <string name="ics_error_fetch">获取失败</string>
+</resources>

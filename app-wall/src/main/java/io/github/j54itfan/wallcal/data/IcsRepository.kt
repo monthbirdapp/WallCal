@@ -3,6 +3,7 @@ package io.github.monthbirdapp.wallcal.data
 import android.content.Context
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.ics.IcsEvent
 import io.github.monthbirdapp.wallcal.ics.IcsParser
 import io.github.monthbirdapp.wallcal.ics.Occurrence
@@ -99,19 +100,22 @@ class IcsRepository private constructor(private val context: Context) {
             val request = Request.Builder().url(url).build()
             val response = client.newCall(request).execute()
             response.use {
-                if (!it.isSuccessful) return@withContext "HTTP ${it.code}" +
-                    if (it.code == 401 || it.code == 403) " — link may have expired" else ""
-                val body = it.body?.string() ?: return@withContext "empty response"
+                if (!it.isSuccessful) return@withContext context.getString(
+                    if (it.code == 401 || it.code == 403) R.string.ics_error_http_expired
+                    else R.string.ics_error_http,
+                    it.code,
+                )
+                val body = it.body?.string() ?: return@withContext context.getString(R.string.ics_error_empty)
                 if (!body.contains("BEGIN:VCALENDAR") && !body.contains("BEGIN:VEVENT")) {
-                    return@withContext "not an iCalendar file"
+                    return@withContext context.getString(R.string.ics_error_not_ics)
                 }
                 cacheFile(url).writeText(body, Charsets.UTF_8)
                 null
             }
         } catch (e: java.io.IOException) {
-            "network unreachable — showing cached events"
+            context.getString(R.string.ics_error_network)
         } catch (e: Exception) {
-            e.message ?: "fetch failed"
+            e.message ?: context.getString(R.string.ics_error_fetch)
         }
     }
 

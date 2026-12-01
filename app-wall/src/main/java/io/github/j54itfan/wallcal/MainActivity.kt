@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.first
@@ -132,21 +133,21 @@ private fun OnboardingScreen(vm: WallCalViewModel) {
         Modifier.fillMaxSize().padding(Spacing.xl).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Spacing.l, Alignment.CenterVertically),
     ) {
-        Text("WallCal", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Which device is this?",
+            stringResource(R.string.which_device),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(Spacing.m))
         RoleCard(
-            title = "Wall calendar",
-            body = "This tablet stays on the wall and shows the calendar. Other devices can control it over Wi-Fi.",
+            title = stringResource(R.string.role_wall_title),
+            body = stringResource(R.string.role_wall_body),
             onClick = { vm.setRole(WallCalApp.ROLE_WALL) },
         )
         RoleCard(
-            title = "Phone controller",
-            body = "This phone finds wall calendars on the network and controls their settings and subscriptions.",
+            title = stringResource(R.string.role_control_title),
+            body = stringResource(R.string.role_control_body),
             onClick = { vm.setRole(WallCalApp.ROLE_CONTROL) },
         )
     }
@@ -193,10 +194,9 @@ private fun FirstRunWizard(vm: WallCalViewModel) {
         Modifier.fillMaxSize().padding(Spacing.xl).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterVertically),
     ) {
-        Text("Welcome to your wall calendar", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.wizard_title), style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Paste a read-only calendar link (Google Calendar → Settings → your calendar → " +
-                "\"Secret address in iCal format\"), or skip and add one later in Settings.",
+            stringResource(R.string.wizard_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -205,7 +205,7 @@ private fun FirstRunWizard(vm: WallCalViewModel) {
             onValueChange = { url = it; error = null },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("ICS / iCal URL") },
+            label = { Text(stringResource(R.string.ics_url_label)) },
             isError = error != null,
             supportingText = { error?.let { Text(it) } },
         )
@@ -214,15 +214,15 @@ private fun FirstRunWizard(vm: WallCalViewModel) {
                 onClick = {
                     val trimmed = url.trim()
                     if (trimmed.isEmpty() || !trimmed.startsWith("http")) {
-                        error = "Enter an https:// link to an .ics calendar"
+                        error = wizardContext.getString(R.string.wizard_error_ics_link)
                     } else {
                         vm.addFeed(trimmed)
                         vm.completeWizard()
                     }
                 },
-            ) { Text("Add calendar") }
+            ) { Text(stringResource(R.string.add_calendar)) }
             Spacer(Modifier.width(Spacing.m))
-            TextButton(onClick = { vm.completeWizard() }) { Text("Skip for now") }
+            TextButton(onClick = { vm.completeWizard() }) { Text(stringResource(R.string.skip_for_now)) }
         }
     }
 }
@@ -288,13 +288,13 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
                     selected = screen == "calendar",
                     onClick = { screen = "calendar" },
                     icon = { Icon(Icons.Filled.DateRange, contentDescription = null) },
-                    label = { Text("Calendar") },
+                    label = { Text(stringResource(R.string.nav_calendar)) },
                 )
                 NavigationBarItem(
                     selected = screen == "settings",
                     onClick = { screen = "settings" },
                     icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                    label = { Text("Settings") },
+                    label = { Text(stringResource(R.string.nav_settings)) },
                 )
             }
         }
@@ -322,9 +322,9 @@ private fun SettingsScreen(vm: WallCalViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Event reminders", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.event_reminders), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Notify before events that set an alarm in the calendar file",
+                    stringResource(R.string.event_reminders_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -349,12 +349,15 @@ private fun SettingsScreen(vm: WallCalViewModel) {
         Spacer(Modifier.height(Spacing.m))
         Row(Modifier.padding(horizontal = Spacing.l)) {
             Text(
-                "This device is: " + if (role == WallCalApp.ROLE_WALL) "wall calendar" else "controller",
+                stringResource(
+                    R.string.this_device_is,
+                    stringResource(if (role == WallCalApp.ROLE_WALL) R.string.role_wall else R.string.role_control),
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { vm.clearRole() }) { Text("Change role") }
+            TextButton(onClick = { vm.clearRole() }) { Text(stringResource(R.string.change_role)) }
         }
     }
 }
@@ -366,17 +369,17 @@ private fun PairingCard() {
     val address = remember { localLanAddress() }
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
         Column(Modifier.padding(Spacing.l)) {
-            Text("Pair a controller", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.pair_controller), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.s))
             if (address == null) {
                 Text(
-                    "No Wi-Fi network found — connect to Wi-Fi first.",
+                    stringResource(R.string.no_wifi),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
-                    "On the phone controller, tap \"Scan QR code\" and point it here.",
+                    stringResource(R.string.pairing_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -385,7 +388,7 @@ private fun PairingCard() {
                 val bmp = remember(info) { qrBitmap(info.encode(), 360) }
                 androidx.compose.foundation.Image(
                     bitmap = bmp.asImageBitmap(),
-                    contentDescription = "Pairing QR code for $address",
+                    contentDescription = stringResource(R.string.pairing_qr_cd, address),
                     modifier = Modifier.height(180.dp),
                 )
                 Spacer(Modifier.height(Spacing.s))

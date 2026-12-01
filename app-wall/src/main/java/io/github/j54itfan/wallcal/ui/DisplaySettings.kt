@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.CrashReporter
 import io.github.monthbirdapp.wallcal.ui.theme.AppType
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
@@ -47,24 +49,24 @@ fun DisplaySettings(vm: WallCalViewModel) {
 
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
         Column(Modifier.padding(Spacing.l)) {
-            Text("Display & language", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.display_language), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.s))
 
-            SettingLabel("Font size")
+            SettingLabel(stringResource(R.string.font_size))
             ChipRow {
                 AppType.SCALES.forEach { scale ->
                     FilterChip(
                         selected = AppType.normalize(fontScale) == scale,
                         onClick = { vm.setFontScale(scale.toString()) },
-                        label = { Text(FONT_LABELS[scale] ?: "${(scale * 100).toInt()}%") },
+                        label = { Text(stringResource(FONT_LABELS[scale] ?: R.string.font_standard)) },
                     )
                     Spacer(Modifier.width(Spacing.s))
                 }
             }
 
-            SettingLabel("Language")
+            SettingLabel(stringResource(R.string.language))
             ChipRow {
-                LANGS.forEach { (tag, label) ->
+                LANGS.forEach { (tag, labelRes) ->
                     FilterChip(
                         selected = language == tag,
                         onClick = {
@@ -75,49 +77,53 @@ fun DisplaySettings(vm: WallCalViewModel) {
                                 androidx.core.os.LocaleListCompat.forLanguageTags(tag)
                             )
                         },
-                        label = { Text(label) },
+                        label = { Text(stringResource(labelRes)) },
                     )
                     Spacer(Modifier.width(Spacing.s))
                 }
             }
 
-            SettingLabel("Clock")
+            SettingLabel(stringResource(R.string.clock))
             ChipRow {
-                listOf(true to "24-hour", false to "12-hour").forEach { (is24, label) ->
+                listOf(true to R.string.clock_24, false to R.string.clock_12).forEach { (is24, labelRes) ->
                     FilterChip(
                         selected = clock24 == is24,
                         onClick = { vm.setClock24(is24) },
-                        label = { Text(label) },
+                        label = { Text(stringResource(labelRes)) },
                     )
                     Spacer(Modifier.width(Spacing.s))
                 }
             }
 
-            SettingLabel("Week starts on")
+            SettingLabel(stringResource(R.string.week_starts_on))
             ChipRow {
-                listOf("" to "Locale", "monday" to "Monday", "sunday" to "Sunday").forEach { (tag, label) ->
+                listOf(
+                    "" to R.string.week_locale,
+                    "monday" to R.string.week_monday,
+                    "sunday" to R.string.week_sunday,
+                ).forEach { (tag, labelRes) ->
                     FilterChip(
                         selected = weekStart == tag,
                         onClick = { vm.setWeekStart(tag) },
-                        label = { Text(label) },
+                        label = { Text(stringResource(labelRes)) },
                     )
                     Spacer(Modifier.width(Spacing.s))
                 }
             }
 
-            SettingLabel("Temperature")
+            SettingLabel(stringResource(R.string.temperature))
             ChipRow {
-                listOf("C" to "°C", "F" to "°F").forEach { (unit, label) ->
+                listOf("C" to R.string.unit_c, "F" to R.string.unit_f).forEach { (unit, labelRes) ->
                     FilterChip(
                         selected = tempUnit == unit,
                         onClick = { vm.setTempUnit(unit) },
-                        label = { Text(label) },
+                        label = { Text(stringResource(labelRes)) },
                     )
                     Spacer(Modifier.width(Spacing.s))
                 }
             }
 
-            SettingLabel("Timezone (blank = this device's clock)")
+            SettingLabel(stringResource(R.string.timezone_label))
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = tzInput,
@@ -127,9 +133,9 @@ fun DisplaySettings(vm: WallCalViewModel) {
                     },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    label = { Text("e.g. Asia/Shanghai") },
+                    label = { Text(stringResource(R.string.timezone_hint)) },
                     isError = tzError,
-                    supportingText = { if (tzError) Text("Unknown timezone id") },
+                    supportingText = { if (tzError) Text(stringResource(R.string.timezone_error)) },
                 )
                 TextButton(onClick = {
                     val clean = tzInput.trim()
@@ -140,11 +146,11 @@ fun DisplaySettings(vm: WallCalViewModel) {
                         tzError = !valid
                         if (valid) vm.setTimezone(clean)
                     }
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.save)) }
             }
             if (timezone.isNotBlank()) {
                 Text(
-                    "Wall clock uses $timezone",
+                    stringResource(R.string.wall_clock_uses, timezone),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -167,16 +173,16 @@ private fun ChipRow(content: @Composable androidx.compose.foundation.layout.RowS
 }
 
 private val FONT_LABELS = mapOf(
-    0.85f to "Small",
-    1.0f to "Standard",
-    1.15f to "Large",
-    1.3f to "XL",
+    0.85f to R.string.font_small,
+    1.0f to R.string.font_standard,
+    1.15f to R.string.font_large,
+    1.3f to R.string.font_xl,
 )
 
 private val LANGS = listOf(
-    "" to "System",
-    "en" to "English",
-    "zh-CN" to "中文",
+    "" to R.string.lang_system,
+    "en" to R.string.lang_en,
+    "zh-CN" to R.string.lang_zh,
 )
 
 /** Last local crash report, if any; user can copy details into a bug report. */
@@ -188,7 +194,7 @@ fun CrashCard(vm: WallCalViewModel) {
 
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
         Column(Modifier.padding(Spacing.l)) {
-            Text("Last crash", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.last_crash), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.s))
             Text(
                 report.summary,
@@ -201,8 +207,8 @@ fun CrashCard(vm: WallCalViewModel) {
                     val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                         as android.content.ClipboardManager
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("WallCal crash", text))
-                }) { Text("Copy details") }
-                TextButton(onClick = { vm.clearCrashReport() }) { Text("Dismiss") }
+                }) { Text(stringResource(R.string.copy_details)) }
+                TextButton(onClick = { vm.clearCrashReport() }) { Text(stringResource(R.string.dismiss)) }
             }
         }
     }

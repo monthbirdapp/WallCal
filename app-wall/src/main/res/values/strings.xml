@@ -1,4 +1,144 @@
 <resources>
     <string name="app_name">WallCal</string>
     <string name="reminder_channel_name">Event reminders</string>
+
+    <!-- Onboarding / role -->
+    <string name="which_device">Which device is this?</string>
+    <string name="role_wall_title">Wall calendar</string>
+    <string name="role_wall_body">This tablet stays on the wall and shows the calendar. Other devices can control it over Wi-Fi.</string>
+    <string name="role_control_title">Phone controller</string>
+    <string name="role_control_body">This phone finds wall calendars on the network and controls their settings and subscriptions.</string>
+    <string name="this_device_is">This device is: %1$s</string>
+    <string name="role_wall">wall calendar</string>
+    <string name="role_control">controller</string>
+    <string name="change_role">Change role</string>
+
+    <!-- First-run wizard -->
+    <string name="wizard_title">Welcome to your wall calendar</string>
+    <string name="wizard_hint">Paste a read-only calendar link (Google Calendar → Settings → your calendar → \"Secret address in iCal format\"), or skip and add one later in Settings.</string>
+    <string name="wizard_error_ics_link">Enter an https:// link to an .ics calendar</string>
+    <string name="add_calendar">Add calendar</string>
+    <string name="skip_for_now">Skip for now</string>
+
+    <!-- Navigation -->
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Reminders toggle -->
+    <string name="event_reminders">Event reminders</string>
+    <string name="event_reminders_desc">Notify before events that set an alarm in the calendar file</string>
+    <string name="reminder_text_min">%1$s · %2$d min</string>
+
+    <!-- Pairing -->
+    <string name="pair_controller">Pair a controller</string>
+    <string name="no_wifi">No Wi-Fi network found — connect to Wi-Fi first.</string>
+    <string name="pairing_hint">On the phone controller, tap \"Scan QR code\" and point it here.</string>
+    <string name="pairing_qr_cd">Pairing QR code for %1$s</string>
+
+    <!-- Feeds -->
+    <string name="ics_url_label">ICS / iCal URL</string>
+    <string name="feeds_title">Calendar subscriptions</string>
+    <string name="feeds_never_synced">Never synced</string>
+    <string name="feeds_last_sync">Last sync: %1$s</string>
+    <string name="feeds_sync_problem_one">Sync problem — showing cached events:</string>
+    <string name="feeds_sync_problem_many">Sync problems — showing cached events:</string>
+    <string name="feeds_no_feeds">No feeds yet.\n\nAdd a read-only calendar link:\n• Google Calendar → Settings → your calendar → \"Secret address in iCal format\"\n• Apple Calendar → share → public calendar address</string>
+    <string name="add_feed_cd">Add feed</string>
+    <string name="remove_feed_cd">Remove feed</string>
+    <string name="refresh_now">Refresh now</string>
+    <string name="refreshing">Refreshing…</string>
+    <string name="keep_screen_on">Keep screen on</string>
+    <string name="brightness">Brightness</string>
+    <string name="skin">Skin</string>
+    <string name="skin_classic">Classic</string>
+    <string name="skin_mono">Mono</string>
+
+    <!-- Display & language settings -->
+    <string name="display_language">Display &amp; language</string>
+    <string name="font_size">Font size</string>
+    <string name="font_small">Small</string>
+    <string name="font_standard">Standard</string>
+    <string name="font_large">Large</string>
+    <string name="font_xl">XL</string>
+    <string name="language">Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_en">English</string>
+    <string name="lang_zh">中文</string>
+    <string name="clock">Clock</string>
+    <string name="clock_24">24-hour</string>
+    <string name="clock_12">12-hour</string>
+    <string name="week_starts_on">Week starts on</string>
+    <string name="week_locale">Locale</string>
+    <string name="week_monday">Monday</string>
+    <string name="week_sunday">Sunday</string>
+    <string name="temperature">Temperature</string>
+    <string name="unit_c">°C</string>
+    <string name="unit_f">°F</string>
+    <string name="timezone_label">Timezone (blank = this device\'s clock)</string>
+    <string name="timezone_hint">e.g. Asia/Shanghai</string>
+    <string name="timezone_error">Unknown timezone id</string>
+    <string name="save">Save</string>
+    <string name="wall_clock_uses">Wall clock uses %1$s</string>
+
+    <!-- Crash card -->
+    <string name="last_crash">Last crash</string>
+    <string name="copy_details">Copy details</string>
+    <string name="dismiss">Dismiss</string>
+
+    <!-- Weather -->
+    <string name="weather">Weather</string>
+    <string name="weather_hint">Search a city for the screensaver\'s weather line (Open-Meteo, free).</string>
+    <string name="weather_showing">Showing weather for %1$s</string>
+    <string name="clear">Clear</string>
+    <string name="city_name">City name</string>
+
+    <!-- Photo screensaver -->
+    <string name="screensaver_title">Photo screensaver</string>
+    <string name="no_photos">No photos yet</string>
+    <string name="photo_count">%1$d photo(s)</string>
+    <string name="choose_photos">Choose photos</string>
+    <string name="screensaver_desc">Show photos with clock and weather instead of the calendar</string>
+    <string name="exit_screensaver">Exit screensaver</string>
+
+    <!-- Message board -->
+    <string name="message_board">Message board</string>
+    <string name="write_note">Write a note for the wall</string>
+    <string name="post">Post</string>
+    <string name="send_note">Send note</string>
+    <string name="notes_hint">Notes from phone controllers appear here and on the screensaver.</string>
+
+    <!-- Calendar screen -->
+    <string name="today">Today</string>
+    <string name="view_month">Month</string>
+    <string name="view_week">Week</string>
+    <string name="prev_cd">Previous</string>
+    <string name="next_cd">Next</string>
+    <string name="location">Location</string>
+    <string name="notes">Notes</string>
+    <string name="reminders_line">Reminders: %1$s before</string>
+    <string name="reminders_hours">%1$d h</string>
+    <string name="reminders_minutes">%1$d min</string>
+
+    <!-- Control screen -->
+    <string name="control_title">WallCal Control</string>
+    <string name="your_units">Your wall units</string>
+    <string name="scan_prompt">Scan the QR code on the wall unit</string>
+    <string name="scan_qr">Scan QR code</string>
+    <string name="unbind_cd">Unbind</string>
+    <string name="discovered_on_network">Discovered on this network</string>
+    <string name="manual_ip">Wall unit IP (manual)</string>
+    <string name="connect">Connect</string>
+    <string name="devices">Devices</string>
+    <string name="loading_status">Loading status…</string>
+    <string name="reminders">Reminders</string>
+    <string name="view">View</string>
+    <string name="revision">revision %1$d</string>
+
+    <!-- ICS feed errors (non-Composable contexts) -->
+    <string name="ics_error_http">HTTP %1$d</string>
+    <string name="ics_error_http_expired">HTTP %1$d — link may have expired</string>
+    <string name="ics_error_empty">empty response</string>
+    <string name="ics_error_not_ics">not an iCalendar file</string>
+    <string name="ics_error_network">network unreachable — showing cached events</string>
+    <string name="ics_error_fetch">fetch failed</string>
 </resources>

@@ -33,12 +33,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.ViewMode
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import java.time.LocalDate
@@ -150,7 +153,7 @@ private fun MonthHeader(
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrev) {
-            Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "Previous")
+            Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.prev_cd))
         }
         Text(
             title,
@@ -160,7 +163,7 @@ private fun MonthHeader(
             textAlign = TextAlign.Center,
         )
         IconButton(onClick = onNext) {
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "Next")
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_cd))
         }
         // View mode toggle — same setting the LAN protocol can change.
         Row(
@@ -169,7 +172,11 @@ private fun MonthHeader(
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            listOf(ViewMode.MONTH to "Month", ViewMode.WEEK to "Week").forEach { (mode, label) ->
+            listOf(
+                ViewMode.MONTH to R.string.view_month,
+                ViewMode.WEEK to R.string.view_week,
+            ).forEach { (mode, labelRes) ->
+                val label = stringResource(labelRes)
                 val active = mode == viewMode
                 Text(
                     label,
@@ -182,7 +189,7 @@ private fun MonthHeader(
             }
         }
         Text(
-            if (refreshing) "…" else "Today",
+            if (refreshing) "…" else stringResource(R.string.today),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -359,22 +366,27 @@ private fun EventDetailSheet(occ: Occurrence, prefs: io.github.monthbirdapp.wall
             )
             if (occ.location.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Location", style = MaterialTheme.typography.labelMedium,
+                Text(stringResource(R.string.location), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(occ.location, style = MaterialTheme.typography.bodyMedium)
             }
             if (occ.description.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Notes", style = MaterialTheme.typography.labelMedium,
+                Text(stringResource(R.string.notes), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(occ.description, style = MaterialTheme.typography.bodyMedium)
             }
             if (occ.reminderMinutes.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
+                val ctx = LocalContext.current
                 Text(
-                    "Reminders: " + occ.reminderMinutes.sorted().joinToString(", ") {
-                        if (it >= 60 && it % 60 == 0) "${it / 60} h" else "$it min"
-                    } + " before",
+                    stringResource(
+                        R.string.reminders_line,
+                        occ.reminderMinutes.sorted().joinToString(", ") {
+                            if (it >= 60 && it % 60 == 0) ctx.getString(R.string.reminders_hours, it / 60)
+                            else ctx.getString(R.string.reminders_minutes, it)
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

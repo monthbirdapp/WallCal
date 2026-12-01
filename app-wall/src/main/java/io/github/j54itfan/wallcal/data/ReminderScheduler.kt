@@ -157,7 +157,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val lead = intent.getIntExtra("lead", 0)
         val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
             .format(LocalDateTime.ofInstant(Instant.ofEpochMilli(startAt), ZoneId.systemDefault()))
-        val text = if (lead > 0) "$time · $lead min" else time
+        val text = if (lead > 0) context.getString(R.string.reminder_text_min, time, lead) else time
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(title)

@@ -27,7 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.WeatherStore
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import kotlinx.coroutines.launch
@@ -45,21 +47,21 @@ fun WeatherCard(vm: WallCalViewModel) {
 
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
         Column(Modifier.padding(Spacing.l)) {
-            Text("Weather", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.weather), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.s))
             if (city.isBlank()) {
                 Text(
-                    "Search a city for the screensaver's weather line (Open-Meteo, free).",
+                    stringResource(R.string.weather_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
-                    "Showing weather for $city",
+                    stringResource(R.string.weather_showing, city),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { vm.setWeatherLocation("", 0.0, 0.0) }) { Text("Clear") }
+                TextButton(onClick = { vm.setWeatherLocation("", 0.0, 0.0) }) { Text(stringResource(R.string.clear)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -70,7 +72,7 @@ fun WeatherCard(vm: WallCalViewModel) {
                     },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    label = { Text("City name") },
+                    label = { Text(stringResource(R.string.city_name)) },
                 )
             }
             hits.forEach { hit ->
@@ -112,22 +114,23 @@ fun ScreensaverCard(vm: WallCalViewModel) {
 
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
         Column(Modifier.padding(Spacing.l)) {
-            Text("Photo screensaver", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.screensaver_title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.s))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (photoCount.value == 0) "No photos yet" else "${photoCount.value} photo(s)",
+                    if (photoCount.value == 0) stringResource(R.string.no_photos)
+                    else stringResource(R.string.photo_count, photoCount.value),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = {
                     picker.launch(arrayOf("image/*"))
-                }) { Text("Choose photos") }
+                }) { Text(stringResource(R.string.choose_photos)) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Show photos with clock and weather instead of the calendar",
+                    stringResource(R.string.screensaver_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -152,7 +155,7 @@ fun MessagesSection(vm: WallCalViewModel) {
 
     Card(Modifier.fillMaxWidth().padding(horizontal = Spacing.l)) {
         Column(Modifier.padding(Spacing.l)) {
-            Text("Message board", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.message_board), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(Spacing.s))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
@@ -160,16 +163,16 @@ fun MessagesSection(vm: WallCalViewModel) {
                     onValueChange = { text = it },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    label = { Text("Write a note for the wall") },
+                    label = { Text(stringResource(R.string.write_note)) },
                 )
                 TextButton(
                     onClick = { vm.postMessage(text); text = "" },
                     enabled = text.isNotBlank(),
-                ) { Text("Post") }
+                ) { Text(stringResource(R.string.post)) }
             }
             if (messages.isEmpty()) {
                 Text(
-                    "Notes from phone controllers appear here and on the screensaver.",
+                    stringResource(R.string.notes_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

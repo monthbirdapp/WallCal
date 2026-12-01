@@ -33,10 +33,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.WeatherStore
 import io.github.monthbirdapp.wallcal.ui.theme.AppType
 import io.github.monthbirdapp.wallcal.ui.theme.LocalFontScale
@@ -69,6 +71,9 @@ fun ScreensaverScreen(
     var showControls by remember { mutableStateOf(false) }
     val currentWeather by weather.current.collectAsState()
     val fontScale = LocalFontScale.current
+
+    // Kiosk etiquette: BACK always leaves the screensaver, no tap needed.
+    androidx.activity.compose.BackHandler(onBack = onExit)
 
     LaunchedEffect(prefs) {
         weather.refreshIfNeeded()
@@ -152,7 +157,7 @@ fun ScreensaverScreen(
                 color = Color.Black.copy(alpha = 0.6f),
             ) {
                 TextButton(onClick = onExit) {
-                    Text("Exit screensaver", color = Color.White)
+                    Text(stringResource(R.string.exit_screensaver), color = Color.White)
                 }
             }
         }

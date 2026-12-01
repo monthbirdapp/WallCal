@@ -34,9 +34,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.SettingsStore
+import io.github.monthbirdapp.wallcal.ui.theme.Skin
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -55,21 +58,26 @@ fun FeedsScreen(vm: WallCalViewModel) {
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
 
-        Text("Calendar subscriptions", style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.feeds_title), style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(4.dp))
         Text(
-            if (lastSync == 0L) "Never synced" else
-                "Last sync: " + DateTimeFormatter.ofPattern("yyyy-MM-dd ").withZone(displayZone.zone)
-                    .format(Instant.ofEpochMilli(lastSync)) + displayZone.timeText(
-                        java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(lastSync), displayZone.zone)),
+            if (lastSync == 0L) stringResource(R.string.feeds_never_synced) else
+                stringResource(
+                    R.string.feeds_last_sync,
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd ").withZone(displayZone.zone)
+                        .format(Instant.ofEpochMilli(lastSync)) + displayZone.timeText(
+                            java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(lastSync), displayZone.zone))
+                ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (feedErrors.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Text(
-                "Sync problem" + (if (feedErrors.size > 1) "s" else "") +
-                    " — showing cached events:",
+                stringResource(
+                    if (feedErrors.size > 1) R.string.feeds_sync_problem_many
+                    else R.string.feeds_sync_problem_one
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -82,7 +90,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 onValueChange = { newUrl = it },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                label = { Text("ICS / iCal URL") },
+                label = { Text(stringResource(R.string.ics_url_label)) },
             )
             Spacer(Modifier.width(8.dp))
             IconButton(
@@ -93,7 +101,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
                     }
                 }
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Add feed")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_feed_cd))
             }
         }
 
@@ -101,7 +109,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
 
         if (feeds.isEmpty()) {
             Text(
-                "No feeds yet.\n\nAdd a read-only calendar link:\n• Google Calendar → Settings → your calendar → \"Secret address in iCal format\"\n• Apple Calendar → share → public calendar address",
+                stringResource(R.string.feeds_no_feeds),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -123,7 +131,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
                                 maxLines = 2,
                             )
                             IconButton(onClick = { vm.removeFeed(feed) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove feed")
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_feed_cd))
                             }
                         }
                         feedErrors[feed]?.let { error ->
@@ -142,22 +150,22 @@ fun FeedsScreen(vm: WallCalViewModel) {
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh now")
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_now))
             }
             Text(
-                if (refreshing) "Refreshing…" else "Refresh now",
+                if (refreshing) stringResource(R.string.refreshing) else stringResource(R.string.refresh_now),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
 
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Keep screen on", modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.keep_screen_on), modifier = Modifier.weight(1f))
             Switch(checked = keepScreenOn, onCheckedChange = { vm.setKeepScreenOn(it) })
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Brightness", modifier = Modifier.width(110.dp))
+            Text(stringResource(R.string.brightness), modifier = Modifier.width(110.dp))
             Slider(
                 value = brightness.toFloat(),
                 onValueChange = { vm.setBrightness(it.toInt()) },
@@ -172,13 +180,13 @@ fun FeedsScreen(vm: WallCalViewModel) {
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Skin", modifier = Modifier.width(110.dp))
+            Text(stringResource(R.string.skin), modifier = Modifier.width(110.dp))
             listOf(
                 io.github.monthbirdapp.wallcal.ui.theme.Skin.CLASSIC,
                 io.github.monthbirdapp.wallcal.ui.theme.Skin.MONO,
             ).forEach { s ->
                 Text(
-                    s.spec.label,
+                    stringResource(if (s == Skin.MONO) R.string.skin_mono else R.string.skin_classic),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (s.name == skin) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -2,12 +2,15 @@ package io.github.monthbirdapp.wallcal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -27,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import io.github.monthbirdapp.wallcal.R
@@ -83,16 +87,22 @@ fun WallStatusBar(
                     prefs.timeText(now),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = (AppType.HEAD * 1.5f * fontScale).sp,
+                    // Title role (18–22sp): a 27sp clock competes with the
+                    // month name instead of leading the bar.
+                    fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
                 )
             }
 
-            WeatherText(
-                prefs = prefs,
-                weather = currentWeather,
-                fontSize = (AppType.DISPLAY * fontScale).sp,
-            )
-            if (currentWeather != null) Spacer(Modifier.width(Spacing.xl))
+            // Fixed slot: without a city the bar must not collapse and pull
+            // the mode switch and icons sideways.
+            Box(Modifier.widthIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
+                WeatherText(
+                    prefs = prefs,
+                    weather = currentWeather,
+                    fontSize = (AppType.DISPLAY * fontScale).sp,
+                )
+            }
+            Spacer(Modifier.width(Spacing.xl))
 
             // Flat mode switch: accent for the active side, no pill fills.
             listOf(
@@ -100,16 +110,21 @@ fun WallStatusBar(
                 ViewMode.WEEK to R.string.view_week,
             ).forEach { (mode, labelRes) ->
                 val active = mode == viewMode
-                Text(
-                    stringResource(labelRes),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
+                Box(
+                    Modifier
+                        .heightIn(min = 44.dp)
                         .clickable { vm.setViewMode(mode) }
-                        .padding(horizontal = Spacing.m, vertical = Spacing.s),
-                )
+                        .padding(horizontal = Spacing.m),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(labelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.width(Spacing.s))
 

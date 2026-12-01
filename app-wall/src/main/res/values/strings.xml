@@ -168,4 +168,10 @@
     <string name="settings_device_summary">Keep screen on, brightness, skin, reminders</string>
     <string name="settings_connection_summary">Show a QR code for pairing a phone</string>
     <string name="settings_diagnostics_summary">Last crash details</string>
+    <string name="discovery_failed">Could not search the network (code %1$d).</string>
+    <string name="discovery_unavailable">Network search is unavailable on this phone.</string>
+    <string name="stale_banner">Not connected — showing the last known settings.</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="interval_min">%1$d min</string>
+    <string name="interval_sec">%1$d s</string>
 </resources>

@@ -157,14 +157,19 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.refreshAll(force = false) }
     }
 
-    fun prevMonth() {
-        _month.value = month.value.minusMonths(1)
-        _selectedDay.value = month.value.atDay(1)
-    }
+    fun prevMonth() = moveMonth(-1)
 
-    fun nextMonth() {
-        _month.value = month.value.plusMonths(1)
-        _selectedDay.value = month.value.atDay(1)
+    fun nextMonth() = moveMonth(1)
+
+    /**
+     * Swiping months keeps the day the user was looking at — jumping to the
+     * 1st makes the agenda look like the swipe also picked a date.
+     */
+    private fun moveMonth(delta: Long) {
+        val target = month.value.plusMonths(delta)
+        val day = _selectedDay.value.dayOfMonth.coerceAtMost(target.lengthOfMonth())
+        _month.value = target
+        _selectedDay.value = target.atDay(day)
     }
 
     fun goToday() {

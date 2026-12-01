@@ -15,3 +15,7 @@ local.properties
 
 # Misc
 .DS_Store
+shots/
+test.ics
+ui_dump.xml
+testdata/

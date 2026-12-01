@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.monthbirdapp.wallcal.R
+import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -112,7 +115,7 @@ private fun DayColumn(
             // Selection is an accent rule under the day header — a column
             // fill reads as a loading placeholder, not a selection.
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = Spacing.m, vertical = Spacing.s),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -127,7 +130,7 @@ private fun DayColumn(
             Spacer(Modifier.width(6.dp))
             Text(
                 day.dayOfMonth.toString(),
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                 color = if (isToday) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface,
@@ -153,31 +156,31 @@ private fun DayColumn(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             occurrences.forEach { occ ->
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp, MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    modifier = Modifier.clickable { onSelectEvent(occ) },
+                // Flat agenda rows, not mini cards: seven columns of bordered
+                // tiles read as a demo, and the border is pure noise here.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 34.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onSelectEvent(occ) }
+                        .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .background(feedColor(occ.feedIndex), CircleShape)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            timePrefix(occ, prefs) + occ.title,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .background(feedColor(occ.feedIndex), CircleShape)
+                    )
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(
+                        timePrefix(occ, prefs) + occ.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        // One line keeps thirty rows scannable on a wall;
+                        // the agenda beside the month grid shows the rest.
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             // Only the selected column explains itself; seven "No events"
@@ -186,7 +189,7 @@ private fun DayColumn(
                 Text(
                     stringResource(R.string.no_events),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )

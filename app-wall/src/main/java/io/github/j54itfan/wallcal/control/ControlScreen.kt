@@ -1,6 +1,7 @@
 package io.github.monthbirdapp.wallcal.control
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,8 @@ import io.github.monthbirdapp.wallcal.ui.SettingLabel
 import io.github.monthbirdapp.wallcal.ui.SettingSwitchRow
 import io.github.monthbirdapp.wallcal.ui.SettingsHeader
 import io.github.monthbirdapp.wallcal.ui.SettingsSection
+import io.github.monthbirdapp.wallcal.ui.minutesLabel
+import io.github.monthbirdapp.wallcal.ui.intervalLabel
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import java.time.Instant
 import java.time.ZoneId
@@ -81,16 +84,40 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
         if (pair != null) vm.bind(pair.host, pair.port)
     }
 
+    // BACK from a device page returns to the device list instead of closing
+    // the app (the header arrow did this; system BACK did not).
+    BackHandler(enabled = selected != null) { vm.clearSelection() }
+
     Column(Modifier.fillMaxSize()) {
-        SettingsHeader(stringResource(R.string.control_title)) {
-            ConnectionChip(online, connected = selected != null)
-            TextButton(onClick = { vm.clearRole() }) {
-                Text(stringResource(R.string.change_role))
+        // Header lives outside the scroll container: BACK must never scroll
+        // off the screen (DESIGN §4).
+        val current = selected
+        if (current == null) {
+            SettingsHeader(stringResource(R.string.control_title)) {
+                ConnectionChip(online, connected = false)
+                TextButton(onClick = { vm.clearRole() }) {
+                    Text(stringResource(R.string.change_role))
+                }
+            }
+        } else {
+            SettingsHeader(title = current.name, onBack = { vm.clearSelection() }) {
+                ConnectionChip(online, connected = true)
+                // Offline, the header action is a reconnect, not a device
+                // refresh: a refresh POST would be refused by the guard.
+                TextButton(onClick = { if (online) vm.triggerRefresh() else vm.refreshStatus() }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(
+                            if (online) R.string.refresh_now else R.string.reconnect
+                        )
+                    )
+                }
             }
         }
         Column(
             Modifier
-                .fillMaxSize()
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = Spacing.s)
         ) {
@@ -103,7 +130,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                 )
             }
 
-            if (selected == null) {
+            if (current == null) {
                 ConnectionsSection(
                     boundDevices = boundDevices,
                     devices = devices,
@@ -124,20 +151,26 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     onConnectManual = { vm.connectTo(manualHost, ControlViewModel.DEFAULT_PORT) },
                 )
             } else {
-                val device = selected!!
-                SettingsHeader(
-                    title = device.name,
-                    onBack = { vm.clearSelection() },
-                ) {
-                    ConnectionChip(online, connected = true)
-                    TextButton(onClick = { vm.triggerRefresh() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.refresh_now))
+                // Stale but cached: tell the user the values are old instead
+                // of leaving editable-looking controls on screen.
+                if (status != null && !online) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.stale_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { vm.refreshStatus() }) {
+                            Text(stringResource(R.string.reconnect))
+                        }
                     }
                 }
-                Spacer(Modifier.height(Spacing.xs))
-
                 val st = status
                 if (st == null) {
                     SectionHint(
@@ -147,7 +180,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     )
                     Spacer(Modifier.height(Spacing.xs))
                     TextButton(onClick = { vm.refreshStatus() }) {
-                        Text(stringResource(R.string.refresh_now))
+                        Text(stringResource(R.string.reconnect))
                     }
                 } else {
                     PublishedDeviceSections(
@@ -300,17 +333,15 @@ private fun PublishedDeviceSections(
             SectionHint(stringResource(R.string.photo_count, st.screensaverPhotos))
             SettingLabel(stringResource(R.string.ss_idle))
             SettingChipRow(
-                options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, "${it}m") },
+                options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, minutesLabel(it)) },
                 selected = st.screensaverIdleMin,
                 onSelect = { vm.setScreensaverIdle(it) },
             )
             SettingLabel(stringResource(R.string.ss_interval))
             SettingChipRow(
-                options = listOf(
-                    ChipOption(30, "30s"), ChipOption(60, "1m"),
-                    ChipOption(300, "5m"), ChipOption(600, "10m"),
-                    ChipOption(1800, "30m"),
-                ),
+                options = listOf(30, 60, 300, 600, 1800).map {
+                    ChipOption(it, intervalLabel(it))
+                },
                 selected = st.screensaverIntervalS,
                 onSelect = { vm.setScreensaverInterval(it) },
             )

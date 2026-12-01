@@ -228,6 +228,8 @@ data class GridPalette(
     val onFill: Int,
     val text: Int,
     val accent: Int,
+    /** Secondary text (the "+N" overflow hint). */
+    val muted: Int,
     val dots: List<Int>,
 )
 
@@ -237,5 +239,6 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
     onFill = p.gridOnFill.toArgb(),
     text = p.gridText.toArgb(),
     accent = p.primary.toArgb(),
+    muted = p.onSurfaceVariant.toArgb(),
     dots = p.feedDots.map { it.toArgb() },
 )

@@ -66,7 +66,7 @@ fun SettingsHeader(
             }
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
@@ -189,6 +189,16 @@ fun <T> SettingChipRow(
     }
 }
 
+/** "30 s" / "1 min" — slideshow interval, localized. */
+@Composable
+fun intervalLabel(seconds: Int): String =
+    if (seconds % 60 == 0) stringResource(R.string.interval_min, seconds / 60)
+    else stringResource(R.string.interval_sec, seconds)
+
+/** "5 min" — idle timeout, localized. */
+@Composable
+fun minutesLabel(minutes: Int): String = stringResource(R.string.interval_min, minutes)
+
 /** Hairline rule used between flat sections. */
 @Composable
 fun Hairline() {
@@ -207,7 +217,7 @@ fun SectionHint(text: String) {
         text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = Spacing.xs),
+        modifier = Modifier.padding(vertical = Spacing.s),
     )
 }
 
@@ -244,7 +254,9 @@ fun SettingsNavRow(
                 Text(
                     summary,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    // Full token, no opacity: at 12–13sp the muted colour is
+                    // already low contrast (readable across a room).
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

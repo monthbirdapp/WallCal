@@ -133,15 +133,13 @@ fun ScreensaverCard(vm: WallCalViewModel) {
             }
             SettingLabel(stringResource(R.string.ss_idle))
             SettingChipRow(
-                options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, "${it}m") },
+                options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, minutesLabel(it)) },
                 selected = idleMin,
                 onSelect = { vm.setSsIdleMin(it) },
             )
             SettingLabel(stringResource(R.string.ss_interval))
             SettingChipRow(
-                options = SLIDE_INTERVALS.map { (secs, label) ->
-                    ChipOption(secs, label)
-                },
+                options = SLIDE_INTERVALS.map { ChipOption(it, intervalLabel(it)) },
                 selected = interval,
                 onSelect = { vm.setSsInterval(it) },
             )
@@ -160,14 +158,8 @@ fun ScreensaverCard(vm: WallCalViewModel) {
     }
 }
 
-/** Slide interval choices (seconds → label). */
-private val SLIDE_INTERVALS = listOf(
-    30 to "30s",
-    60 to "1m",
-    300 to "5m",
-    600 to "10m",
-    1800 to "30m",
-)
+/** Slide interval choices, in seconds. Labels come from resources. */
+private val SLIDE_INTERVALS = listOf(30, 60, 300, 600, 1800)
 
 private fun countPhotos(context: Context): Int =
     File(context.filesDir, "screensaver").listFiles()?.size ?: 0

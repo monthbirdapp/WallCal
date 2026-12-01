@@ -117,6 +117,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         _boundDevices.value = updated
         saveBoundDevices(updated)
         _selected.value = device
+        // A newly bound device must never inherit the previous one's status.
+        _status.value = null
+        _online.value = false
         refreshStatus()
     }
 
@@ -135,7 +138,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             override fun onDiscoveryStarted(regType: String) {}
             override fun onDiscoveryStopped(regType: String) {}
             override fun onStartDiscoveryFailed(regType: String, errorCode: Int) {
-                _message.value = "discovery failed to start ($errorCode)"
+                _message.value = getApplication<android.app.Application>()
+                    .getString(io.github.monthbirdapp.wallcal.R.string.discovery_failed, errorCode)
             }
             override fun onStopDiscoveryFailed(regType: String, errorCode: Int) {}
             override fun onServiceFound(serviceInfo: NsdServiceInfo) {
@@ -155,7 +159,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             }
         }
         runCatching { manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
-            .onFailure { _message.value = "discovery unavailable: ${it.message}" }
+            .onFailure {
+                _message.value = getApplication<android.app.Application>()
+                    .getString(io.github.monthbirdapp.wallcal.R.string.discovery_unavailable)
+            }
     }
 
     /** Fallback when mDNS is unavailable on the device: connect by host:port directly. */
@@ -184,6 +191,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             runCatching {
                 get("${device.baseUrl}/status")
             }.onSuccess { body ->
+                // A slow reply for a device the user already left must not
+                // paint itself over the newly selected one.
+                if (_selected.value != device) return@onSuccess
                 _online.value = true
                 _message.value = null
                 val reported = body.getJSONObject("reported")
@@ -214,6 +224,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     },
                 )
             }.onFailure {
+                if (_selected.value != device) return@onFailure
                 _online.value = false
                 _message.value = getApplication<android.app.Application>()
                     .getString(io.github.monthbirdapp.wallcal.R.string.status_failed, it.message ?: "")
@@ -344,6 +355,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 _message.value = null
                 withContext(Dispatchers.Main) { onDone() }
             }.onFailure {
+                if (_selected.value != device) return@onFailure
                 _online.value = false
                 _message.value = getApplication<android.app.Application>()
                     .getString(io.github.monthbirdapp.wallcal.R.string.not_connected)

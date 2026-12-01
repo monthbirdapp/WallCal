@@ -13,14 +13,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.ViewMode
+import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import java.time.LocalDate
@@ -66,8 +68,11 @@ fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSi
     val viewMode by vm.viewMode.collectAsState()
     val prefs by vm.displayPrefs.collectAsState()
 
-    val isLandscape = LocalConfiguration.current.orientation ==
-        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    // Breakpoints follow window width (DESIGN §4), not orientation: a
+    // landscape phone is narrow and must stay single-column.
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val twoPane = widthDp >= 960
+    val listWidth = if (widthDp >= 1600) 360.dp else 320.dp
 
     // Event detail: tapping an occurrence in the day agenda opens the sheet.
     val detailState = androidx.compose.runtime.remember {
@@ -82,7 +87,7 @@ fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSi
         (selected.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L
     )
 
-    Column(modifier.padding(12.dp)) {
+    Column(modifier.padding(Spacing.m)) {
         MonthHeader(
             month = month,
             weekStart = week,
@@ -92,7 +97,7 @@ fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSi
             onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() },
             onToday = vm::goToday,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Spacing.s))
         if (viewMode == ViewMode.WEEK) {
             WeekView(
                 weekStart = week,
@@ -105,25 +110,25 @@ fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSi
                 prefs = prefs,
                 onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
             )
-        } else if (isLandscape) {
+        } else if (twoPane) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(2f)) {
                     WeekdaysHeader(prefs.firstDayOfWeek)
-                    MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(Spacing.l))
                 DayList(
                     selected,
                     occurrences.filter { it.day == selected },
-                    Modifier.width(320.dp).fillMaxHeight(),
+                    Modifier.width(listWidth).fillMaxHeight(),
                     onEventClick = { detailState.value = it },
                     prefs = prefs,
                 )
             }
         } else {
             WeekdaysHeader(prefs.firstDayOfWeek)
-            MonthGrid(month, occurrences, selected, Modifier.weight(1f), vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
-            Spacer(Modifier.height(8.dp))
+            MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+            Spacer(Modifier.height(Spacing.s))
             DayList(
                 selected, occurrences.filter { it.day == selected },
                 Modifier.fillMaxWidth().weight(0.45f),
@@ -154,7 +159,7 @@ private fun MonthHeader(
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrev) {
-            Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.prev_cd))
+            Icon(WallIcons.ChevronLeft, contentDescription = stringResource(R.string.prev_cd))
         }
         Text(
             title,
@@ -164,15 +169,18 @@ private fun MonthHeader(
             textAlign = TextAlign.Center,
         )
         IconButton(onClick = onNext) {
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_cd))
+            Icon(WallIcons.ChevronRight, contentDescription = stringResource(R.string.next_cd))
         }
+        // Label stays "Today" during a refresh (the status bar owns progress);
+        // the row is padded to a 44dp touch target.
         Text(
-            if (refreshing) "…" else stringResource(R.string.today),
+            stringResource(R.string.today),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
+                .heightIn(min = 44.dp)
                 .clickable(onClick = onToday)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = Spacing.m, vertical = Spacing.s),
         )
     }
 }
@@ -196,6 +204,7 @@ private fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
 
 @Composable
 private fun MonthGrid(
+    showEventText: Boolean,
     month: YearMonth,
     occurrences: List<Occurrence>,
     selected: LocalDate,
@@ -215,7 +224,7 @@ private fun MonthGrid(
     val dots: Map<Int, List<Int>> = occurrences
         .filter { YearMonth.from(it.day) == month }
         .groupBy { it.day.dayOfMonth }
-        .mapValues { (_, occs) -> occs.take(3).map { it.feedIndex } }
+        .mapValues { (_, occs) -> occs.map { it.feedIndex } }
 
     // Titles give the month cells their information — a grid of bare dots
     // reads as a placeholder on a large wall display.
@@ -223,7 +232,9 @@ private fun MonthGrid(
         .filter { YearMonth.from(it.day) == month }
         .groupBy { it.day.dayOfMonth }
         .mapValues { (_, occs) ->
-            occs.take(3).map {
+            // All events (not three): the grid fits as many lines as the cell
+            // allows and renders "+N" for the remainder.
+            occs.map {
                 MonthGridView.DayEvent(
                     title = if (it.allDay) it.title
                     else "${timePrefix(it, prefs)}${it.title}".trim(),
@@ -261,6 +272,7 @@ private fun MonthGrid(
                     dots = dots,
                     events = events,
                     fontScale = fontScale,
+                    showTitles = showEventText,
                 )
             )
         },
@@ -283,7 +295,7 @@ private fun DayList(
             1.dp, MaterialTheme.colorScheme.outlineVariant
         ),
     ) {
-        Column(Modifier.padding(Spacing.m)) {
+        Column(Modifier.fillMaxSize().padding(Spacing.m)) {
             // Micro weekday over a localized date — an ISO "2026-10-17"
             // header reads like a debug dump, not a product.
             val locale = Locale.getDefault()
@@ -291,7 +303,7 @@ private fun DayList(
                 day.dayOfWeek.getDisplayName(TextStyle.FULL, locale).uppercase(locale),
                 style = MaterialTheme.typography.labelSmall,
                 letterSpacing = 1.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 day.format(
@@ -302,31 +314,49 @@ private fun DayList(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.s))
             if (occurrences.isEmpty()) {
-                Text(
-                    stringResource(R.string.no_events),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(vertical = Spacing.s),
-                )
+                // A single grey line pinned to the top reads as "unfinished";
+                // centre a quiet icon + caption in the space instead.
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            WallIcons.Calendar,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.height(Spacing.s))
+                        Text(
+                            stringResource(R.string.no_events),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Agenda body scrolls: a busy day must not strand events
+                // outside a fixed-height panel.
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     occurrences.forEach { occ ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 44.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onEventClick(occ) }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = Spacing.xs),
                         ) {
                             Box(
                                 Modifier
                                     .size(6.dp)
                                     .background(feedColor(occ.feedIndex), CircleShape)
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text(
                                 timePrefix(occ, prefs) + occ.title,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -334,10 +364,12 @@ private fun DayList(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (occ.reminderMinutes.isNotEmpty()) {
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "🔔",
-                                    style = MaterialTheme.typography.labelSmall,
+                                Spacer(Modifier.width(Spacing.xs))
+                                Icon(
+                                    WallIcons.Bell,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
                                 )
                             }
                         }
@@ -359,7 +391,7 @@ private fun EventDetailSheet(occ: Occurrence, prefs: io.github.monthbirdapp.wall
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.s))
             Text(
                 if (occ.allDay) {
                     occ.day.toString()

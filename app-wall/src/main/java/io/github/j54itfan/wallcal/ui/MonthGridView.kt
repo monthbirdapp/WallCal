@@ -47,10 +47,19 @@ class MonthGridView(context: Context) : View(context) {
         val events: Map<Int, List<DayEvent>> = emptyMap(),
         /** User font-size multiplier, same knob the Compose typography uses. */
         val fontScale: Float = 1.0f,
+        /** Draw event titles (two-pane). Single-column grids show dot rows:
+         *  a 114dp-wide cell fits about six characters, which is noise. */
+        val showTitles: Boolean = true,
     )
 
     companion object {
         private const val COLS = 7
+
+        /** Rows are fixed at six so a 5-row month never reflows the grid. */
+        private const val ROWS_TOTAL = 6
+
+        /** Day numbers as text, built once instead of 42 allocations per draw. */
+        private val DAY_TEXT = Array(32) { it.toString() }
     }
 
     var listener: Listener? = null
@@ -99,6 +108,7 @@ class MonthGridView(context: Context) : View(context) {
     private var baseColor = 0xFF1C1B1F.toInt()
     private var accentColor = 0xFF3E5A4B.toInt()
     private var dotColors = intArrayOf()
+    private var mutedColor = 0xFF6B675E.toInt()
 
     /**
      * Whole palette from the design tokens (same spec the Compose skin uses).
@@ -112,43 +122,56 @@ class MonthGridView(context: Context) : View(context) {
         accentColor = p.accent
         textPaint.color = baseColor
         dotColors = p.dots.toIntArray()
+        mutedColor = p.muted
         invalidate()
     }
 
     fun setModel(model: Model) {
+        if (this.model == model) return
         this.model = model
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         val m = model ?: return
+        if (width <= 0 || height <= 0) return
         val daysInMonth = m.month.lengthOfMonth()
-        val rows = (m.leadingBlanks + daysInMonth + COLS - 1) / COLS
-        if (rows <= 0 || height <= 0) return
+        val usedRows = (m.leadingBlanks + daysInMonth + COLS - 1) / COLS
+        if (usedRows <= 0) return
 
+        val density = resources.displayMetrics.density
         val cellW = width.toFloat() / COLS
-        val cellH = height.toFloat() / rows
-        val textSize = min(cellH * 0.19f, cellW * 0.24f).coerceAtLeast(26f) * m.fontScale
+        // Cell height is measured against a fixed six-row grid so jumping
+        // from a 5-row to a 6-row month does not resize every glyph. A
+        // 5-row month may grow by at most 12% to eat the empty strip.
+        val pitch = height.toFloat() / ROWS_TOTAL
+        val cellH = min(height.toFloat() / usedRows, pitch * 1.12f)
+        // A 5-row month keeps the 6-row pitch (stable glyph sizes) and simply
+        // leaves the unused week out; grid stays top-aligned like paper.
+        val gridTop = 0f
+        // Size in density-independent pixels, not as a screen fraction: a
+        // 1920x1080 TV must not shrink the day number to 13sp.
+        val textSize = min(cellH * 0.24f, cellW * 0.30f)
+            .coerceAtLeast(18f * density * m.fontScale)
+            .coerceAtMost(cellW * 0.40f)
         textPaint.textSize = textSize
         val dotRadius = (textSize * 0.075f).coerceAtLeast(2.4f)
         val selRadius = textSize * 0.95f
         val ringRadius = textSize * 0.88f
         ringPaint.strokeWidth = (textSize * 0.045f).coerceAtLeast(1.5f)
 
-        for (row in 0 until rows) {
+        for (row in 0 until usedRows) {
             for (col in 0 until COLS) {
                 val index = row * COLS + col
                 val day = index - m.leadingBlanks + 1
                 if (day < 1 || day > daysInMonth) continue
 
                 val cx = col * cellW + cellW / 2f
-                val cy = row * cellH + cellH / 2f
-
                 val isSelected = day == m.selectedDay
                 val isToday = day == m.today
                 // Day number sits near the top of the cell so event lines can
                 // stack underneath (a bare number leaves the grid empty).
-                val numberCy = row * cellH + cellH * 0.16f + textSize * 0.5f
+                val numberCy = gridTop + row * cellH + cellH * 0.10f + textSize * 0.5f
                 when {
                     isSelected -> {
                         cellBgPaint.color = selectedBg
@@ -167,31 +190,50 @@ class MonthGridView(context: Context) : View(context) {
                         textPaint.color = baseColor
                     }
                 }
-                canvas.drawText(day.toString(), cx, numberCy + textSize / 3f, textPaint)
+                canvas.drawText(DAY_TEXT[day], cx, numberCy + textSize / 3f, textPaint)
 
-                // Event lines: title with a leading source-colour dot, up to 3.
-                // Size follows the day number so a wall display stays legible
-                // from across the room; the cap only guards huge screens.
+                // Event lines: title with a leading source-colour dot. Size is
+                // 0.62 of the day number per DESIGN §5; the line count is what
+                // gives way when the cell is short, never the glyph size.
                 val events = m.events[day]
-                if (!events.isNullOrEmpty()) {
-                    val lineSize = (textSize * 0.50f).coerceIn(10f, 30f)
+                if (m.showTitles && !events.isNullOrEmpty()) {
+                    val lineSize = (textSize * 0.62f).coerceAtLeast(11f * density * m.fontScale)
+                    val lineH = lineSize * 1.15f
+                    val left = col * cellW + cellW * 0.08f
+                    val dotR = (lineSize * 0.22f).coerceAtLeast(1.8f)
+                    val available = cellW * 0.84f - dotR * 4f
                     titlePaint.textSize = lineSize
                     titlePaint.color = baseColor
-                    val lineH = lineSize * 1.4f
-                    var ty = numberCy + textSize * 0.75f + lineH
-                    val left = col * cellW + cellW * 0.08f
-                    val dotR = (lineSize * 0.20f).coerceAtLeast(1.8f)
-                    val available = cellW * 0.84f - dotR * 4f
-                    events.take(3).forEach { ev ->
-                        if (ty < (row + 1) * cellH - lineSize * 0.3f) {
-                            dotPaint.color = dotColors[ev.feedIndex.mod(dotColors.size.coerceAtLeast(1))]
-                            canvas.drawCircle(left + dotR, ty - lineSize * 0.36f, dotR, dotPaint)
-                            val shown = android.text.TextUtils.ellipsize(
-                                ev.title, titlePaint, available, android.text.TextUtils.TruncateAt.END
-                            )
-                            canvas.drawText(shown, 0, shown.length, left + dotR * 3.2f, ty, titlePaint)
-                            ty += lineH
-                        }
+                    val firstLineY = numberCy + textSize * 0.62f + lineH
+                    // Baselines that fit below the day number (inclusive of
+                    // the first one), capped at three per DESIGN §5.
+                    val linesFit = (1 + (gridTop + (row + 1) * cellH - lineSize * 0.4f - firstLineY) / lineH)
+                        .toInt().coerceIn(0, 3)
+                    // Overflow goes to a small "+N" badge at the cell's top
+                    // right, so all fitted lines stay available for titles.
+                    val shownCount = min(events.size, linesFit)
+                    val hidden = events.size - shownCount
+                    if (hidden > 0) {
+                        titlePaint.textAlign = Paint.Align.RIGHT
+                        titlePaint.color = mutedColor
+                        canvas.drawText(
+                            "+$hidden",
+                            (col + 0.94f) * cellW,
+                            gridTop + row * cellH + cellH * 0.10f + textSize * 0.18f,
+                            titlePaint,
+                        )
+                        titlePaint.textAlign = Paint.Align.LEFT
+                        titlePaint.color = baseColor
+                    }
+                    var ty = firstLineY
+                    events.take(shownCount).forEach { ev ->
+                        dotPaint.color = dotColors[ev.feedIndex.mod(dotColors.size.coerceAtLeast(1))]
+                        canvas.drawCircle(left + dotR, ty - lineSize * 0.36f, dotR, dotPaint)
+                        val shown = android.text.TextUtils.ellipsize(
+                            ev.title, titlePaint, available, android.text.TextUtils.TruncateAt.END
+                        )
+                        canvas.drawText(shown, 0, shown.length, left + dotR * 3.2f, ty, titlePaint)
+                        ty += lineH
                     }
                 } else {
                     // A single dot row still marks busy-but-untitled days.
@@ -211,20 +253,51 @@ class MonthGridView(context: Context) : View(context) {
         }
     }
 
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var dragged = false
+
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        // The fling detector still sees every event (it changes months), but
+        // selection is decided here: a swipe must never pick a random day.
         flingDetector.onTouchEvent(event)
-        if (event.action != android.view.MotionEvent.ACTION_UP) return true
-        val m = model ?: return true
-        val daysInMonth = m.month.lengthOfMonth()
-        val rows = (m.leadingBlanks + daysInMonth + COLS - 1) / COLS
-        val cellW = width.toFloat() / COLS
-        val cellH = height.toFloat() / rows
-        val col = (event.x / cellW).toInt().coerceIn(0, COLS - 1)
-        val row = (event.y / cellH).toInt().coerceIn(0, rows - 1)
-        val day = row * COLS + col - m.leadingBlanks + 1
-        if (day in 1..daysInMonth) listener?.onDaySelected(day)
-        performClick()
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                dragged = false
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (kotlin.math.abs(event.x - downX) > touchSlop ||
+                    kotlin.math.abs(event.y - downY) > touchSlop
+                ) {
+                    dragged = true
+                }
+            }
+            android.view.MotionEvent.ACTION_UP -> {
+                // Guard against synthetic/coarse input that delivers no MOVE:
+                // a release far from the press is a swipe, not a tap.
+                val moved = kotlin.math.abs(event.x - downX) > touchSlop ||
+                    kotlin.math.abs(event.y - downY) > touchSlop
+                if (!dragged && !moved) selectAt(event.x, event.y)
+            }
+        }
         return true
+    }
+
+    private fun selectAt(x: Float, y: Float) {
+        val m = model ?: return
+        val daysInMonth = m.month.lengthOfMonth()
+        val cellW = width.toFloat() / COLS
+        val cellH = height.toFloat() / ROWS_TOTAL
+        val col = (x / cellW).toInt().coerceIn(0, COLS - 1)
+        val row = (y / cellH).toInt().coerceIn(0, ROWS_TOTAL - 1)
+        val day = row * COLS + col - m.leadingBlanks + 1
+        if (day in 1..daysInMonth) {
+            listener?.onDaySelected(day)
+            performClick()
+        }
     }
 
     override fun performClick(): Boolean {

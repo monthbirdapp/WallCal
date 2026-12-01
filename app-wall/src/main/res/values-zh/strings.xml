@@ -168,4 +168,10 @@
     <string name="settings_device_summary">常亮、亮度、皮肤、事件提醒</string>
     <string name="settings_connection_summary">显示二维码用于手机配对</string>
     <string name="settings_diagnostics_summary">上次崩溃详情</string>
+    <string name="discovery_failed">无法搜索网络（代码 %1$d）。</string>
+    <string name="discovery_unavailable">此手机不支持网络搜索。</string>
+    <string name="stale_banner">未连接——当前显示的是上次读取的设置。</string>
+    <string name="reconnect">重新连接</string>
+    <string name="interval_min">%1$d 分钟</string>
+    <string name="interval_sec">%1$d 秒</string>
 </resources>

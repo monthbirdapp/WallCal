@@ -87,6 +87,14 @@ object WallIcons {
         lineTo(11.5f, 18f); lineTo(14f, 13f); lineTo(21f, 13f)
     }
 
+    /** Reminder bell (a timed event carries an alarm). */
+    val Bell: ImageVector = icon("bell") {
+        moveTo(6f, 16.5f); lineTo(6.9f, 14f); lineTo(6.9f, 10.5f)
+        arcTo(5.1f, 5.1f, 0f, false, true, 17.1f, 10.5f)
+        lineTo(17.1f, 14f); lineTo(18f, 16.5f); close()
+        moveTo(10.2f, 19f); lineTo(13.8f, 19f)
+    }
+
     /** Trailing chevron for rows that open a page. */
     val ChevronRight: ImageVector = icon("chevron-right") {
         moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f)

@@ -146,4 +146,8 @@
     <string name="settings_title">Settings</string>
     <string name="message_board_empty">Notes from phone controllers appear here and on the screensaver.</string>
     <string name="device_section">Device</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_offline">Offline</string>
+    <string name="not_connected">Not connected to the wall unit — tap Refresh to reconnect</string>
+    <string name="status_failed">Status unavailable: %1$s</string>
 </resources>

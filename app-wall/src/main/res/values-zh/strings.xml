@@ -146,4 +146,8 @@
     <string name="settings_title">设置</string>
     <string name="message_board_empty">手机控制端发来的留言会显示在这里和屏保上。</string>
     <string name="device_section">设备</string>
+    <string name="status_connected">已连接</string>
+    <string name="status_offline">未连接</string>
+    <string name="not_connected">未连接到挂墙设备，请点击“立即刷新”重连</string>
+    <string name="status_failed">无法获取状态：%1$s</string>
 </resources>

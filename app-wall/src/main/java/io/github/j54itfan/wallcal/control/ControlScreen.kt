@@ -1,5 +1,6 @@
 package io.github.monthbirdapp.wallcal.control
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +66,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val selected by vm.selected.collectAsState()
     val status by vm.status.collectAsState()
     val message by vm.message.collectAsState()
+    val online by vm.online.collectAsState()
     var newUrl by remember { mutableStateOf("") }
     var manualHost by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -80,6 +82,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
 
     Column(Modifier.fillMaxSize()) {
         SettingsHeader(stringResource(R.string.control_title)) {
+            ConnectionChip(online, connected = selected != null)
             TextButton(onClick = { vm.clearRole() }) {
                 Text(stringResource(R.string.change_role))
             }
@@ -125,6 +128,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     title = device.name,
                     onBack = { vm.clearSelection() },
                 ) {
+                    ConnectionChip(online, connected = true)
                     TextButton(onClick = { vm.triggerRefresh() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -135,7 +139,15 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
 
                 val st = status
                 if (st == null) {
-                    SectionHint(stringResource(R.string.loading_status))
+                    SectionHint(
+                        stringResource(
+                            if (online) R.string.loading_status else R.string.status_offline
+                        )
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    TextButton(onClick = { vm.refreshStatus() }) {
+                        Text(stringResource(R.string.refresh_now))
+                    }
                 } else {
                     PublishedDeviceSections(
                         st = st,
@@ -408,4 +420,27 @@ private fun PublishedDeviceSections(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
     )
+}
+
+/** Small dot + label showing whether the wall unit answered recently. */
+@Composable
+private fun ConnectionChip(online: Boolean, connected: Boolean) {
+    if (!connected) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Box(
+            Modifier
+                .size(8.dp)
+                .background(
+                    if (online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    androidx.compose.foundation.shape.CircleShape,
+                )
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(if (online) R.string.status_connected else R.string.status_offline),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        )
+        Spacer(Modifier.width(Spacing.s))
+    }
 }

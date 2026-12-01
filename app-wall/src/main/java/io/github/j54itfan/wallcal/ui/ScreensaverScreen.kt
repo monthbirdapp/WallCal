@@ -67,7 +67,7 @@ fun ScreensaverScreen(
     val context = LocalContext.current
     var photos by remember { mutableStateOf(loadPhotos(context)) }
     var index by remember { mutableIntStateOf(0) }
-    var now by remember { mutableStateOf(java.time.LocalDateTime.now(prefs.zone)) }
+    val now = rememberNow(prefs.zone, intervalMs = 20_000)
     var showControls by remember { mutableStateOf(false) }
     val currentWeather by weather.current.collectAsState()
     val fontScale = LocalFontScale.current
@@ -75,13 +75,7 @@ fun ScreensaverScreen(
     // Kiosk etiquette: BACK always leaves the screensaver, no tap needed.
     androidx.activity.compose.BackHandler(onBack = onExit)
 
-    LaunchedEffect(prefs) {
-        weather.refreshIfNeeded()
-        while (true) {
-            now = java.time.LocalDateTime.now(prefs.zone)
-            delay(20_000)
-        }
-    }
+    LaunchedEffect(prefs) { weather.refreshIfNeeded() }
     LaunchedEffect(photos.size) {
         while (photos.size > 1) {
             delay(SLIDE_MS)
@@ -132,26 +126,26 @@ fun ScreensaverScreen(
         }
 
         Column(Modifier.padding(Spacing.xxl)) {
-            Text(
-                prefs.timeText(now),
-                color = Color.White,
+            ClockText(
+                prefs = prefs,
+                now = now,
                 fontSize = (AppType.CLOCK * fontScale).sp,
+                color = Color.White,
                 fontWeight = FontWeight.Light,
             )
             Text(
-                now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()) + ", " +
-                    DateTimeFormatter.ofPattern("MMMM d").format(now),
+                longDateText(now.toLocalDate()),
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = (AppType.HEAD * fontScale).sp,
             )
-            currentWeather?.let { w ->
-                Spacer(Modifier.height(Spacing.s))
-                Text(
-                    "${w.glyph} ${prefs.tempText(w.temperature)}  ${prefs.tempRangeText(w.max, w.min)}",
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = (AppType.DISPLAY * fontScale).sp,
-                )
-            }
+            if (currentWeather != null) Spacer(Modifier.height(Spacing.s))
+            WeatherText(
+                prefs = prefs,
+                weather = currentWeather,
+                fontSize = (AppType.DISPLAY * fontScale).sp,
+                color = Color.White.copy(alpha = 0.9f),
+                showRange = true,
+            )
         }
 
         // Newest message board note, bottom-left, subtle card.

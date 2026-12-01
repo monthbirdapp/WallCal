@@ -71,6 +71,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** Reachability of the selected wall unit (true after a successful call). */
+    private val _online = MutableStateFlow(false)
+    val online: StateFlow<Boolean> = _online.asStateFlow()
+
     private var nsdManager: NsdManager? = null
     private val discovered = LinkedHashMap<String, WallDevice>()
 
@@ -158,6 +162,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
 
     fun select(device: WallDevice) {
         _selected.value = device
+        // Never show another device's stale status under this device's name.
+        _status.value = null
+        _online.value = false
         refreshStatus()
     }
 
@@ -172,6 +179,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             runCatching {
                 get("${device.baseUrl}/status")
             }.onSuccess { body ->
+                _online.value = true
+                _message.value = null
                 val reported = body.getJSONObject("reported")
                 _status.value = DeviceStatus(
                     revision = body.getLong("revision"),
@@ -194,7 +203,11 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                         )
                     },
                 )
-            }.onFailure { _message.value = "status failed: ${it.message}" }
+            }.onFailure {
+                _online.value = false
+                _message.value = getApplication<android.app.Application>()
+                    .getString(io.github.monthbirdapp.wallcal.R.string.status_failed, it.message ?: "")
+            }
         }
     }
 
@@ -268,6 +281,13 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     }
 
     private fun post(device: WallDevice, path: String, body: JSONObject, onDone: () -> Unit) {
+        // Disconnected wall unit: fail fast with a clear prompt instead of
+        // attempting a doomed request and showing a network error.
+        if (_online.value != true) {
+            _message.value = getApplication<android.app.Application>()
+                .getString(io.github.monthbirdapp.wallcal.R.string.not_connected)
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder()
@@ -279,8 +299,14 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     resp.body?.string() ?: "{}"
                 }
             }.onSuccess {
+                _online.value = true
+                _message.value = null
                 withContext(Dispatchers.Main) { onDone() }
-            }.onFailure { _message.value = "request failed: ${it.message}" }
+            }.onFailure {
+                _online.value = false
+                _message.value = getApplication<android.app.Application>()
+                    .getString(io.github.monthbirdapp.wallcal.R.string.not_connected)
+            }
         }
     }
 

@@ -60,14 +60,8 @@ fun WallStatusBar(
     val weather = remember(context) { WeatherStore.get(context) }
     val currentWeather by weather.current.collectAsState()
 
-    var now by remember { mutableStateOf(LocalDateTime.now(prefs.zone)) }
-    LaunchedEffect(prefs) {
-        weather.refreshIfNeeded()
-        while (true) {
-            now = LocalDateTime.now(prefs.zone)
-            delay(15_000)
-        }
-    }
+    val now = rememberNow(prefs.zone)
+    LaunchedEffect(prefs) { weather.refreshIfNeeded() }
 
     Row(
         modifier
@@ -76,26 +70,17 @@ fun WallStatusBar(
             .padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Live date + time, e.g. "2026/12/1 星期一  14:32" (locale-aware).
-        val dateText = now.toLocalDate().format(
-            DateTimeFormatter.ofPattern("yyyy/M/d (EEEE)", Locale.getDefault())
-        )
-        Text(
-            "$dateText  ${prefs.timeText(now)}",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = (AppType.HEAD * fontScale).sp,
-            modifier = Modifier.weight(1f),
-        )
-
-        currentWeather?.let { w ->
-            Text(
-                "${w.glyph} ${prefs.tempText(w.temperature)}",
-                fontSize = (AppType.DISPLAY * fontScale).sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(Spacing.l))
+        // Shared clock widget: same formatting everywhere, size is the variant.
+        Row(Modifier.weight(1f)) {
+            DateTimeText(prefs, now, fontSize = (AppType.HEAD * fontScale).sp)
         }
+
+        WeatherText(
+            prefs = prefs,
+            weather = currentWeather,
+            fontSize = (AppType.DISPLAY * fontScale).sp,
+        )
+        if (currentWeather != null) Spacer(Modifier.width(Spacing.l))
 
         // Month/week toggle — the same setting the LAN protocol can change.
         Row(

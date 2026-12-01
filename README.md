@@ -58,3 +58,10 @@ Android Studio or Gradle 8.14.3+, JDK 17, Android SDK 36. `minSdk 23`.
 ```
 ./gradlew :app-wall:assembleDebug
 ```
+
+## Docs
+
+- Product manual (auto-generated, zh/en): `docs/MANUAL.zh.md`, `docs/MANUAL.en.md`
+- Single source of truth for features + free/Pro tiers: `docs/features.json`
+- Regenerate: `python tools/gen_manual.py` (or `gradlew genManual`)
+- Verify catalog matches code: `python tools/verify_features.py` (or `gradlew verifyFeatures`)

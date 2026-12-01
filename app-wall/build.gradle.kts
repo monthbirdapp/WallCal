@@ -67,3 +67,20 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+// Feature catalog guard: docs/features.json must match the code
+// (paths, string resources, protocol keys). Run: gradlew verifyFeatures
+tasks.register<Exec>("verifyFeatures") {
+    group = "verification"
+    description = "Checks docs/features.json against the codebase"
+    workingDir = rootDir
+    commandLine("python", "-I", "tools/verify_features.py")
+}
+
+// Regenerate the product manual + FeatureTiers.kt from the catalog.
+tasks.register<Exec>("genManual") {
+    group = "documentation"
+    description = "Generates docs/MANUAL.*.md and FeatureTiers.kt from docs/features.json"
+    workingDir = rootDir
+    commandLine("python", "-I", "tools/gen_manual.py")
+}

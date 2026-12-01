@@ -57,7 +57,7 @@ private val DOT_COLORS = listOf(
 fun feedColor(feedIndex: Int): Color = DOT_COLORS[feedIndex % DOT_COLORS.size]
 
 @Composable
-fun CalendarScreen(vm: WallCalViewModel) {
+fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSize()) {
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
     val occurrences by vm.occurrences.collectAsState()
@@ -81,7 +81,7 @@ fun CalendarScreen(vm: WallCalViewModel) {
         (selected.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L
     )
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    Column(modifier.padding(12.dp)) {
         MonthHeader(
             month = month,
             weekStart = week,
@@ -90,7 +90,6 @@ fun CalendarScreen(vm: WallCalViewModel) {
             onPrev = { if (viewMode == ViewMode.MONTH) vm.prevMonth() else vm.prevWeek() },
             onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() },
             onToday = vm::goToday,
-            onMode = vm::setViewMode,
         )
         Spacer(Modifier.height(8.dp))
         if (viewMode == ViewMode.WEEK) {
@@ -142,7 +141,6 @@ private fun MonthHeader(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
-    onMode: (ViewMode) -> Unit,
 ) {
     val title = if (viewMode == ViewMode.WEEK) {
         val weekEnd = weekStart.plusDays(6)
@@ -165,29 +163,6 @@ private fun MonthHeader(
         )
         IconButton(onClick = onNext) {
             Icon(Icons.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_cd))
-        }
-        // View mode toggle — same setting the LAN protocol can change.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            listOf(
-                ViewMode.MONTH to R.string.view_month,
-                ViewMode.WEEK to R.string.view_week,
-            ).forEach { (mode, labelRes) ->
-                val label = stringResource(labelRes)
-                val active = mode == viewMode
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clickable { onMode(mode) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
         }
         Text(
             if (refreshing) "…" else stringResource(R.string.today),

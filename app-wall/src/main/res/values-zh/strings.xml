@@ -141,4 +141,7 @@
     <string name="ics_error_not_ics">不是 iCalendar 文件</string>
     <string name="ics_error_network">网络不可用——正在显示缓存的事件</string>
     <string name="ics_error_fetch">获取失败</string>
+    <string name="settings_cd">设置</string>
+    <string name="back_cd">返回</string>
+    <string name="settings_title">设置</string>
 </resources>

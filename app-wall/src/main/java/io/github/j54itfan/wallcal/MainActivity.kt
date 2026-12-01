@@ -19,14 +19,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -280,41 +280,45 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
         return
     }
 
-    var screen by rememberSaveable { mutableStateOf("calendar") }
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = screen == "calendar",
-                    onClick = { screen = "calendar" },
-                    icon = { Icon(Icons.Filled.DateRange, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_calendar)) },
-                )
-                NavigationBarItem(
-                    selected = screen == "settings",
-                    onClick = { screen = "settings" },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_settings)) },
-                )
-            }
-        }
-    ) { padding ->
-        Box(Modifier.padding(padding)) {
-            if (screen == "calendar") {
-                CalendarScreen(vm)
-            } else {
-                SettingsScreen(vm)
-            }
+    // Kiosk home: custom status bar on top (date/time, weather, month/week
+    // toggle, settings entry); no bottom chrome. Settings is a full screen.
+    var screen by rememberSaveable { mutableStateOf("home") }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+        if (screen == "home") {
+            io.github.monthbirdapp.wallcal.ui.WallStatusBar(vm, onOpenSettings = { screen = "settings" })
+            Spacer(Modifier.height(Spacing.s))
+            CalendarScreen(vm, Modifier.weight(1f))
+        } else {
+            SettingsScreen(vm, onBack = { screen = "home" })
         }
     }
 }
 
-/** Settings tab: everything local, plus re-purpose the device role. */
+/** Settings screen: everything local, plus re-purpose the device role. */
 @Composable
-private fun SettingsScreen(vm: WallCalViewModel) {
+private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
+    // The wall unit's settings are a full screen now (no tabs); BACK leaves it.
+    androidx.activity.compose.BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(
+            Modifier.padding(horizontal = Spacing.l),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.back_cd),
+                )
+            }
+            Text(
+                stringResource(R.string.settings_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.height(Spacing.s))
         FeedsScreen(vm)
         Spacer(Modifier.height(Spacing.m))
         Row(

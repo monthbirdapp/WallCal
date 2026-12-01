@@ -141,4 +141,7 @@
     <string name="ics_error_not_ics">not an iCalendar file</string>
     <string name="ics_error_network">network unreachable — showing cached events</string>
     <string name="ics_error_fetch">fetch failed</string>
+    <string name="settings_cd">Settings</string>
+    <string name="back_cd">Back</string>
+    <string name="settings_title">Settings</string>
 </resources>

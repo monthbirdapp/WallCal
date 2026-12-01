@@ -53,6 +53,7 @@ class ControlServer(
             session.method == Method.GET && path == "/status" -> status()
             session.method == Method.POST && path == "/settings" -> applySettings(readBody(session))
             session.method == Method.POST && path == "/feeds" -> applyFeeds(readBody(session))
+            session.method == Method.POST && path == "/message" -> postMessage(readBody(session))
             session.method == Method.POST && path == "/refresh" -> {
                 readBody(session) // drain the body; keep-alive would misparse it as the next request
                 triggerRefresh()
@@ -84,6 +85,7 @@ class ControlServer(
                 .put("view_mode", viewMode.name.lowercase())
                 .put("skin", skin)
                 .put("reminders_enabled", reminders)
+                .put("screensaver", runBlocking { settings.screensaverFlow.first() })
                 .put("feeds", JSONArray(feeds))
                 .put("last_sync", lastSync)
                 .put("uptime_ms", System.currentTimeMillis() - bootTime))
@@ -139,6 +141,15 @@ class ControlServer(
             if (remove.isNotEmpty()) repo.removeFeed(remove)
             repo.refreshAll(force = true)
         }
+        bumpRevision()
+        return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))
+    }
+
+    /** Message board: phone posts a note shown on the wall's screensaver. */
+    private fun postMessage(body: JSONObject): Response {
+        val text = body.optString("text", "").trim()
+        if (text.isEmpty()) return badRequest("empty text")
+        runBlocking { settings.addMessage(text, System.currentTimeMillis()) }
         bumpRevision()
         return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))
     }

@@ -50,6 +50,10 @@ import io.github.monthbirdapp.wallcal.control.localLanAddress
 import io.github.monthbirdapp.wallcal.control.qrBitmap
 import io.github.monthbirdapp.wallcal.lan.ControlServer
 import io.github.monthbirdapp.wallcal.ui.CalendarScreen
+import io.github.monthbirdapp.wallcal.ui.MessagesSection
+import io.github.monthbirdapp.wallcal.ui.ScreensaverCard
+import io.github.monthbirdapp.wallcal.ui.ScreensaverScreen
+import io.github.monthbirdapp.wallcal.ui.WeatherCard
 import io.github.monthbirdapp.wallcal.ui.FeedsScreen
 import io.github.monthbirdapp.wallcal.ui.WallCalViewModel
 import io.github.monthbirdapp.wallcal.ui.theme.Skin
@@ -228,6 +232,17 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
         }
     }
 
+    val screensaverOn by vm.screensaver.collectAsState()
+
+    if (screensaverOn) {
+        val weather = remember { io.github.monthbirdapp.wallcal.data.WeatherStore.get(context) }
+        io.github.monthbirdapp.wallcal.ui.ScreensaverScreen(
+            onExit = { vm.setScreensaver(false) },
+            weather = weather,
+        )
+        return
+    }
+
     var screen by rememberSaveable { mutableStateOf("calendar") }
     Scaffold(
         bottomBar = {
@@ -284,6 +299,12 @@ private fun SettingsScreen(vm: WallCalViewModel) {
         }
         Spacer(Modifier.height(Spacing.m))
         PairingCard()
+        Spacer(Modifier.height(Spacing.m))
+        WeatherCard(vm)
+        Spacer(Modifier.height(Spacing.m))
+        ScreensaverCard(vm)
+        Spacer(Modifier.height(Spacing.m))
+        MessagesSection(vm)
         Spacer(Modifier.height(Spacing.m))
         Row(Modifier.padding(horizontal = Spacing.l)) {
             Text(

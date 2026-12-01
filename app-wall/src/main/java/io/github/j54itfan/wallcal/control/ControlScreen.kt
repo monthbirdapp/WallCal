@@ -54,6 +54,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val message by vm.message.collectAsState()
     var newUrl by remember { mutableStateOf("") }
     var manualHost by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
 
     // QR pairing: scan the code shown on the wall unit's Settings tab.
     val scanLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -250,6 +251,22 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                         onClick = { vm.addFeed(newUrl); newUrl = "" },
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = "Add feed")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("Leave a note on the wall") },
+                    )
+                    IconButton(
+                        onClick = { vm.sendMessage(note); note = "" },
+                        enabled = note.isNotBlank(),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Send note")
                     }
                 }
                 Spacer(Modifier.height(8.dp))

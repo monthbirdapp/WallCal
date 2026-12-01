@@ -216,6 +216,13 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         post(device, "/feeds", JSONObject().put("remove", url)) { refreshStatus() }
     }
 
+    /** Message board: leaves a note on the wall unit (screensaver + settings). */
+    fun sendMessage(text: String) {
+        val device = _selected.value ?: return
+        if (text.isBlank()) return
+        post(device, "/message", JSONObject().put("text", text.trim())) { }
+    }
+
     fun triggerRefresh() {
         val device = _selected.value ?: return
         post(device, "/refresh", JSONObject()) { refreshStatus() }

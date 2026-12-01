@@ -70,6 +70,17 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val wizardDone: StateFlow<Boolean> = settings.wizardDoneFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val screensaver: StateFlow<Boolean> = settings.screensaverFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val weatherCity: StateFlow<String> = settings.weatherCityFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val messages: StateFlow<List<Pair<String, Long>>> = settings.messagesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val weather = io.github.monthbirdapp.wallcal.data.WeatherStore.get(app)
+
     private val refreshTick = MutableStateFlow(0L)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -160,6 +171,21 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun completeWizard() {
         viewModelScope.launch { settings.setWizardDone() }
+    }
+
+    fun setScreensaver(on: Boolean) {
+        viewModelScope.launch { settings.setScreensaver(on) }
+    }
+
+    fun setWeatherLocation(city: String, lat: Double, lon: Double) {
+        viewModelScope.launch {
+            settings.setWeatherLocation(city, lat, lon)
+            weather.refreshIfNeeded(force = true)
+        }
+    }
+
+    fun postMessage(text: String) {
+        viewModelScope.launch { settings.addMessage(text.trim(), System.currentTimeMillis()) }
     }
 
     fun setRole(role: String) {

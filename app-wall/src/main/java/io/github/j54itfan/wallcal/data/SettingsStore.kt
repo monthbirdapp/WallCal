@@ -33,10 +33,18 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_ROLE = stringPreferencesKey("role")
         private val KEY_REMINDERS = booleanPreferencesKey("reminders")
         private val KEY_WIZARD_DONE = booleanPreferencesKey("wizard_done")
+        private val KEY_SCREENSAVER = booleanPreferencesKey("screensaver")
+        private val KEY_WEATHER_CITY = stringPreferencesKey("weather_city")
+        private val KEY_WEATHER_LAT = stringPreferencesKey("weather_lat")
+        private val KEY_WEATHER_LON = stringPreferencesKey("weather_lon")
+        private val KEY_MESSAGES = stringPreferencesKey("messages")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
         const val DEFAULT_BRIGHTNESS = 100
+
+        /** Separator between message text and timestamp inside the stored line. */
+        private const val SEP = '\u0001'
 
         @Volatile
         private var instance: SettingsStore? = null
@@ -89,6 +97,33 @@ class SettingsStore private constructor(private val context: Context) {
         prefs[KEY_WIZARD_DONE] ?: false
     }
 
+    /** Photo screensaver mode (replaces the calendar grid while on). */
+    val screensaverFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SCREENSAVER] ?: false
+    }
+
+    /** Weather location: display name + coordinates (empty = weather off). */
+    val weatherCityFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_CITY] ?: ""
+    }
+
+    val weatherLatFlow: Flow<Double> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_LAT]?.toDoubleOrNull() ?: 0.0
+    }
+
+    val weatherLonFlow: Flow<Double> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_LON]?.toDoubleOrNull() ?: 0.0
+    }
+
+    /** Message board: newest first, newest 20 kept ("text<sep>at" lines). */
+    val messagesFlow: Flow<List<Pair<String, Long>>> = context.dataStore.data.map { prefs ->
+        prefs[KEY_MESSAGES]?.split('\n')?.filter { it.isNotBlank() }?.map { line ->
+            val i = line.indexOf(SEP)
+            if (i > 0) line.substring(0, i) to (line.substring(i + 1).toLongOrNull() ?: 0L)
+            else line to 0L
+        } ?: emptyList()
+    }
+
     suspend fun setRole(role: String) {
         context.dataStore.edit { it[KEY_ROLE] = role }
     }
@@ -99,6 +134,28 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setWizardDone() {
         context.dataStore.edit { it[KEY_WIZARD_DONE] = true }
+    }
+
+    suspend fun setScreensaver(on: Boolean) {
+        context.dataStore.edit { it[KEY_SCREENSAVER] = on }
+    }
+
+    suspend fun setWeatherLocation(city: String, lat: Double, lon: Double) {
+        context.dataStore.edit {
+            it[KEY_WEATHER_CITY] = city
+            it[KEY_WEATHER_LAT] = lat.toString()
+            it[KEY_WEATHER_LON] = lon.toString()
+        }
+    }
+
+    /** Prepends a message, keeps newest 20. */
+    suspend fun addMessage(text: String, at: Long) {
+        val clean = text.replace('\n', ' ').replace(SEP, ' ').take(200)
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val old = prefs[KEY_MESSAGES]?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+            prefs[KEY_MESSAGES] = (listOf("$clean$SEP$at") + old).take(20).joinToString("\n")
+        }
     }
 
     suspend fun setSkin(id: String) {

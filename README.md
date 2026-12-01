@@ -18,10 +18,13 @@ bumped on every mutation):
 
 ```
 GET  /status    → { protocol_version, revision,
-                    reported { keep_screen_on, brightness, view_mode, feeds[], last_sync, uptime_ms } }
-POST /settings  → { desired { keep_screen_on?, brightness?(1..100), view_mode?("month"|"week") } }
+                    reported { keep_screen_on, brightness, view_mode, skin,
+                               reminders_enabled, screensaver, feeds[], last_sync, uptime_ms } }
+POST /settings  → { desired { keep_screen_on?, brightness?(1..100), view_mode?("month"|"week"),
+                              skin?, reminders_enabled? } }
 POST /feeds     → { add?: url, remove?: url }
 POST /refresh   → {}
+POST /message   → { text }   // message board: the note shows on the wall's screensaver
 ```
 
 Every setting is one shared state path: the on-device UI and the LAN protocol

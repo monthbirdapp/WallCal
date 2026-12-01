@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +56,7 @@ fun WallStatusBar(
 ) {
     val prefs by vm.displayPrefs.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
+    val refreshing by vm.refreshing.collectAsState()
     val fontScale = LocalFontScale.current
     val context = LocalContext.current
     val weather = remember(context) { WeatherStore.get(context) }
@@ -81,6 +83,14 @@ fun WallStatusBar(
             fontSize = (AppType.DISPLAY * fontScale).sp,
         )
         if (currentWeather != null) Spacer(Modifier.width(Spacing.l))
+
+        IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
+            Icon(
+                Icons.Filled.Refresh,
+                contentDescription = stringResource(R.string.refresh_now),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
         // Month/week toggle — the same setting the LAN protocol can change.
         Row(

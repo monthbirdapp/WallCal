@@ -306,6 +306,8 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
             onExit = {
                 screensaverShowing = false
                 lastInteraction = System.currentTimeMillis()
+                // Leaving the screensaver is a natural moment for fresh data.
+                vm.refreshIfStale()
             },
             onOpenSettings = {
                 screensaverShowing = false
@@ -318,6 +320,11 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
             shuffle = ssMode == "shuffle",
         )
         return
+    }
+
+    // Returning to the wall (from settings or a cold start) picks up new events.
+    LaunchedEffect(screen) {
+        if (screen == "home") vm.refreshIfStale()
     }
 
     androidx.compose.foundation.layout.Column(

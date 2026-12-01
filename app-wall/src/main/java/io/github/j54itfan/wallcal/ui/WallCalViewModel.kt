@@ -190,6 +190,18 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Cheap freshness check: fetches only feeds older than the cache window.
+     * Cheap enough to call on view switches / returning to the wall.
+     */
+    fun refreshIfStale() {
+        if (refreshing.value) return
+        viewModelScope.launch {
+            runCatching { repo.refreshAll(force = false) }
+            refreshTick.value = System.currentTimeMillis()
+        }
+    }
+
     fun addFeed(url: String) {
         viewModelScope.launch {
             runCatching { repo.addFeed(url) }
@@ -214,6 +226,8 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setViewMode(mode: ViewMode) {
         viewModelScope.launch { settings.setViewMode(mode) }
+        // View switch is a natural moment to pick up new events.
+        refreshIfStale()
     }
 
     fun setSkin(id: String) {

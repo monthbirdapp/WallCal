@@ -156,4 +156,5 @@
     <string name="ss_shuffle">随机</string>
     <string name="ss_disabled_hint">开启屏保后才能选择照片和轮播设置；再次开启时会沿用上一次的配置。</string>
     <string name="ss_idle">无操作后进入屏保（分钟）</string>
+    <string name="no_events">暂无日程</string>
 </resources>

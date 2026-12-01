@@ -341,6 +341,8 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
             }
     ) {
         if (screen == "home") {
+            // Kiosk: BACK must not drop the wall out to the launcher.
+            androidx.activity.compose.BackHandler { }
             io.github.monthbirdapp.wallcal.ui.WallStatusBar(vm, onOpenSettings = { screen = "settings" })
             Spacer(Modifier.height(Spacing.s))
             CalendarScreen(vm, Modifier.weight(1f))

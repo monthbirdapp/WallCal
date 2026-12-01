@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.ui.theme.Spacing
@@ -43,30 +45,32 @@ fun SettingsHeader(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-            .padding(horizontal = Spacing.s, vertical = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.Filled.KeyboardArrowLeft,
-                    contentDescription = stringResource(R.string.back_cd),
-                )
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.s, vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowLeft,
+                        contentDescription = stringResource(R.string.back_cd),
+                    )
+                }
+            } else {
+                Spacer(Modifier.width(Spacing.m))
             }
-        } else {
-            Spacer(Modifier.width(Spacing.m))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            actions()
         }
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        actions()
+        Hairline()
     }
 }
 
@@ -77,18 +81,24 @@ fun SettingsSection(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    androidx.compose.material3.Card(
+    Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = Spacing.l, vertical = Spacing.xs),
+            .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.l),
     ) {
-        Column(Modifier.padding(Spacing.l)) {
-            if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(Spacing.s))
-            }
-            content()
+        if (title != null) {
+            Text(
+                title.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Spacing.s))
         }
+        content()
+        Spacer(Modifier.height(Spacing.l))
+        Hairline()
     }
 }
 
@@ -144,23 +154,36 @@ fun <T> SettingChipRow(
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         options.forEach { option ->
             val active = option.value == selected
+            // Flat segmented style: tinted selection, no saturated pill fills.
             Text(
                 option.label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (active) MaterialTheme.colorScheme.onPrimary
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (active) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Spacing.chipRadius))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(
-                        if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant
+                        if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                        else androidx.compose.ui.graphics.Color.Transparent
                     )
                     .clickable { onSelect(option.value) }
                     .padding(horizontal = Spacing.m, vertical = Spacing.xs),
             )
-            Spacer(Modifier.width(Spacing.s))
+            Spacer(Modifier.width(Spacing.xs))
         }
     }
+}
+
+/** Hairline rule used between flat sections. */
+@Composable
+fun Hairline() {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+    ) {}
 }
 
 /** Indented empty-state / hint text inside a section. */

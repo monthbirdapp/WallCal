@@ -156,4 +156,5 @@
     <string name="ss_shuffle">Shuffle</string>
     <string name="ss_disabled_hint">Turn on the screensaver to choose photos and slideshow settings. Your last setup is reused when you turn it back on.</string>
     <string name="ss_idle">Enter screensaver after (idle)</string>
+    <string name="no_events">No events</string>
 </resources>

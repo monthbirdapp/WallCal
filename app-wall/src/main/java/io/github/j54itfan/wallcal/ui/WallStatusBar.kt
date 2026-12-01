@@ -2,6 +2,7 @@ package io.github.monthbirdapp.wallcal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,40 +66,36 @@ fun WallStatusBar(
     val now = rememberNow(prefs.zone)
     LaunchedEffect(prefs) { weather.refreshIfNeeded() }
 
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-            .padding(horizontal = Spacing.l, vertical = Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Shared clock widget: same formatting everywhere, size is the variant.
-        Row(Modifier.weight(1f)) {
-            DateTimeText(prefs, now, fontSize = (AppType.HEAD * fontScale).sp)
-        }
-
-        WeatherText(
-            prefs = prefs,
-            weather = currentWeather,
-            fontSize = (AppType.DISPLAY * fontScale).sp,
-        )
-        if (currentWeather != null) Spacer(Modifier.width(Spacing.l))
-
-        IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
-            Icon(
-                Icons.Filled.Refresh,
-                contentDescription = stringResource(R.string.refresh_now),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // Month/week toggle — the same setting the LAN protocol can change.
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s, bottom = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RoundedCornerShape(Spacing.chipRadius))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
+            // Editorial clock block: small muted date over a solid time.
+            Column(Modifier.weight(1f)) {
+                Text(
+                    dateText(now.toLocalDate()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    prefs.timeText(now),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (AppType.HEAD * 1.5f * fontScale).sp,
+                )
+            }
+
+            WeatherText(
+                prefs = prefs,
+                weather = currentWeather,
+                fontSize = (AppType.DISPLAY * fontScale).sp,
+            )
+            if (currentWeather != null) Spacer(Modifier.width(Spacing.xl))
+
+            // Flat mode switch: accent for the active side, no pill fills.
             listOf(
                 ViewMode.MONTH to R.string.view_month,
                 ViewMode.WEEK to R.string.view_week,
@@ -107,21 +104,31 @@ fun WallStatusBar(
                 Text(
                     stringResource(labelRes),
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (active) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .clickable { vm.setViewMode(mode) }
-                        .padding(horizontal = Spacing.m, vertical = Spacing.xs),
+                        .padding(horizontal = Spacing.m, vertical = Spacing.s),
+                )
+            }
+            Spacer(Modifier.width(Spacing.s))
+
+            IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.refresh_now),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.settings_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-
-        IconButton(onClick = onOpenSettings) {
-            Icon(
-                Icons.Filled.Settings,
-                contentDescription = stringResource(R.string.settings_cd),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Hairline()
     }
 }

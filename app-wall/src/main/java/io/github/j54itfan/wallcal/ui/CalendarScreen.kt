@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.data.ViewMode
+import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import java.time.LocalDate
 import java.time.YearMonth
@@ -181,10 +182,11 @@ private fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
         for (i in 0 until 7) {
             val day = firstDay.plus(i.toLong())
             Text(
-                day.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -257,8 +259,11 @@ private fun DayList(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outlineVariant
+        ),
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(
@@ -269,9 +274,10 @@ private fun DayList(
             Spacer(Modifier.height(6.dp))
             if (occurrences.isEmpty()) {
                 Text(
-                    "—",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(R.string.no_events),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(vertical = Spacing.s),
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

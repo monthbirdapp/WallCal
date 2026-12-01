@@ -79,7 +79,9 @@ class MonthGridView(context: Context) : View(context) {
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cellBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val cellRect = RectF()
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
 
     // Resolved per draw, from the theme-ish defaults (light only; dark comes
     // from a follow-up Model flag when the View-based path goes default).
@@ -87,6 +89,7 @@ class MonthGridView(context: Context) : View(context) {
     private var todayBg = 0xFFE7F2EC.toInt()
     private var onBg = 0xFF1C1B1F.toInt()
     private var baseColor = 0xFF1C1B1F.toInt()
+    private var accentColor = 0xFF3E5A4B.toInt()
     private var dotColors = intArrayOf()
 
     /**
@@ -98,6 +101,7 @@ class MonthGridView(context: Context) : View(context) {
         todayBg = p.todayBg
         onBg = p.onFill
         baseColor = p.text
+        accentColor = p.accent
         textPaint.color = baseColor
         dotColors = p.dots.toIntArray()
         invalidate()
@@ -116,10 +120,12 @@ class MonthGridView(context: Context) : View(context) {
 
         val cellW = width.toFloat() / COLS
         val cellH = height.toFloat() / rows
-        val textSize = min(cellH * 0.22f, cellW * 0.28f).coerceAtLeast(28f) * m.fontScale
+        val textSize = min(cellH * 0.19f, cellW * 0.24f).coerceAtLeast(26f) * m.fontScale
         textPaint.textSize = textSize
-        val dotRadius = textSize * 0.10f
-        val corner = textSize * 0.6f
+        val dotRadius = (textSize * 0.075f).coerceAtLeast(2.4f)
+        val selRadius = textSize * 0.95f
+        val ringRadius = textSize * 0.88f
+        ringPaint.strokeWidth = (textSize * 0.045f).coerceAtLeast(1.5f)
 
         for (row in 0 until rows) {
             for (col in 0 until COLS) {
@@ -132,26 +138,34 @@ class MonthGridView(context: Context) : View(context) {
 
                 val isSelected = day == m.selectedDay
                 val isToday = day == m.today
-                if (isSelected || isToday) {
-                    cellBgPaint.color = if (isSelected) selectedBg else todayBg
-                    cellRect.set(
-                        col * cellW + 2f, row * cellH + 2f,
-                        (col + 1) * cellW - 2f, (row + 1) * cellH - 2f,
-                    )
-                    canvas.drawRoundRect(cellRect, corner, corner, cellBgPaint)
-                    textPaint.typeface = Typeface.DEFAULT_BOLD
-                } else {
-                    textPaint.typeface = Typeface.DEFAULT
+                // Selected: solid soft circle. Today: accent ring only. No
+                // full-cell blocks — keeps the sheet calm and editorial.
+                when {
+                    isSelected -> {
+                        cellBgPaint.color = selectedBg
+                        canvas.drawCircle(cx, cy, selRadius, cellBgPaint)
+                        textPaint.typeface = Typeface.DEFAULT_BOLD
+                        textPaint.color = onBg
+                    }
+                    isToday -> {
+                        ringPaint.color = accentColor
+                        canvas.drawCircle(cx, cy, ringRadius, ringPaint)
+                        textPaint.typeface = Typeface.DEFAULT_BOLD
+                        textPaint.color = accentColor
+                    }
+                    else -> {
+                        textPaint.typeface = Typeface.DEFAULT
+                        textPaint.color = baseColor
+                    }
                 }
-                textPaint.color = if (isSelected || isToday) onBg else baseColor
                 canvas.drawText(day.toString(), cx, cy + textSize / 3f, textPaint)
 
                 val dots = m.dots[day]
                 if (!dots.isNullOrEmpty() && dotColors.isNotEmpty()) {
                     val count = min(dots.size, 3)
-                    val spacing = dotRadius * 3f
+                    val spacing = dotRadius * 3.2f
                     val startX = cx - (count - 1) * spacing / 2f
-                    val dotY = cy + textSize / 2f + dotRadius * 2.2f
+                    val dotY = cy + textSize * 0.78f
                     for (i in 0 until count) {
                         dotPaint.color = dotColors[dots[i].mod(dotColors.size)]
                         canvas.drawCircle(startX + i * spacing, dotY, dotRadius, dotPaint)

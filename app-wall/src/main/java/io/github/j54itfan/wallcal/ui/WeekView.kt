@@ -24,11 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.monthbirdapp.wallcal.R
 import io.github.monthbirdapp.wallcal.ics.Occurrence
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -70,7 +72,14 @@ fun WeekView(
     ) {
         val days = (0 until 7).map { weekStart.plusDays(it.toLong()) }
         days.forEachIndexed { index, day ->
-            if (index > 0) Spacer(Modifier.width(6.dp))
+            if (index > 0) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                )
+            }
             val dayOccs = occurrences.filter { it.day == day }
             DayColumn(
                 day = day,
@@ -99,50 +108,57 @@ private fun DayColumn(
 ) {
     Column(
         modifier
-            .fillMaxHeight()            .background(
-                when {
-                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                    isToday -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.30f)
-                    else -> androidx.compose.ui.graphics.Color.Transparent
-                },
-                RoundedCornerShape(10.dp),
-            )
+            .fillMaxHeight()
+            // Selection is an accent rule under the day header — a column
+            // fill reads as a loading placeholder, not a selection.
             .clickable(onClick = onClick)
-            .padding(4.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                style = MaterialTheme.typography.labelMedium,
+                day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
                 day.dayOfMonth.toString(),
-                fontSize = 16.sp,
-                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                color = if (isToday) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
+        if (isSelected) {
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        } else {
+            Spacer(Modifier.height(2.dp))
+        }
+        Spacer(Modifier.height(6.dp))
         Column(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .background(
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    RoundedCornerShape(8.dp),
-                )
-                .padding(4.dp),
+                .padding(top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             occurrences.forEach { occ ->
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp, MaterialTheme.colorScheme.outlineVariant
+                    ),
                     modifier = Modifier.clickable { onSelectEvent(occ) },
                 ) {
                     Row(
@@ -164,13 +180,15 @@ private fun DayColumn(
                     }
                 }
             }
-            if (occurrences.isEmpty()) {
+            // Only the selected column explains itself; seven "No events"
+            // labels would read as noise.
+            if (occurrences.isEmpty() && isSelected) {
                 Text(
-                    "—",
+                    stringResource(R.string.no_events),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )
             }
         }

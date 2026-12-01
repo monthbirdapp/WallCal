@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +72,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val selected by vm.selected.collectAsState()
     val status by vm.status.collectAsState()
     val message by vm.message.collectAsState()
+    val notice by vm.notice.collectAsState()
     val online by vm.online.collectAsState()
     var newUrl by remember { mutableStateOf("") }
     var manualHost by remember { mutableStateOf("") }
@@ -118,6 +121,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
         Column(
             Modifier
                 .weight(1f)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = Spacing.s)
         ) {
@@ -126,6 +130,14 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                )
+            }
+            notice?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
                 )
             }
@@ -211,6 +223,7 @@ private fun ConnectionsSection(
     onBind: (WallDevice) -> Unit,
     onConnectManual: () -> Unit,
 ) {
+    var pendingUnbind by remember { mutableStateOf<WallDevice?>(null) }
     SettingsSection(title = stringResource(R.string.your_units), icon = WallIcons.Device) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionHint(stringResource(R.string.discovered_on_network))
@@ -222,7 +235,7 @@ private fun ConnectionsSection(
         } else {
             boundDevices.forEach { device ->
                 DeviceRow(device, onClick = { onSelect(device) }, trailing = {
-                    IconButton(onClick = { onUnbind(device) }) {
+                    IconButton(onClick = { pendingUnbind = device }) {
                         Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.unbind_cd))
                     }
                 })
@@ -237,6 +250,25 @@ private fun ConnectionsSection(
                 DeviceRow(device, onClick = { onBind(device) })
             }
         }
+    }
+
+    pendingUnbind?.let { device ->
+        AlertDialog(
+            onDismissRequest = { pendingUnbind = null },
+            title = { Text(stringResource(R.string.unbind_title)) },
+            text = { Text(stringResource(R.string.unbind_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUnbind(device)
+                    pendingUnbind = null
+                }) { Text(stringResource(R.string.remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingUnbind = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     // mDNS is unreliable on some devices/cloud images — manual connect fallback.

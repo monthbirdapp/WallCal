@@ -2,6 +2,7 @@ package io.github.monthbirdapp.wallcal.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.monthbirdapp.wallcal.R
+import io.github.monthbirdapp.wallcal.ui.theme.Spacing
 import io.github.monthbirdapp.wallcal.data.SettingsStore
 import io.github.monthbirdapp.wallcal.ui.theme.Skin
 import java.time.Instant
@@ -51,6 +54,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
     val refreshing by vm.refreshing.collectAsState()
     val displayZone by vm.displayPrefs.collectAsState()
     var newUrl by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
 
     SettingsSection(title = stringResource(R.string.feeds_title), icon = WallIcons.Calendar) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -104,11 +108,11 @@ fun FeedsScreen(vm: WallCalViewModel) {
         if (feeds.isEmpty()) {
             SectionHint(stringResource(R.string.feeds_no_feeds))
         } else {
-            // Small fixed-height list: the settings page scrolls as a whole
-            // (a nested vertical scroller inside a scrolling parent crashes).
-            LazyColumn(Modifier.height((feeds.size * 44).dp.coerceAtMost(220.dp))) {
-                itemsIndexed(feeds) { index, feed ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            // Plain column: the page already scrolls, and a fixed-height
+            // LazyColumn clipped the last subscription.
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                feeds.forEachIndexed { index, feed ->
+                    Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier
@@ -122,7 +126,7 @@ fun FeedsScreen(vm: WallCalViewModel) {
                                 modifier = Modifier.weight(1f),
                                 maxLines = 2,
                             )
-                            IconButton(onClick = { vm.removeFeed(feed) }) {
+                            IconButton(onClick = { pendingDelete = feed }) {
                                 Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_feed_cd))
                             }
                         }
@@ -137,6 +141,32 @@ fun FeedsScreen(vm: WallCalViewModel) {
                 }
             }
         }
+    }
+
+    // A secret ICS address cannot be recovered once removed — confirm first.
+    pendingDelete?.let { url ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(R.string.remove_feed_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.remove_feed_body))
+                    Spacer(Modifier.height(Spacing.s))
+                    Text(url, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.removeFeed(url)
+                    pendingDelete = null
+                }) { Text(stringResource(R.string.remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 

@@ -174,4 +174,16 @@
     <string name="reconnect">重新连接</string>
     <string name="interval_min">%1$d 分钟</string>
     <string name="interval_sec">%1$d 秒</string>
+    <string name="remove_feed_title">移除这个日历？</string>
+    <string name="remove_feed_body">该订阅的事件将从挂墙上消失，订阅链接本身不会被删除。</string>
+    <string name="unbind_title">不再绑定这台挂历？</string>
+    <string name="unbind_body">之后可以扫描它的二维码重新添加。</string>
+    <string name="cancel">取消</string>
+    <string name="remove">移除</string>
+    <string name="note_sent">已发送到挂墙</string>
+    <string name="home_empty_title">还没有日历</string>
+    <string name="home_empty_body">添加一条 iCal（ICS）订阅链接，家庭日程就会显示在这里。</string>
+    <string name="home_empty_action">添加日历</string>
+    <string name="note_dismiss_cd">关闭留言</string>
+    <string name="events_count">%1$d 项</string>
 </resources>

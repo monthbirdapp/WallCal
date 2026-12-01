@@ -174,4 +174,16 @@
     <string name="reconnect">Reconnect</string>
     <string name="interval_min">%1$d min</string>
     <string name="interval_sec">%1$d s</string>
+    <string name="remove_feed_title">Remove this calendar?</string>
+    <string name="remove_feed_body">Its events will disappear from the wall. The subscription link itself is not deleted.</string>
+    <string name="unbind_title">Forget this wall calendar?</string>
+    <string name="unbind_body">You can add it again by scanning its QR code.</string>
+    <string name="cancel">Cancel</string>
+    <string name="remove">Remove</string>
+    <string name="note_sent">Sent to the wall</string>
+    <string name="home_empty_title">No calendar yet</string>
+    <string name="home_empty_body">Add an iCal (ICS) subscription link to show the family schedule here.</string>
+    <string name="home_empty_action">Add a calendar</string>
+    <string name="note_dismiss_cd">Dismiss note</string>
+    <string name="events_count">%1$d events</string>
 </resources>

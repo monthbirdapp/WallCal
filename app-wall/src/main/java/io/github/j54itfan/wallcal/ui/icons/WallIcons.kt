@@ -95,6 +95,12 @@ object WallIcons {
         moveTo(10.2f, 19f); lineTo(13.8f, 19f)
     }
 
+    /** Close / dismiss (an X). */
+    val Close: ImageVector = icon("close") {
+        moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f)
+        moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f)
+    }
+
     /** Trailing chevron for rows that open a page. */
     val ChevronRight: ImageVector = icon("chevron-right") {
         moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f)

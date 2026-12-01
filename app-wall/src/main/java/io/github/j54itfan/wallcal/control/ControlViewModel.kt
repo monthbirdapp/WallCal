@@ -76,6 +76,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** Transient success line (e.g. "Sent to the wall"), auto-cleared. */
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
     /** Reachability of the selected wall unit (true after a successful call). */
     private val _online = MutableStateFlow(false)
     val online: StateFlow<Boolean> = _online.asStateFlow()
@@ -271,11 +275,18 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         post(device, "/feeds", JSONObject().put("remove", url)) { refreshStatus() }
     }
 
-    /** Message board: leaves a note on the wall unit (screensaver + settings). */
+    /** Message board: leaves a note on the wall unit (home strip + screensaver). */
     fun sendMessage(text: String) {
         val device = _selected.value ?: return
         if (text.isBlank()) return
-        post(device, "/message", JSONObject().put("text", text.trim())) { }
+        post(device, "/message", JSONObject().put("text", text.trim())) {
+            _notice.value = getApplication<android.app.Application>()
+                .getString(io.github.monthbirdapp.wallcal.R.string.note_sent)
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(2_500)
+                _notice.value = null
+            }
+        }
     }
 
     fun setScreensaver(on: Boolean) {

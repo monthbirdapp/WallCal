@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -169,6 +170,13 @@ private fun countPhotos(context: Context): Int =
 fun MessagesSection(vm: WallCalViewModel) {
     val messages by vm.messages.collectAsState()
     var text by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(false) }
+    LaunchedEffect(sent) {
+        if (sent) {
+            kotlinx.coroutines.delay(2_000)
+            sent = false
+        }
+    }
 
     SettingsSection(title = stringResource(R.string.message_board), icon = WallIcons.Message) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -181,9 +189,16 @@ fun MessagesSection(vm: WallCalViewModel) {
             )
             Spacer(Modifier.width(Spacing.s))
             TextButton(
-                onClick = { vm.postMessage(text); text = "" },
+                onClick = { vm.postMessage(text); text = ""; sent = true },
                 enabled = text.isNotBlank(),
             ) { Text(stringResource(R.string.post)) }
+            if (sent) {
+                Text(
+                    stringResource(R.string.note_sent),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         if (messages.isEmpty()) {
             SectionHint(stringResource(R.string.message_board_empty))

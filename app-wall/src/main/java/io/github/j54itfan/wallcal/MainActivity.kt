@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -344,9 +345,19 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
             androidx.activity.compose.BackHandler { }
             io.github.monthbirdapp.wallcal.ui.WallStatusBar(vm, onOpenSettings = { screen = "settings" })
             Spacer(Modifier.height(Spacing.s))
-            CalendarScreen(vm, Modifier.weight(1f))
+            CalendarScreen(
+                vm,
+                Modifier.weight(1f),
+                // The empty state jumps straight to subscriptions — the
+                // setup card is the onboarding, no dead-end index page.
+                onOpenSettings = { screen = "settings:calendar" },
+            )
         } else {
-            SettingsScreen(vm, onBack = { screen = "home" })
+            SettingsScreen(
+                vm,
+                onBack = { screen = "home" },
+                initialPage = if (screen == "settings:calendar") "calendar" else null,
+            )
         }
     }
 }
@@ -356,11 +367,15 @@ private fun WallRoleScreen(vm: WallCalViewModel) {
  *  once — there is room, so hiding things behind sub-pages would just add
  *  taps. Narrow (portrait/phone): an index plus one section per page. */
 @Composable
-private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
+private fun SettingsScreen(
+    vm: WallCalViewModel,
+    onBack: () -> Unit,
+    initialPage: String? = null,
+) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
     val wide = LocalConfiguration.current.screenWidthDp >= 960
-    var page by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf(initialPage) }
     val goBack: () -> Unit = { if (page == null) onBack() else page = null }
     androidx.activity.compose.BackHandler(onBack = goBack)
 
@@ -369,7 +384,7 @@ private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
             SettingsHeader(stringResource(R.string.settings_title), onBack = onBack)
             Row(Modifier.weight(1f)) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
                 ) {
                     FeedsScreen(vm)
                     DisplaySettings(vm)
@@ -378,7 +393,7 @@ private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.height(Spacing.l))
                 }
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
                 ) {
                     MessagesSection(vm)
                     WeatherCard(vm)
@@ -406,7 +421,7 @@ private fun SettingsScreen(vm: WallCalViewModel, onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         SettingsHeader(title, onBack = goBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())) {
             when (page) {
                 null -> SettingsIndex(onOpen = { page = it })
                 "calendar" -> FeedsScreen(vm)

@@ -1,8 +1,10 @@
 package io.github.monthbirdapp.wallcal.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -27,9 +30,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,13 +67,21 @@ private val DOT_COLORS = listOf(
 fun feedColor(feedIndex: Int): Color = DOT_COLORS[feedIndex % DOT_COLORS.size]
 
 @Composable
-fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSize()) {
+fun CalendarScreen(
+    vm: WallCalViewModel,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    onOpenSettings: () -> Unit = {},
+) {
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
     val occurrences by vm.occurrences.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
     val prefs by vm.displayPrefs.collectAsState()
+    val feeds by vm.feeds.collectAsState()
+    val messages by vm.messages.collectAsState()
+    // Session-local dismissal for the note strip (the note itself stays).
+    var dismissedNoteAt by rememberSaveable { mutableStateOf(-1L) }
 
     // Breakpoints follow window width (DESIGN §4), not orientation: a
     // landscape phone is narrow and must stay single-column.
@@ -88,6 +103,23 @@ fun CalendarScreen(vm: WallCalViewModel, modifier: Modifier = Modifier.fillMaxSi
     )
 
     Column(modifier.padding(Spacing.m)) {
+        val latestNote = messages.firstOrNull()
+        if (latestNote != null && latestNote.second != dismissedNoteAt) {
+            NoteStrip(
+                text = latestNote.first,
+                onDismiss = { dismissedNoteAt = latestNote.second },
+            )
+            Spacer(Modifier.height(Spacing.s))
+        }
+
+        if (feeds.isEmpty()) {
+            // Nothing to show: offer the next step instead of an empty grid.
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                SetupCard(onOpenSettings)
+            }
+            return@Column
+        }
+
         MonthHeader(
             month = month,
             weekStart = week,
@@ -279,6 +311,85 @@ private fun MonthGrid(
     )
 }
 
+/** Newest message from the phone controller, shown on the wall without the
+ *  screensaver. Dismissal is session-local; the note stays in Settings. */
+@Composable
+private fun NoteStrip(text: String, onDismiss: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.heightIn(min = 44.dp).padding(start = Spacing.m, end = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                WallIcons.Message,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(Spacing.s))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    WallIcons.Close,
+                    contentDescription = stringResource(R.string.note_dismiss_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** First-run / no-subscription state on the wall itself. */
+@Composable
+private fun SetupCard(onOpenSettings: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            Modifier.widthIn(max = 420.dp).padding(Spacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                WallIcons.Calendar,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.height(Spacing.m))
+            Text(
+                stringResource(R.string.home_empty_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                stringResource(R.string.home_empty_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(Spacing.l))
+            TextButton(onClick = onOpenSettings) {
+                Text(stringResource(R.string.home_empty_action))
+            }
+        }
+    }
+}
+
 @Composable
 private fun DayList(
     day: LocalDate,
@@ -305,15 +416,25 @@ private fun DayList(
                 letterSpacing = 1.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                day.format(
-                    java.time.format.DateTimeFormatter
-                        .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-                        .withLocale(locale)
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    day.format(
+                        java.time.format.DateTimeFormatter
+                            .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                            .withLocale(locale)
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (occurrences.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.events_count, occurrences.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Spacer(Modifier.height(Spacing.s))
             if (occurrences.isEmpty()) {
                 // A single grey line pinned to the top reads as "unfinished";
@@ -338,7 +459,10 @@ private fun DayList(
                 // Agenda body scrolls: a busy day must not strand events
                 // outside a fixed-height panel.
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = Spacing.s),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     occurrences.forEach { occ ->

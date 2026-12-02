@@ -229,9 +229,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 )
             }.onFailure {
                 if (_selected.value != device) return@onFailure
+                // The offline block in the UI explains it; a raw OkHttp
+                // message here would leak engineering text to the user.
                 _online.value = false
-                _message.value = getApplication<android.app.Application>()
-                    .getString(io.github.monthbirdapp.wallcal.R.string.status_failed, it.message ?: "")
             }
         }
     }

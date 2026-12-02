@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -151,6 +153,27 @@ fun ScreensaverScreen(
                 color = Color.White.copy(alpha = 0.9f),
                 showRange = true,
             )
+        }
+
+        // No photos configured: say what to do instead of a black screen.
+        if (photos.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        io.github.monthbirdapp.wallcal.ui.icons.WallIcons.Photos,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Spacer(Modifier.height(Spacing.m))
+                    Text(
+                        stringResource(R.string.ss_no_photos),
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = (AppType.BODY * fontScale).sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
         }
 
         // Newest message board note, bottom-left, subtle card.

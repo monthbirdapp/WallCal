@@ -2,16 +2,19 @@ package io.github.monthbirdapp.wallcal.control
 
 import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -118,10 +121,16 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                 }
             }
         }
+        // Readable measure: rows stretched across a 1280dp tablet read as an
+        // empty page, so the content column is capped and centred.
+        androidx.compose.foundation.layout.Box(
+            Modifier.weight(1f).fillMaxWidth().imePadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         Column(
             Modifier
-                .weight(1f)
-                .imePadding()
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = Spacing.s)
         ) {
@@ -185,14 +194,29 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                 }
                 val st = status
                 if (st == null) {
-                    SectionHint(
-                        stringResource(
-                            if (online) R.string.loading_status else R.string.status_offline
+                    Column(
+                        Modifier.fillMaxWidth().padding(Spacing.xl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            WallIcons.Device,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
                         )
-                    )
-                    Spacer(Modifier.height(Spacing.xs))
-                    TextButton(onClick = { vm.refreshStatus() }) {
-                        Text(stringResource(R.string.reconnect))
+                        Spacer(Modifier.height(Spacing.m))
+                        Text(
+                            stringResource(
+                                if (online) R.string.loading_status else R.string.status_failed
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(Spacing.m))
+                        TextButton(onClick = { vm.refreshStatus() }) {
+                            Text(stringResource(R.string.reconnect))
+                        }
                     }
                 } else {
                     PublishedDeviceSections(
@@ -206,6 +230,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                 }
             }
             Spacer(Modifier.height(Spacing.l))
+        }
         }
     }
 }
@@ -224,12 +249,9 @@ private fun ConnectionsSection(
     onConnectManual: () -> Unit,
 ) {
     var pendingUnbind by remember { mutableStateOf<WallDevice?>(null) }
+    var showManualEntry by remember { mutableStateOf(false) }
+
     SettingsSection(title = stringResource(R.string.your_units), icon = WallIcons.Device) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionHint(stringResource(R.string.discovered_on_network))
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onScan) { Text(stringResource(R.string.scan_qr)) }
-        }
         if (boundDevices.isEmpty()) {
             SectionHint(stringResource(R.string.scan_prompt))
         } else {
@@ -241,48 +263,47 @@ private fun ConnectionsSection(
                 })
             }
         }
+        // The QR scan is the primary path; manual IP is an escape hatch.
+        TextButton(
+            onClick = onScan,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.primary
+            ),
+        ) { Text(stringResource(R.string.scan_qr)) }
+        if (!showManualEntry) {
+            TextButton(onClick = { showManualEntry = true }) {
+                Text(stringResource(R.string.connect_by_ip))
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = manualHost,
+                    onValueChange = onManualHost,
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.manual_ip)) },
+                )
+                Spacer(Modifier.width(Spacing.s))
+                TextButton(onClick = onConnectManual) { Text(stringResource(R.string.connect)) }
+            }
+        }
     }
 
     val discoveredOnly = devices.filter { d -> boundDevices.none { it.host == d.host && it.port == d.port } }
     if (discoveredOnly.isNotEmpty()) {
         SettingsSection(title = stringResource(R.string.discovered_on_network)) {
             discoveredOnly.forEach { device ->
-                DeviceRow(device, onClick = { onBind(device) })
+                DeviceRow(
+                    device,
+                    subtitle = "${device.host}:${device.port}",
+                    onClick = { onBind(device) },
+                    trailing = {
+                        TextButton(onClick = { onBind(device) }) {
+                            Text(stringResource(R.string.add))
+                        }
+                    },
+                )
             }
-        }
-    }
-
-    pendingUnbind?.let { device ->
-        AlertDialog(
-            onDismissRequest = { pendingUnbind = null },
-            title = { Text(stringResource(R.string.unbind_title)) },
-            text = { Text(stringResource(R.string.unbind_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onUnbind(device)
-                    pendingUnbind = null
-                }) { Text(stringResource(R.string.remove)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingUnbind = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-
-    // mDNS is unreliable on some devices/cloud images — manual connect fallback.
-    SettingsSection {
-        SettingLabel(stringResource(R.string.manual_ip))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = manualHost,
-                onValueChange = onManualHost,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text(stringResource(R.string.manual_ip)) },
-            )
-            TextButton(onClick = onConnectManual) { Text(stringResource(R.string.connect)) }
         }
     }
 }
@@ -291,19 +312,22 @@ private fun ConnectionsSection(
 private fun DeviceRow(
     device: WallDevice,
     onClick: () -> Unit,
+    subtitle: String? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
             .padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onClick, modifier = Modifier.weight(1f)) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(device.name, style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.weight(1f)) {
+            Text(device.name, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
                 Text(
-                    "${device.host}:${device.port}",
+                    subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -362,7 +386,9 @@ private fun PublishedDeviceSections(
             onChange = { vm.setScreensaver(it) },
         )
         if (st.screensaver) {
-            SectionHint(stringResource(R.string.photo_count, st.screensaverPhotos))
+            SectionHint(androidx.compose.ui.res.pluralStringResource(
+                R.plurals.photo_count, st.screensaverPhotos, st.screensaverPhotos
+            ))
             SettingLabel(stringResource(R.string.ss_idle))
             SettingChipRow(
                 options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, minutesLabel(it)) },

@@ -95,7 +95,6 @@
     <!-- Photo screensaver -->
     <string name="screensaver_title">照片屏保</string>
     <string name="no_photos">还没有照片</string>
-    <string name="photo_count">%1$d 张照片</string>
     <string name="choose_photos">选择照片</string>
     <string name="screensaver_desc">显示照片、时钟和天气，代替日历</string>
     <string name="exit_screensaver">退出屏保</string>
@@ -148,14 +147,14 @@
     <string name="device_section">设备</string>
     <string name="status_connected">已连接</string>
     <string name="status_offline">未连接</string>
-    <string name="not_connected">未连接到挂墙设备，请点击“立即刷新”重连</string>
-    <string name="status_failed">无法获取状态：%1$s</string>
+    <string name="not_connected">未连接挂墙日历。</string>
+    <string name="status_failed">连不上这台挂历，请确认两台设备在同一个 Wi-Fi 下。</string>
     <string name="ss_interval">轮播间隔</string>
     <string name="ss_mode">轮播模式</string>
     <string name="ss_sequence">顺序</string>
     <string name="ss_shuffle">随机</string>
     <string name="ss_disabled_hint">开启屏保后才能选择照片和轮播设置；再次开启时会沿用上一次的配置。</string>
-    <string name="ss_idle">无操作后进入屏保（分钟）</string>
+    <string name="ss_idle">无操作多久后进入屏保</string>
     <string name="no_events">暂无日程</string>
 
     <!-- Settings index -->
@@ -186,4 +185,11 @@
     <string name="home_empty_action">添加日历</string>
     <string name="note_dismiss_cd">关闭留言</string>
     <string name="events_count">%1$d 项</string>
+    <string name="ss_no_photos">屏保还没有照片——在设置里添加照片后即可使用。</string>
+    <string name="connect_by_ip">改用 IP 连接</string>
+    <string name="add">添加</string>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d 张照片</item>
+        <item quantity="other">%1$d 张照片</item>
+    </plurals>
 </resources>

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -140,38 +143,61 @@ private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
 /** First run: pick this device's role. Persisted; re-purposable from Settings later. */
 @Composable
 private fun OnboardingScreen(vm: WallCalViewModel) {
-    Column(
-        Modifier.fillMaxSize().padding(Spacing.xl).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(Spacing.l, Alignment.CenterVertically),
-    ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-        Text(
-            stringResource(R.string.which_device),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(Spacing.m))
-        RoleCard(
-            title = stringResource(R.string.role_wall_title),
-            body = stringResource(R.string.role_wall_body),
-            onClick = { vm.setRole(WallCalApp.ROLE_WALL) },
-        )
-        RoleCard(
-            title = stringResource(R.string.role_control_title),
-            body = stringResource(R.string.role_control_body),
-            onClick = { vm.setRole(WallCalApp.ROLE_CONTROL) },
-        )
+    // A first-run choice, not a dashboard: one centred column, readable
+    // measure, no full-width cards stretched across a 1280dp tablet.
+    Box(Modifier.fillMaxSize().padding(Spacing.xl), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 560.dp)) {
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                stringResource(R.string.which_device),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(Spacing.xl))
+            RoleCard(
+                title = stringResource(R.string.role_wall_title),
+                body = stringResource(R.string.role_wall_body),
+                onClick = { vm.setRole(WallCalApp.ROLE_WALL) },
+            )
+            Spacer(Modifier.height(Spacing.m))
+            RoleCard(
+                title = stringResource(R.string.role_control_title),
+                body = stringResource(R.string.role_control_body),
+                onClick = { vm.setRole(WallCalApp.ROLE_CONTROL) },
+            )
+        }
     }
 }
 
 @Composable
 private fun RoleCard(title: String, body: String, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+    // Editorial surface, not a tonal M3 card: the role picker is the first
+    // screen a user sees, it must match the rest of the product.
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
         Column(Modifier.padding(Spacing.l)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
             Spacer(Modifier.height(Spacing.s))
-            Text(body, style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

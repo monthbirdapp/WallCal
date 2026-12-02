@@ -95,7 +95,6 @@
     <!-- Photo screensaver -->
     <string name="screensaver_title">Photo screensaver</string>
     <string name="no_photos">No photos yet</string>
-    <string name="photo_count">%1$d photo(s)</string>
     <string name="choose_photos">Choose photos</string>
     <string name="screensaver_desc">Show photos with clock and weather instead of the calendar</string>
     <string name="exit_screensaver">Exit screensaver</string>
@@ -148,14 +147,14 @@
     <string name="device_section">Device</string>
     <string name="status_connected">Connected</string>
     <string name="status_offline">Offline</string>
-    <string name="not_connected">Not connected to the wall unit — tap Refresh to reconnect</string>
-    <string name="status_failed">Status unavailable: %1$s</string>
+    <string name="not_connected">Not connected to the wall calendar.</string>
+    <string name="status_failed">Can’t reach this wall calendar. Make sure both devices are on the same Wi-Fi.</string>
     <string name="ss_interval">Slideshow interval</string>
     <string name="ss_mode">Slide order</string>
     <string name="ss_sequence">Sequence</string>
     <string name="ss_shuffle">Shuffle</string>
     <string name="ss_disabled_hint">Turn on the screensaver to choose photos and slideshow settings. Your last setup is reused when you turn it back on.</string>
-    <string name="ss_idle">Enter screensaver after (idle)</string>
+    <string name="ss_idle">Start screensaver after</string>
     <string name="no_events">No events</string>
 
     <!-- Settings index -->
@@ -186,4 +185,11 @@
     <string name="home_empty_action">Add a calendar</string>
     <string name="note_dismiss_cd">Dismiss note</string>
     <string name="events_count">%1$d events</string>
+    <string name="ss_no_photos">No photos yet — add some in Settings to use the screensaver.</string>
+    <string name="connect_by_ip">Connect by IP instead</string>
+    <string name="add">Add</string>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
 </resources>

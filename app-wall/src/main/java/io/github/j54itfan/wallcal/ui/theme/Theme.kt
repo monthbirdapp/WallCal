@@ -1,6 +1,7 @@
 package io.github.monthbirdapp.wallcal.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
@@ -56,7 +57,15 @@ fun WallCalTheme(
                 LocalAppPalette provides palette,
                 LocalFontScale provides fontScale,
             ) {
-                content()
+                // Paint the canvas here: screens that do not draw their own
+                // background (role picker, wizard) otherwise show the
+                // platform's default window colour.
+                androidx.compose.material3.Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                ) {
+                    content()
+                }
             }
         },
     )

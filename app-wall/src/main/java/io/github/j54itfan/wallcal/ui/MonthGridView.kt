@@ -238,6 +238,7 @@ class MonthGridView(context: Context) : View(context) {
                 } else {
                     // A single dot row still marks busy-but-untitled days.
                     val dots = m.dots[day]
+                    val total = events?.size ?: dots?.size ?: 0
                     if (!dots.isNullOrEmpty() && dotColors.isNotEmpty()) {
                         val count = min(dots.size, 3)
                         val spacing = dotRadius * 3.2f
@@ -246,6 +247,22 @@ class MonthGridView(context: Context) : View(context) {
                         for (i in 0 until count) {
                             dotPaint.color = dotColors[dots[i].mod(dotColors.size)]
                             canvas.drawCircle(startX + i * spacing, dotY, dotRadius, dotPaint)
+                        }
+                        // Three dots look identical on every busy day; the
+                        // number tells a two-event day from a twelve-event one.
+                        if (!m.showTitles && total > 3) {
+                            val badgeSize = (textSize * 0.30f).coerceAtLeast(9f * density)
+                            titlePaint.textSize = badgeSize
+                            titlePaint.textAlign = Paint.Align.LEFT
+                            titlePaint.color = mutedColor
+                            canvas.drawText(
+                                total.toString(),
+                                startX + (count - 1) * spacing + dotRadius * 2.6f,
+                                dotY + badgeSize * 0.35f,
+                                titlePaint,
+                            )
+                            titlePaint.textAlign = Paint.Align.LEFT
+                            titlePaint.color = baseColor
                         }
                     }
                 }

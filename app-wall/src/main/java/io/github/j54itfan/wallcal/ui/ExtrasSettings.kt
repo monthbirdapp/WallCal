@@ -123,7 +123,9 @@ fun ScreensaverCard(vm: WallCalViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (photoCount == 0) stringResource(R.string.no_photos)
-                    else stringResource(R.string.photo_count, photoCount),
+                    else androidx.compose.ui.res.pluralStringResource(
+                        R.plurals.photo_count, photoCount, photoCount
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

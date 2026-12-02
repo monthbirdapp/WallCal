@@ -2,7 +2,7 @@
 
 These files (`time.json`, `dst.json`, `allday.json`, `recurrence.json`) are copied
 verbatim from the public conformance vector set at
-https://github.com/monthbird/device-calendar-core (`vectors/v0/`).
+https://github.com/monthbirdapp/device-calendar-core (`vectors/v0/`).
 
 The 21 vectors here cover the time base and event model layers (zone conversion,
 DST gap/overlap resolution, all-day exclusive-end spans, recurrence expansion).

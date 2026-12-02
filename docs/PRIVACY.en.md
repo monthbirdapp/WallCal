@@ -2,8 +2,8 @@
 
 > This file mirrors the in-app policy (`res/raw/privacy.txt`), which is the
 > authoritative text users see. Google Play also requires a **public URL** for
-> the privacy policy; host this page (for example on the project's GitHub
-> Pages site) before submitting, and put the URL into the Play listing and the
+> the privacy policy; host this page at https://monthbird.com/privacy/
+> (source in `MonthbirdSite/public/`) before submitting, and put the URL into the Play listing and the
 > "Privacy policy" row of the store page. The app itself works offline and
 > does not fetch this page.
 

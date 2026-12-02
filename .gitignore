@@ -19,3 +19,6 @@ shots/
 test.ics
 ui_dump.xml
 testdata/
+
+# Cloudflare Pages CLI cache
+.wrangler/

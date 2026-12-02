@@ -7,7 +7,7 @@ Two apps, one repository:
 
 | Module | What it is |
 |---|---|
-| `:core` | Pure JVM shared layer: time/event model, ICS parsing and recurrence expansion, DST policies. Conformance-tested against the public vectors from [device-calendar-core](https://github.com/monthbird/device-calendar-core). |
+| `:core` | Pure JVM shared layer: time/event model, ICS parsing and recurrence expansion, DST policies. Conformance-tested against the public vectors from [device-calendar-core](https://github.com/monthbirdapp/device-calendar-core). |
 | `:app-wall` | One app, two roles: at first run the device picks **wall calendar** (kiosk display, serves the LAN control API) or **phone controller** (discovers wall units via mDNS `_monthbird._tcp` + manual IP, drives settings/subscriptions/refresh over JSON HTTP). |
 
 ## LAN control protocol (v0)
@@ -36,7 +36,7 @@ fallback when multicast is filtered.
 ## Conformance
 
 `:core` unit tests evaluate the published [conformance
-vectors](https://github.com/monthbird/device-calendar-core/tree/main/vectors/v0)
+vectors](https://github.com/monthbirdapp/device-calendar-core/tree/main/vectors/v0)
 (time, DST, all-day, recurrence layers) against this implementation. The same
 fixtures pass in both the Node validator and the Kotlin implementation —
 that is the guarantee.
@@ -65,3 +65,10 @@ Android Studio or Gradle 8.14.3+, JDK 17, Android SDK 36. `minSdk 23`.
 - Single source of truth for features + free/Pro tiers: `docs/features.json`
 - Regenerate: `python tools/gen_manual.py` (or `gradlew genManual`)
 - Verify catalog matches code: `python tools/verify_features.py` (or `gradlew verifyFeatures`)
+
+## License
+
+Apache-2.0 — see `LICENSE` and `NOTICE`. The Monthbird name and launcher icon
+are not covered by the code license; forks must rename and state that they are
+unofficial (`TRADEMARKS.md`). What stays open and what ships only in Pro is
+documented in `docs/OPEN_SOURCE.md`.

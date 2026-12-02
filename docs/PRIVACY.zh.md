@@ -2,7 +2,7 @@
 
 > 本文件与应内文案（`res/raw-zh/privacy.txt`）一致，应用内版本为最终口径。
 > Google Play 还要求提供一个**公开可访问的 URL**；提交前需要把本页托管到
-> 公开站点（例如项目的 GitHub Pages），并填入 Play 后台的隐私政策地址。
+> 公开站点 `https://monthbird.com/privacy/`（源码见 `MonthbirdSite/public/`），并填入 Play 后台的隐私政策地址。
 > 应用本身离线可用，不会去抓取这个页面。
 
 Monthbird 隐私政策

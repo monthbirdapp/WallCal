@@ -15,7 +15,7 @@ Swift app covering iPhone (controller) and iPad (wall unit) the same way.
 Modules:
 - `:core` — pure JVM. Time base, ICS parsing, recurrence expansion. No
   Android/UI imports ever. Conformance-tested against the public vectors of
-  [device-calendar-core](https://github.com/monthbird/device-calendar-core).
+  [device-calendar-core](https://github.com/monthbirdapp/device-calendar-core).
 - `:app-wall` — the single Android app (`com.monthbird.app`);
   contains both roles, selected in onboarding and persisted in settings.
 
@@ -51,6 +51,11 @@ Modules:
    `feature/FeatureTiers.kt` are generated — never hand-edit them. Behavior
    specs (acceptance criteria) belong in the catalog so humans and agents
    read one source of truth.
+
+10. **The public repo is a complete build.** A clean clone must build with
+    `./gradlew :app-wall:assembleFossDebug` without any private module,
+    proprietary SDK, or secret. Pro/cloud code lives in a private repo and is
+    included only by the `play` flavor in CI. Boundary: `docs/OPEN_SOURCE.md`.
 
 ## Product rules
 

@@ -106,6 +106,10 @@ class ControlServer(
                 .put("display", JSONObject()
                     .put("font_scale", display.fontScale)
                     .put("ui_scale", display.uiScale)
+                    // Native logical panel size: lets the controller build the
+                    // same ratio-locked resolution list the wall offers.
+                    .put("panel_w", context.resources.configuration.screenWidthDp)
+                    .put("panel_h", context.resources.configuration.screenHeightDp)
                     .put("language", display.language)
                     .put("timezone", display.timezone)
                     .put("clock_24", display.clock24)

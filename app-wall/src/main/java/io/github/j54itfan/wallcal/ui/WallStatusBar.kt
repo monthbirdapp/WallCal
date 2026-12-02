@@ -108,11 +108,21 @@ fun WallStatusBar(
             // the mode switch and icons sideways. Not worth the width on a phone.
             if (!compact) {
                 Box(Modifier.widthIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
-                    WeatherText(
-                        prefs = prefs,
-                        weather = currentWeather,
-                        fontSize = (AppType.DISPLAY * fontScale).sp,
-                    )
+                    if (refreshing) {
+                        // First load and manual refreshes both land here; the
+                        // grid keeps its previous content while this shows.
+                        Text(
+                            stringResource(R.string.sync_in_progress),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        WeatherText(
+                            prefs = prefs,
+                            weather = currentWeather,
+                            fontSize = (AppType.DISPLAY * fontScale).sp,
+                        )
+                    }
                 }
                 Spacer(Modifier.width(Spacing.xl))
             }

@@ -455,6 +455,16 @@ private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
 private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
     st.display?.let { d ->
         SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
+            if (d.panelW > 0 && d.panelH > 0) {
+                // Same ratio-locked mode list the wall shows, built from the
+                // panel size it reports — the phone can resize the wall too.
+                io.github.monthbirdapp.wallcal.ui.DisplaySizeChips(
+                    panelWidthDp = d.panelW,
+                    panelHeightDp = d.panelH,
+                    uiScale = d.uiScale,
+                    onChange = { vm.setDisplay("ui_scale" to it) },
+                )
+            }
             SettingLabel(stringResource(R.string.clock))
             SettingChipRow(
                 options = listOf(

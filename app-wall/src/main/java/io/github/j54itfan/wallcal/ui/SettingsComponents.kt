@@ -270,3 +270,43 @@ fun SettingsNavRow(
         }
     }
 }
+
+/**
+ * OS-style display-size picker, shared by the wall's own settings and the
+ * controller. [panelWidthDp]/[panelHeightDp] are the *native* logical size of
+ * the wall panel; the list is derived from its aspect ratio, so a 16:10 wall
+ * only offers 16:10 modes.
+ */
+@Composable
+fun DisplaySizeChips(
+    panelWidthDp: Int,
+    panelHeightDp: Int,
+    uiScale: String,
+    onChange: (String) -> Unit,
+) {
+    val presets = androidx.compose.runtime.remember(panelWidthDp, panelHeightDp) {
+        io.github.monthbirdapp.wallcal.data.DisplayScale.presets(panelWidthDp, panelHeightDp)
+    }
+    val selected = io.github.monthbirdapp.wallcal.data.DisplayScale
+        .formatScale(io.github.monthbirdapp.wallcal.data.DisplayScale.parseScale(uiScale))
+    val options = buildList {
+        presets.forEach {
+            add(ChipOption(io.github.monthbirdapp.wallcal.data.DisplayScale.formatScale(it.scale), it.label))
+        }
+        // A stored scale can predate this list (mode pruned, different panel):
+        // show it as the active mode instead of leaving nothing selected.
+        if (none { it.value == selected }) {
+            val scale = io.github.monthbirdapp.wallcal.data.DisplayScale.parseScale(uiScale)
+            val w = (panelWidthDp / scale).toInt()
+            val h = (panelHeightDp / scale).toInt()
+            add(0, ChipOption(selected, "$w × $h"))
+        }
+    }
+    SettingLabel(stringResource(R.string.display_size))
+    SettingChipRow(options = options, selected = selected, onSelect = onChange)
+    io.github.monthbirdapp.wallcal.data.DisplayScale
+        .ratioLabel(panelWidthDp, panelHeightDp)
+        ?.let { ratio ->
+            SectionHint(stringResource(R.string.display_size_hint, ratio))
+        }
+}

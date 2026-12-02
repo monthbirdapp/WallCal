@@ -33,7 +33,7 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     private val _selectedDay = MutableStateFlow(LocalDate.now())
     val selectedDay: StateFlow<LocalDate> = _selectedDay.asStateFlow()
 
-    private val _refreshing = MutableStateFlow(false)
+    private val _refreshing = MutableStateFlow(true)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     val keepScreenOn: StateFlow<Boolean> = settings.keepScreenOnFlow
@@ -155,14 +155,24 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
             // Week mode slides by selected day, so its expansion window anchors there.
             val anchor = if (mode == ViewMode.WEEK) YearMonth.from(selected) else m
             flow {
-                emit(emptyList())
+                // No empty emit first: parsing the cached ICS takes seconds on
+                // dense calendars, and blanking the grid mid-load reads as
+                // "all events disappeared". Keep the last value until the new
+                // one is ready.
                 emit(repo.occurrencesFor(anchor, zone))
             }
         }.flatMapLatest { it }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        viewModelScope.launch { repo.refreshAll(force = false) }
+        // The first cache load is a sync the user should see: same indicator
+        // as a manual refresh, and a tick afterwards so the grid redraws with
+        // anything the background refresh just downloaded.
+        viewModelScope.launch {
+            runCatching { repo.refreshAll(force = false) }
+            refreshTick.value = System.currentTimeMillis()
+            _refreshing.value = false
+        }
     }
 
     fun prevMonth() = moveMonth(-1)

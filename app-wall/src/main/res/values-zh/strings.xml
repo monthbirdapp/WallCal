@@ -57,6 +57,7 @@
     <string name="display_language">显示与语言</string>
     <string name="display_size">显示大小</string>
     <string name="display_size_hint">只列出与当前屏幕同比例（%1$s）的档位。数字越小界面越大；字号是另一套独立设置。</string>
+    <string name="sync_in_progress">同步中…</string>
     <string name="font_size">字号</string>
     <string name="font_small">小</string>
     <string name="font_standard">标准</string>

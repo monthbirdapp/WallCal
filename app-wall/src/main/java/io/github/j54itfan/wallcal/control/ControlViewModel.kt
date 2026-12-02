@@ -44,6 +44,9 @@ data class WallDisplay(
     val fontScale: String,
     /** Density multiplier from the wall's display-size picker (1.0 = native). */
     val uiScale: String,
+    /** Native logical panel size (dp); 0 when the wall is an older build. */
+    val panelW: Int = 0,
+    val panelH: Int = 0,
     val language: String,
     val timezone: String,
     val clock24: Boolean,
@@ -222,6 +225,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                         WallDisplay(
                             fontScale = d.optString("font_scale", "1.0"),
                             uiScale = d.optString("ui_scale", "1.0"),
+                            panelW = d.optInt("panel_w", 0),
+                            panelH = d.optInt("panel_h", 0),
                             language = d.optString("language", ""),
                             timezone = d.optString("timezone", ""),
                             clock24 = d.optBoolean("clock_24", true),

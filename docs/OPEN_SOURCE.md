@@ -54,11 +54,13 @@ Rules for closed code:
 | Flavor | Contents | Distribution |
 |---|---|---|
 | `foss` | public code only, no Play Billing | GitHub, F-Droid |
-| `play` | public code + private `monthbird-pro` included build | Google Play |
+| `play` | public code + private `com.monthbird:pro` artifact (source substitution in local dev) | Google Play |
 
 `assembleFossDebug` is the contract. `play` assembly happens only in CI with
 the private repo checked out alongside; the public `settings.gradle.kts` must
 tolerate the module being absent.
+
+Mechanics, keys and release flow: `PRO_MODULE.md`.
 
 ## Never in the public repo
 

@@ -1,0 +1,8 @@
+# Copy to config/keys.properties (gitignored) and fill real values.
+# Never commit the real file. CI writes it from GitHub Secrets at build time.
+#
+# Missing file: foss builds still work; play release tasks fail with a clear
+# message instead of shipping an unsigned or unlicensed build.
+
+play.billing.enabled=true
+cloud.api.base=https://api.monthbird.com

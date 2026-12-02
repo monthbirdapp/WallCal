@@ -1,0 +1,7 @@
+# Copy to config/channel.properties (gitignored).
+# Per-channel overrides. Channel = distribution target, not a product flavor.
+
+channel.foss.appId=com.monthbird.app
+channel.play.appId=com.monthbird.app
+channel.foss.updateUrl=
+channel.play.updateUrl=

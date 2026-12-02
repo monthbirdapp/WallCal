@@ -22,3 +22,10 @@ testdata/
 
 # Cloudflare Pages CLI cache
 .wrangler/
+
+# Local channel config and signing material (examples are committed)
+config/keys.properties
+config/channel.properties
+config/keystore.properties
+*.jks
+*.keystore

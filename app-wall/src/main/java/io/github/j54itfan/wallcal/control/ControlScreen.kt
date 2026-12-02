@@ -350,26 +350,27 @@ private fun PublishedDeviceSections(
     note: String,
     onNote: (String) -> Unit,
 ) {
-    // Tablets get two columns: status and screensaver on the left, display,
-    // subscriptions and notes on the right. One column of 720dp left half the
-    // screen empty and made every section a long scroll.
+    // Tablets get two columns, split by meaning rather than by list order:
+    // left is how the wall behaves (device + display), right is what it shows
+    // (screensaver + subscriptions + notes). Both columns also end up close
+    // to the same height, which the earlier device|screensaver split did not.
     val wide = LocalConfiguration.current.screenWidthDp >= 960
     if (wide) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 DeviceSection(st, vm)
-                ScreensaverSection(st, vm)
+                DisplaySection(st, vm)
             }
             Column(Modifier.weight(1f)) {
-                DisplaySection(st, vm)
+                ScreensaverSection(st, vm)
                 FeedsSection(st, newUrl, onNewUrl, vm)
                 MessageSection(note, onNote, vm)
             }
         }
     } else {
         DeviceSection(st, vm)
-        ScreensaverSection(st, vm)
         DisplaySection(st, vm)
+        ScreensaverSection(st, vm)
         FeedsSection(st, newUrl, onNewUrl, vm)
         MessageSection(note, onNote, vm)
     }

@@ -48,6 +48,10 @@ fun rememberNow(zone: java.time.ZoneId, intervalMs: Long = 15_000): LocalDateTim
 fun dateText(date: java.time.LocalDate, locale: Locale = Locale.getDefault()): String =
     date.format(DateTimeFormatter.ofPattern("yyyy/M/d (EEEE)", locale))
 
+/** "10/17 Fri" — the status bar when the screen is too narrow for the year. */
+fun compactDateText(date: java.time.LocalDate, locale: Locale = Locale.getDefault()): String =
+    date.format(DateTimeFormatter.ofPattern("M/d EEE", locale))
+
 /** "Friday, October 17" — the screensaver's longer form. */
 fun longDateText(date: java.time.LocalDate, locale: Locale = Locale.getDefault()): String =
     date.dayOfWeek.getDisplayName(TextStyle.FULL, locale) + ", " +

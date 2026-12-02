@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -87,7 +88,9 @@ fun CalendarScreen(
     // landscape phone is narrow and must stay single-column.
     val widthDp = LocalConfiguration.current.screenWidthDp
     val twoPane = widthDp >= 960
-    val listWidth = if (widthDp >= 1600) 360.dp else 320.dp
+    // The list keeps roughly a quarter of a wide screen; on 1080p-and-up
+    // panels 320dp left titles truncated while the grid was enormous.
+    val listWidth = if (widthDp >= 1600) 420.dp else 320.dp
 
     // Event detail: tapping an occurrence in the day agenda opens the sheet.
     val detailState = androidx.compose.runtime.remember {
@@ -457,46 +460,77 @@ private fun DayList(
                 }
             } else {
                 // Agenda body scrolls: a busy day must not strand events
-                // outside a fixed-height panel.
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = Spacing.s),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    occurrences.forEach { occ ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 44.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onEventClick(occ) }
-                                .padding(vertical = Spacing.xs),
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(6.dp)
-                                    .background(feedColor(occ.feedIndex), CircleShape)
-                            )
-                            Spacer(Modifier.width(Spacing.s))
-                            Text(
-                                timePrefix(occ, prefs) + occ.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (occ.reminderMinutes.isNotEmpty()) {
-                                Spacer(Modifier.width(Spacing.xs))
-                                Icon(
-                                    WallIcons.Bell,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp),
+                // outside a fixed-height panel. A soft fade at whichever edge
+                // still has content says "there is more" without a scrollbar.
+                val scroll = rememberScrollState()
+                Box(Modifier.weight(1f)) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scroll)
+                            .padding(bottom = Spacing.s),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        occurrences.forEach { occ ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onEventClick(occ) }
+                                    .padding(vertical = Spacing.xs),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(6.dp)
+                                        .background(feedColor(occ.feedIndex), CircleShape)
                                 )
+                                Spacer(Modifier.width(Spacing.s))
+                                Text(
+                                    timePrefix(occ, prefs) + occ.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (occ.reminderMinutes.isNotEmpty()) {
+                                    Spacer(Modifier.width(Spacing.xs))
+                                    Icon(
+                                        WallIcons.Bell,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
                             }
                         }
+                    }
+                    val surface = MaterialTheme.colorScheme.surface
+                    if (scroll.canScrollBackward) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(24.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(surface, surface.copy(alpha = 0f))
+                                    )
+                                )
+                        )
+                    }
+                    if (scroll.canScrollForward) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(24.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(surface.copy(alpha = 0f), surface)
+                                    )
+                                )
+                        )
                     }
                 }
             }

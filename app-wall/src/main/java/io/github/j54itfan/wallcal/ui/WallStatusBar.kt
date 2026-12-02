@@ -28,8 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,12 @@ fun WallStatusBar(
     val now = rememberNow(prefs.zone)
     LaunchedEffect(prefs) { weather.refreshIfNeeded() }
 
+    // A phone-turned-wall has ~390dp: the fixed weather slot and long date
+    // left the date Text zero width, so it wrapped one character per line and
+    // grew the bar to half the screen. Below 600dp the bar keeps only what it
+    // needs: short date, clock, mode switch, icons.
+    val compact = LocalConfiguration.current.screenWidthDp < 600
+
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(
             Modifier
@@ -79,9 +87,11 @@ fun WallStatusBar(
             // Editorial clock block: small muted date over a solid time.
             Column(Modifier.weight(1f)) {
                 Text(
-                    dateText(now.toLocalDate()),
+                    if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     prefs.timeText(now),
@@ -90,19 +100,22 @@ fun WallStatusBar(
                     // Title role (18–22sp): a 27sp clock competes with the
                     // month name instead of leading the bar.
                     fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
+                    maxLines = 1,
                 )
             }
 
             // Fixed slot: without a city the bar must not collapse and pull
-            // the mode switch and icons sideways.
-            Box(Modifier.widthIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
-                WeatherText(
-                    prefs = prefs,
-                    weather = currentWeather,
-                    fontSize = (AppType.DISPLAY * fontScale).sp,
-                )
+            // the mode switch and icons sideways. Not worth the width on a phone.
+            if (!compact) {
+                Box(Modifier.widthIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
+                    WeatherText(
+                        prefs = prefs,
+                        weather = currentWeather,
+                        fontSize = (AppType.DISPLAY * fontScale).sp,
+                    )
+                }
+                Spacer(Modifier.width(Spacing.xl))
             }
-            Spacer(Modifier.width(Spacing.xl))
 
             // Flat mode switch: accent for the active side, no pill fills.
             listOf(
@@ -114,7 +127,7 @@ fun WallStatusBar(
                     Modifier
                         .heightIn(min = 44.dp)
                         .clickable { vm.setViewMode(mode) }
-                        .padding(horizontal = Spacing.m),
+                        .padding(horizontal = if (compact) Spacing.s else Spacing.m),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -123,6 +136,7 @@ fun WallStatusBar(
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                     )
                 }
             }

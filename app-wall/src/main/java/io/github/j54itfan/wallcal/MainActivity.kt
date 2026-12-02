@@ -95,6 +95,10 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
                 androidx.core.os.LocaleListCompat.forLanguageTags(storedLanguage)
             )
         }
+        // Edge-to-edge first: as the default HOME the window otherwise keeps
+        // the status-bar strip even after the bars are hidden, leaving a blank
+        // 24dp band above the calendar.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
         setContent {
             WallCalScreen()
@@ -112,6 +116,19 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
         controller.systemBarsBehavior =
             androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        // When this app is the default HOME, SystemUI re-shows the status bar
+        // on the home task after the insets-controller hide has been applied.
+        // The legacy flags are what kiosk devices set as HOME use; both paths
+        // together keep the wall edge-to-edge across a reboot.
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
     }
 }
 
@@ -413,22 +430,32 @@ private fun SettingsScreen(
             Column(
                 Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
             ) {
-                Row(Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        FeedsScreen(vm)
-                        DisplaySettings(vm)
-                        RemindersSwitch(reminders) { vm.setReminders(it) }
-                        ScreensaverCard(vm)
-                        Spacer(Modifier.height(Spacing.l))
-                    }
-                    Column(Modifier.weight(1f)) {
-                        MessagesSection(vm)
-                        WeatherCard(vm)
-                        DeviceSection(vm)
-                        RoleFooter(role) { vm.clearRole() }
-                        PairingCard()
-                        CrashCard(vm)
-                        Spacer(Modifier.height(Spacing.l))
+                // Cap the pair on TV-class widths (1920dp+): two 960dp columns
+                // stretched every row across the room instead of reading as a
+                // settings page. Below the cap this Box changes nothing.
+                Box(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier
+                            .widthIn(max = 1400.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            FeedsScreen(vm)
+                            DisplaySettings(vm)
+                            RemindersSwitch(reminders) { vm.setReminders(it) }
+                            ScreensaverCard(vm)
+                            Spacer(Modifier.height(Spacing.l))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            MessagesSection(vm)
+                            WeatherCard(vm)
+                            DeviceSection(vm)
+                            RoleFooter(role) { vm.clearRole() }
+                            PairingCard()
+                            CrashCard(vm)
+                            Spacer(Modifier.height(Spacing.l))
+                        }
                     }
                 }
             }

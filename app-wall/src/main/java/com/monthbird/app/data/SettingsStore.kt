@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "monthbird")
@@ -49,6 +50,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_SS_MODE = stringPreferencesKey("ss_mode")
         private val KEY_SS_IDLE_MIN = intPreferencesKey("ss_idle_min")
         private val KEY_LOCAL_EVENTS = stringPreferencesKey("local_events")
+        private val KEY_UNIT_ID = stringPreferencesKey("unit_id")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -251,6 +253,19 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setRole(role: String) {
         context.dataStore.edit { it[KEY_ROLE] = role }
+    }
+
+    /**
+     * Stable identity of this wall unit, generated once. Controllers use it to
+     * address the unit across transports (LAN, tunnel) instead of relying on
+     * an IP that changes with the network.
+     */
+    suspend fun unitId(): String {
+        val existing = context.dataStore.data.map { it[KEY_UNIT_ID] }.first()
+        if (!existing.isNullOrBlank()) return existing
+        val generated = java.util.UUID.randomUUID().toString()
+        context.dataStore.edit { it[KEY_UNIT_ID] = generated }
+        return generated
     }
 
     suspend fun setReminders(enabled: Boolean) {

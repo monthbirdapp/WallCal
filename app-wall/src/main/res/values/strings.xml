@@ -149,6 +149,8 @@
     <string name="message_board_empty">Notes from phone controllers appear here and on the screensaver.</string>
     <string name="device_section">Device</string>
     <string name="status_connected">Connected</string>
+    <string name="via_lan">direct</string>
+    <string name="via_tunnel">via tunnel</string>
     <string name="status_offline">Offline</string>
     <string name="not_connected">Not connected to the wall calendar.</string>
     <string name="status_failed">Can’t reach this wall calendar. Make sure both devices are on the same Wi-Fi.</string>

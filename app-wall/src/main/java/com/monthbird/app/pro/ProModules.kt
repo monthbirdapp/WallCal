@@ -2,6 +2,7 @@ package com.monthbird.app.pro
 
 import com.monthbird.app.pro.api.LicenseRepository
 import com.monthbird.app.pro.api.ProModule
+import com.monthbird.app.pro.api.TunnelProvider
 import java.util.ServiceLoader
 
 /**
@@ -26,6 +27,12 @@ object ProModules {
     val license: LicenseRepository by lazy {
         module?.licenseRepository() ?: NoProModule.licenseRepository()
     }
+
+    /**
+     * Embedded fabric client, when this build ships one. Null in the open
+     * build: the controller then only offers LAN and manual endpoints.
+     */
+    val tunnel: TunnelProvider? get() = module?.tunnelProvider()
 }
 
 private object NoProModule {

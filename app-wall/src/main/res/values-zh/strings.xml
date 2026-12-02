@@ -149,6 +149,8 @@
     <string name="message_board_empty">手机控制端发来的留言会显示在这里和屏保上。</string>
     <string name="device_section">设备</string>
     <string name="status_connected">已连接</string>
+    <string name="via_lan">直连</string>
+    <string name="via_tunnel">隧道</string>
     <string name="status_offline">未连接</string>
     <string name="not_connected">未连接挂墙日历。</string>
     <string name="status_failed">连不上这台挂历，请确认两台设备在同一个 Wi-Fi 下。</string>

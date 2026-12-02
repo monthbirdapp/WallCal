@@ -87,6 +87,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val message by vm.message.collectAsState()
     val notice by vm.notice.collectAsState()
     val online by vm.online.collectAsState()
+    val endpoint by vm.endpoint.collectAsState()
     var newUrl by remember { mutableStateOf("") }
     var manualHost by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -117,6 +118,19 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
             }
         } else {
             SettingsHeader(title = current.name, onBack = { vm.clearSelection() }) {
+                if (online) {
+                    endpoint?.let { ep ->
+                        Text(
+                            stringResource(
+                                if (ep.kind == EndpointKind.TUNNEL) R.string.via_tunnel
+                                else R.string.via_lan
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.xs),
+                        )
+                    }
+                }
                 ConnectionChip(online, connected = true)
                 // Offline, the header action is a reconnect, not a device
                 // refresh: a refresh POST would be refused by the guard.

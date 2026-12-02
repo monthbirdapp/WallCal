@@ -96,6 +96,7 @@ class ControlServer(
         }
         val body = JSONObject()
             .put("protocol_version", 0)
+            .put("unit_id", runBlocking { settings.unitId() })
             .put("revision", currentRevision())
             .put("reported", JSONObject()
                 .put("keep_screen_on", keepScreenOn)

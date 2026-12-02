@@ -6,7 +6,12 @@ import android.net.nsd.NsdServiceInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.monthbird.app.data.LocalEvent
+import com.monthbird.app.pro.ProModules
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,12 +25,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-data class WallDevice(val name: String, val host: String, val port: Int) {
+data class WallDevice(
+    val name: String,
+    val host: String,
+    val port: Int,
+    /** Stable wall identity reported by `/status`; null until first contact. */
+    val unitId: String? = null,
+) {
     val baseUrl: String get() = "http://$host:$port"
 }
 
 data class DeviceStatus(
     val revision: Long,
+    /** Stable wall identity; null on older wall builds. */
+    val unitId: String? = null,
     val keepScreenOn: Boolean,
     val brightness: Int,
     val viewMode: String,
@@ -70,6 +83,16 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
+
+    /**
+     * Endpoint probes need to fail fast: the tunnel candidate only starts
+     * after the LAN head start, so a five-second connect timeout on a stale
+     * LAN address would dominate the whole connect.
+     */
+    private val probeClient = OkHttpClient.Builder()
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(3, TimeUnit.SECONDS)
+        .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private val _devices = MutableStateFlow<List<WallDevice>>(emptyList())
@@ -92,6 +115,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     private val _online = MutableStateFlow(false)
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
+    /** Path that currently reaches the wall (LAN or tunnel); null before a probe wins. */
+    private val _endpoint = MutableStateFlow<WallEndpoint?>(null)
+    val endpoint: StateFlow<WallEndpoint?> = _endpoint.asStateFlow()
+
     private var nsdManager: NsdManager? = null
     private val discovered = LinkedHashMap<String, WallDevice>()
 
@@ -106,14 +133,25 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             val arr = JSONArray(prefs.getString(BOUND_KEY, "[]") ?: "[]")
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
-                WallDevice(o.getString("name"), o.getString("host"), o.getInt("port"))
+                WallDevice(
+                    name = o.getString("name"),
+                    host = o.getString("host"),
+                    port = o.getInt("port"),
+                    unitId = o.optString("unit_id").takeIf { it.isNotBlank() },
+                )
             }
         }.getOrDefault(emptyList())
 
     private fun saveBoundDevices(devices: List<WallDevice>) {
         runCatching {
             val arr = JSONArray()
-            devices.forEach { arr.put(JSONObject().put("name", it.name).put("host", it.host).put("port", it.port)) }
+            devices.forEach { d ->
+                arr.put(JSONObject()
+                    .put("name", d.name)
+                    .put("host", d.host)
+                    .put("port", d.port)
+                    .put("unit_id", d.unitId ?: ""))
+            }
             getApplication<android.app.Application>()
                 .getSharedPreferences(BOUND_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(BOUND_KEY, arr.toString()).apply()
@@ -124,7 +162,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     fun bind(host: String, port: Int, name: String = host) {
         val (h, p) = parseHostPort(host, port, DEFAULT_PORT)
         if (h.isEmpty()) return
-        val device = WallDevice(if (name == host) h else name, h, p)
+        // Rebinding the same address keeps the wall identity learned earlier.
+        val known = _boundDevices.value.firstOrNull { it.host == h && it.port == p }
+        val device = WallDevice(if (name == host) h else name, h, p, known?.unitId)
         val updated = listOf(device) + _boundDevices.value.filter {
             it.host != device.host || it.port != device.port
         }
@@ -134,6 +174,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         // A newly bound device must never inherit the previous one's status.
         _status.value = null
         _online.value = false
+        _endpoint.value = null
         refreshStatus()
     }
 
@@ -190,70 +231,124 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         // Repair entries saved by older builds that stored "host:port" as host.
         val (h, p) = parseHostPort(device.host, device.port, DEFAULT_PORT)
         _selected.value = if (h == device.host && p == device.port) device
-        else WallDevice(device.name, h, p)
+        else device.copy(host = h, port = p)
         // Never show another device's stale status under this device's name.
         _status.value = null
         _online.value = false
+        _endpoint.value = null
         refreshStatus()
     }
 
     fun clearSelection() {
         _selected.value = null
         _status.value = null
+        _endpoint.value = null
     }
 
     fun refreshStatus() {
         val device = _selected.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                get("${device.baseUrl}/status")
-            }.onSuccess { body ->
-                // A slow reply for a device the user already left must not
-                // paint itself over the newly selected one.
-                if (_selected.value != device) return@onSuccess
-                _online.value = true
-                _message.value = null
-                val reported = body.getJSONObject("reported")
-                _status.value = DeviceStatus(
-                    revision = body.getLong("revision"),
-                    keepScreenOn = reported.getBoolean("keep_screen_on"),
-                    brightness = reported.optInt("brightness", 100),
-                    viewMode = reported.optString("view_mode", "month"),
-                    remindersEnabled = reported.optBoolean("reminders_enabled", true),
-                    feeds = reported.getJSONArray("feeds").let { arr ->
-                        (0 until arr.length()).map { arr.getString(it) }
-                    },
-                    lastSync = reported.getLong("last_sync"),
-                    screensaver = reported.optBoolean("screensaver", false),
-                    screensaverIdleMin = reported.optInt("screensaver_idle_min", 5),
-                    screensaverIntervalS = reported.optInt("screensaver_interval_s", 300),
-                    screensaverMode = reported.optString("screensaver_mode", "sequence"),
-                    screensaverPhotos = reported.optInt("screensaver_photos", 0),
-                    localEvents = reported.optJSONArray("local_events")?.let { arr ->
-                        (0 until arr.length()).mapNotNull { i ->
-                            arr.optJSONObject(i)?.let(LocalEvent::fromJson)
-                        }
-                    } ?: emptyList(),
-                    display = reported.optJSONObject("display")?.let { d ->
-                        WallDisplay(
-                            fontScale = d.optString("font_scale", "1.0"),
-                            uiScale = d.optString("ui_scale", "1.0"),
-                            panelW = d.optInt("panel_w", 0),
-                            panelH = d.optInt("panel_h", 0),
-                            language = d.optString("language", ""),
-                            timezone = d.optString("timezone", ""),
-                            clock24 = d.optBoolean("clock_24", true),
-                            weekStart = d.optString("week_start", ""),
-                            tempUnit = d.optString("temp_unit", "C"),
-                        )
-                    },
-                )
-            }.onFailure {
-                if (_selected.value != device) return@onFailure
-                // The offline block in the UI explains it; a raw OkHttp
-                // message here would leak engineering text to the user.
-                _online.value = false
+            // Reuse the working path; only re-run the LAN/tunnel race when
+            // there is none or the previous one stopped answering.
+            val active = _endpoint.value
+            val hit = active?.let { endpoint ->
+                runCatching { ProbeHit(endpoint, getWith(client, "${endpoint.baseUrl}/status")) }.getOrNull()
+            } ?: resolve(device)
+            if (hit == null) {
+                if (_selected.value == device) {
+                    _online.value = false
+                    _endpoint.value = null
+                }
+                return@launch
             }
+            // A slow reply for a device the user already left must not paint
+            // itself over the newly selected one.
+            if (_selected.value != device) return@launch
+            _endpoint.value = hit.endpoint
+            applyStatus(device, hit.body)
+        }
+    }
+
+    private data class ProbeHit(val endpoint: WallEndpoint, val body: JSONObject)
+
+    /**
+     * LAN first with a short head start; the tunnel candidate only starts if
+     * LAN has not answered by then. First successful `/status` wins, so a
+     * reachable LAN address always beats the tunnel.
+     */
+    private suspend fun resolve(device: WallDevice): ProbeHit? = coroutineScope {
+        val lan = WallEndpoint(device.host, device.port, EndpointKind.LAN)
+        val tunnel = EndpointPolicy.tunnelEndpoint(
+            runCatching { ProModules.tunnel?.endpointFor(device.unitId ?: device.host) }.getOrNull()
+        )
+        val winner = CompletableDeferred<ProbeHit?>()
+        val probes = EndpointPolicy.candidates(lan, tunnel).map { endpoint ->
+            launch {
+                if (endpoint.kind == EndpointKind.TUNNEL) {
+                    delay(EndpointPolicy.LAN_HEAD_START_MS)
+                    if (winner.isCompleted) return@launch
+                }
+                val body = runCatching { getWith(probeClient, "${endpoint.baseUrl}/status") }.getOrNull()
+                if (body != null) winner.complete(ProbeHit(endpoint, body))
+            }
+        }
+        launch {
+            probes.forEach { it.join() }
+            if (!winner.isCompleted) winner.complete(null)
+        }
+        winner.await()
+    }
+
+    private fun applyStatus(device: WallDevice, body: JSONObject) {
+        _online.value = true
+        _message.value = null
+        val reported = body.getJSONObject("reported")
+        val unitId = body.optString("unit_id").takeIf { it.isNotBlank() }
+        _status.value = DeviceStatus(
+            revision = body.getLong("revision"),
+            unitId = unitId,
+            keepScreenOn = reported.getBoolean("keep_screen_on"),
+            brightness = reported.optInt("brightness", 100),
+            viewMode = reported.optString("view_mode", "month"),
+            remindersEnabled = reported.optBoolean("reminders_enabled", true),
+            feeds = reported.getJSONArray("feeds").let { arr ->
+                (0 until arr.length()).map { arr.getString(it) }
+            },
+            lastSync = reported.getLong("last_sync"),
+            screensaver = reported.optBoolean("screensaver", false),
+            screensaverIdleMin = reported.optInt("screensaver_idle_min", 5),
+            screensaverIntervalS = reported.optInt("screensaver_interval_s", 300),
+            screensaverMode = reported.optString("screensaver_mode", "sequence"),
+            screensaverPhotos = reported.optInt("screensaver_photos", 0),
+            localEvents = reported.optJSONArray("local_events")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let(LocalEvent::fromJson)
+                }
+            } ?: emptyList(),
+            display = reported.optJSONObject("display")?.let { d ->
+                WallDisplay(
+                    fontScale = d.optString("font_scale", "1.0"),
+                    uiScale = d.optString("ui_scale", "1.0"),
+                    panelW = d.optInt("panel_w", 0),
+                    panelH = d.optInt("panel_h", 0),
+                    language = d.optString("language", ""),
+                    timezone = d.optString("timezone", ""),
+                    clock24 = d.optBoolean("clock_24", true),
+                    weekStart = d.optString("week_start", ""),
+                    tempUnit = d.optString("temp_unit", "C"),
+                )
+            },
+        )
+        // Learn the wall identity once and persist it: it is what the tunnel
+        // provider uses to hand back a local endpoint.
+        if (unitId != null && unitId != device.unitId) {
+            val updated = device.copy(unitId = unitId)
+            if (_selected.value == device) _selected.value = updated
+            val list = _boundDevices.value.map {
+                if (it.host == device.host && it.port == device.port) updated else it
+            }
+            _boundDevices.value = list
+            saveBoundDevices(list)
         }
     }
 
@@ -337,9 +432,11 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 return@launch
             }
             val mime = app.contentResolver.getType(uri) ?: "image/jpeg"
+            val baseUrl = (_endpoint.value
+                ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
             runCatching {
                 val request = Request.Builder()
-                    .url("${device.baseUrl}/photo")
+                    .url("$baseUrl/photo")
                     .post(bytes.toRequestBody(mime.toMediaType()))
                     .build()
                 client.newCall(request).execute().use { resp ->
@@ -421,9 +518,11 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
+            val baseUrl = (_endpoint.value
+                ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
             runCatching {
                 val request = Request.Builder()
-                    .url("${device.baseUrl}$path")
+                    .url("$baseUrl$path")
                     .post(body.toString().toRequestBody(jsonType))
                     .build()
                 client.newCall(request).execute().use { resp ->
@@ -437,15 +536,16 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             }.onFailure {
                 if (_selected.value != device) return@onFailure
                 _online.value = false
+                _endpoint.value = null
                 _message.value = getApplication<android.app.Application>()
                     .getString(com.monthbird.app.R.string.not_connected)
             }
         }
     }
 
-    private fun get(url: String): JSONObject {
+    private fun getWith(http: OkHttpClient, url: String): JSONObject {
         val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use { resp ->
+        http.newCall(request).execute().use { resp ->
             check(resp.isSuccessful) { "HTTP ${resp.code}" }
             return JSONObject(resp.body?.string() ?: "{}")
         }

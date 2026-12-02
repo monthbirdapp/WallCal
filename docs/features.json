@@ -758,11 +758,34 @@
         "control/ControlViewModel.kt",
         "control/ControlScreen.kt"
       ],
-      "protocol": [],
+      "protocol": [
+        "status"
+      ],
       "strings": [
         "status_connected",
-        "not_connected"
-      ]
+        "not_connected",
+        "via_lan",
+        "via_tunnel"
+      ],
+      "acceptance": [
+        "GET /status reports a stable unit_id generated once per wall and persisted across restarts.",
+        "The controller tries LAN first and starts the tunnel endpoint only after a short head start; the first endpoint that answers /status wins.",
+        "The winning endpoint is reused for subsequent requests; if it stops answering, the next refresh re-runs the LAN/tunnel race.",
+        "The header shows the active path (via Wi-Fi / via tunnel) only while connected.",
+        "With no tunnel provider compiled in, the controller still works against LAN or a manual host:port entry."
+      ],
+      "tests": [
+        "app-wall/src/test/java/com/monthbird/app/control/EndpointTest.kt",
+        "app-wall/src/test/java/com/monthbird/app/control/HostPortTest.kt"
+      ],
+      "platforms": {
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      }
     },
     {
       "id": "mirror_sync",

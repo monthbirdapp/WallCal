@@ -56,8 +56,13 @@ would later unlock behind a `LicenseRepository` (interface already in place).
 Android Studio or Gradle 8.14.3+, JDK 17, Android SDK 36. `minSdk 23`.
 
 ```
-./gradlew :app-wall:assembleDebug
+./gradlew :app-wall:assembleFossDebug
+# APK: app-wall/build/outputs/apk/foss/debug/app-wall-foss-debug.apk
 ```
+
+`foss` is the open channel: no Billing, no closed code. `play` adds the
+private `com.monthbird:pro` artifact only when `MONTHBIRD_PRO_DIR` is set (or
+`-PwithPro=true`); see `docs/PRO_MODULE.md`.
 
 ## Docs
 

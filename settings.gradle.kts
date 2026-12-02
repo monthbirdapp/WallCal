@@ -28,4 +28,12 @@ dependencyResolutionManagement {
 
 rootProject.name = "Monthbird"
 include(":core")
+include(":pro-api")
 include(":app-wall")
+
+// Optional closed module. Public clones never set this, so nothing is required
+// and no private path or URL is committed. When set, Gradle substitutes the
+// com.monthbird:pro coordinate with this source build.
+System.getenv("MONTHBIRD_PRO_DIR")?.let(::File)?.takeIf {
+    it.resolve("settings.gradle.kts").exists()
+}?.let { includeBuild(it) }

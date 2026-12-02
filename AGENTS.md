@@ -80,10 +80,12 @@ Modules:
 
 ```
 ./gradlew :core:test                        # conformance vectors + parser tests
-./gradlew :app-wall:assembleDebug           # single app (both roles)
+./gradlew :app-wall:assembleFossDebug       # open channel: no Pro, no Billing
+./gradlew :app-wall:assemblePlayDebug       # store channel (Pro only if wired)
+./gradlew :app-wall:verifyFossPurity        # fail if foss pulls closed code
 ./gradlew verifyFeatures                    # catalog vs code/strings/protocol
 ./gradlew genManual                         # regenerate MANUAL.* + FeatureTiers
-adb install -r app-wall/build/outputs/apk/debug/app-wall-debug.apk
+adb install -r app-wall/build/outputs/apk/foss/debug/app-wall-foss-debug.apk
 ```
 
 ## Debugging notes (learned the hard way)

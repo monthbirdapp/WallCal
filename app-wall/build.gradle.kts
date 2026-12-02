@@ -4,6 +4,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Closed Pro code is optional: present only when the private source tree is
+// wired in (local dev via MONTHBIRD_PRO_DIR, release CI via checkout) or when
+// -PwithPro=true points at a published com.monthbird:pro artifact.
+val proEnabled = System.getenv("MONTHBIRD_PRO_DIR") != null ||
+    providers.gradleProperty("withPro").orNull == "true"
+val proVersion = providers.gradleProperty("proVersion").orNull ?: "0.0.0"
+
 android {
     namespace = "com.monthbird.app"
     compileSdk = 36
@@ -14,6 +21,14 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        // Fully open build: no Billing, no closed artifact, ever.
+        create("foss") { dimension = "channel" }
+        // Store build: may include com.monthbird:pro when proEnabled.
+        create("play") { dimension = "channel" }
     }
 
     buildTypes {
@@ -37,6 +52,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -58,6 +74,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(project(":core"))
+    // Stable seam between the open app and the closed Pro module.
+    implementation(project(":pro-api"))
 
     // LAN control surface: minimal embedded HTTP server (pad side)
     implementation("org.nanohttpd:nanohttpd:2.3.1")
@@ -67,6 +85,12 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     testImplementation("junit:junit:4.13.2")
+
+    // Only the store channel can ever see the closed artifact, and only when
+    // the private build is actually wired in.
+    if (proEnabled) {
+        "playImplementation"("com.monthbird:pro:$proVersion")
+    }
 }
 
 // Feature catalog guard: docs/features.json must match the code
@@ -84,4 +108,23 @@ tasks.register<Exec>("genManual") {
     description = "Generates docs/MANUAL.*.md and FeatureTiers.kt from docs/features.json"
     workingDir = rootDir
     commandLine("python", "-I", "tools/gen_manual.py")
+}
+
+// Mechanical guarantee that the open channel never pulls closed code.
+tasks.register("verifyFossPurity") {
+    group = "verification"
+    description = "Fails if the foss runtime classpath contains Pro or Billing code"
+    doLast {
+        val classpath = configurations.findByName("fossReleaseRuntimeClasspath")
+            ?: error("fossReleaseRuntimeClasspath missing; check the channel flavors")
+        val forbidden = classpath.incoming.resolutionResult.allComponents
+            .mapNotNull { it.moduleVersion?.let { m -> "${m.group}:${m.name}" } }
+            .filter {
+                it.startsWith("com.monthbird:pro") ||
+                    it.startsWith("com.android.billingclient")
+            }
+            .distinct()
+        check(forbidden.isEmpty()) { "foss build pulled closed code: $forbidden" }
+        println("foss purity OK: no Pro or Billing modules on the classpath")
+    }
 }

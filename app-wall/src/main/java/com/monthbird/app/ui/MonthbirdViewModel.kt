@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.monthbird.app.data.IcsRepository
+import com.monthbird.app.data.LocalEvent
+import com.monthbird.app.data.LocalEvents
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.data.ViewMode
 import com.monthbird.app.ics.Occurrence
@@ -145,13 +147,26 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     private val refreshTick = MutableStateFlow(0L)
 
+    val localEvents: StateFlow<List<LocalEvent>> = settings.localEventsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Nearest birthday/anniversary (today = 0 days). */
+    val nextCountdown: StateFlow<LocalEvents.Countdown?> =
+        combine(settings.localEventsFlow, displayPrefs) { events, prefs ->
+            LocalEvents.nextCountdown(events, LocalDate.now(prefs.zone))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val occurrences: StateFlow<List<Occurrence>> =
-        combine(refreshTick, feeds, month, selectedDay, viewMode, displayPrefs) { args ->
+        combine(
+            refreshTick, feeds, month, selectedDay, viewMode, displayPrefs,
+            settings.localEventsFlow,
+        ) { args ->
             val m = args[2] as YearMonth
             val selected = args[3] as LocalDate
             val mode = args[4] as ViewMode
             val zone = (args[5] as com.monthbird.app.data.DisplayPrefs).zone
+            val local = args[6] as List<LocalEvent>
             // Week mode slides by selected day, so its expansion window anchors there.
             val anchor = if (mode == ViewMode.WEEK) YearMonth.from(selected) else m
             flow {
@@ -159,7 +174,13 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
                 // dense calendars, and blanking the grid mid-load reads as
                 // "all events disappeared". Keep the last value until the new
                 // one is ready.
-                emit(repo.occurrencesFor(anchor, zone))
+                val merged = repo.occurrencesFor(anchor, zone) +
+                    LocalEvents.occurrencesFor(local, anchor, zone)
+                emit(merged.sortedWith(
+                    compareBy<Occurrence> { it.day }
+                        .thenByDescending { it.allDay }
+                        .thenBy { it.startInstant ?: java.time.Instant.EPOCH }
+                ))
             }
         }.flatMapLatest { it }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -293,6 +314,20 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     fun postMessage(text: String) {
         viewModelScope.launch { settings.addMessage(text.trim(), System.currentTimeMillis()) }
+    }
+
+    fun addLocalEvent(event: LocalEvent) {
+        viewModelScope.launch {
+            settings.addLocalEvent(event)
+            refreshTick.value = System.currentTimeMillis()
+        }
+    }
+
+    fun removeLocalEvent(id: String) {
+        viewModelScope.launch {
+            settings.removeLocalEvent(id)
+            refreshTick.value = System.currentTimeMillis()
+        }
     }
 
     fun setFontScale(raw: String) {

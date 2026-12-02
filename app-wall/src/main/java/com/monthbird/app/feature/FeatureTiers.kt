@@ -37,6 +37,9 @@ object FeatureTiers {
         "controller_remote_settings",
         "controller_feeds",
         "controller_connection",
+        "local_events",
+        "countdowns",
+        "photo_push",
     )
 
     val PRO: Set<String> = setOf(

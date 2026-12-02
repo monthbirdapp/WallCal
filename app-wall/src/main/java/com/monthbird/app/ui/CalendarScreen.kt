@@ -46,11 +46,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.monthbird.app.R
+import com.monthbird.app.data.LocalEvents
 import com.monthbird.app.data.ViewMode
 import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Spacing
@@ -81,6 +83,8 @@ fun CalendarScreen(
     val prefs by vm.displayPrefs.collectAsState()
     val feeds by vm.feeds.collectAsState()
     val messages by vm.messages.collectAsState()
+    val localEvents by vm.localEvents.collectAsState()
+    val countdown by vm.nextCountdown.collectAsState()
     // Session-local dismissal for the note strip (the note itself stays).
     var dismissedNoteAt by rememberSaveable { mutableStateOf(-1L) }
 
@@ -115,7 +119,12 @@ fun CalendarScreen(
             Spacer(Modifier.height(Spacing.s))
         }
 
-        if (feeds.isEmpty()) {
+        countdown?.let {
+            CountdownStrip(it)
+            Spacer(Modifier.height(Spacing.s))
+        }
+
+        if (feeds.isEmpty() && localEvents.isEmpty()) {
             // Nothing to show: offer the next step instead of an empty grid.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 SetupCard(onOpenSettings)
@@ -356,6 +365,46 @@ private fun NoteStrip(text: String, onDismiss: () -> Unit) {
                     modifier = Modifier.size(16.dp),
                 )
             }
+        }
+    }
+}
+
+/** Nearest birthday/anniversary, kept to one line so it never crowds the grid. */
+@Composable
+private fun CountdownStrip(countdown: LocalEvents.Countdown) {
+    val relative = if (countdown.days == 0) {
+        stringResource(R.string.countdown_today)
+    } else {
+        pluralStringResource(R.plurals.countdown_days, countdown.days, countdown.days)
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.heightIn(min = 40.dp).padding(horizontal = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.countdown_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Spacer(Modifier.width(Spacing.s))
+            Text(
+                countdown.title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                relative,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
         }
     }
 }

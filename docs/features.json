@@ -7,12 +7,18 @@
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "月视图挂墙日历", "en": "Month wall calendar"},
+      "title": {
+        "zh": "月视图挂墙日历",
+        "en": "Month wall calendar"
+      },
       "desc": {
         "zh": "整月日历铺满屏幕，日期下方最多显示 3 个来源色点，可区分不同订阅。今天与选中日有底色高亮。",
         "en": "The whole month fills the screen; up to three feed-colour dots per day tell subscriptions apart. Today and the selected day are highlighted."
       },
-      "code": ["ui/MonthGridView.kt", "ui/CalendarScreen.kt"],
+      "code": [
+        "ui/MonthGridView.kt",
+        "ui/CalendarScreen.kt"
+      ],
       "protocol": [],
       "strings": [],
       "acceptance": [
@@ -23,7 +29,14 @@
         "Swiping horizontally moves one month and keeps the same day-of-month, clamped to the target month length (never jumps to the 1st).",
         "A month change while the stored selection is outside the visible month leaves no selected cell (selectedDayOfMonth = -1)."
       ],
-      "platforms": {"wall": {"min_api": 23, "input": ["touch"]}},
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
       "tests": [
         "manual: 2560x1600 and 1080x1920 - 5/6-row months, dot overflow, tap selection, swipe keeps day-of-month, TalkBack day buttons"
       ]
@@ -33,70 +46,118 @@
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "周视图", "en": "Week view"},
+      "title": {
+        "zh": "周视图",
+        "en": "Week view"
+      },
       "desc": {
         "zh": "7 列并排显示一周日程，事件按来源色点标识。点事件打开详情。",
         "en": "Seven columns show the week's events with per-feed colour dots. Tap an event to open details."
       },
-      "code": ["ui/WeekView.kt"],
-      "protocol": ["view_mode"],
-      "strings": ["view_week"]
+      "code": [
+        "ui/WeekView.kt"
+      ],
+      "protocol": [
+        "view_mode"
+      ],
+      "strings": [
+        "view_week"
+      ]
     },
     {
       "id": "view_switch",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "月/周切换", "en": "Month/week toggle"},
+      "title": {
+        "zh": "月/周切换",
+        "en": "Month/week toggle"
+      },
       "desc": {
         "zh": "状态栏右侧可随时切换月视图与周视图；切换时自动检查订阅是否需要刷新。手机控制端也能远程切换。",
         "en": "Switch between month and week from the status bar; a stale-check refresh runs on switch. The phone controller can switch remotely."
       },
-      "code": ["ui/WallStatusBar.kt", "ui/MonthbirdViewModel.kt"],
-      "protocol": ["view_mode"],
-      "strings": ["view_month", "view_week"]
+      "code": [
+        "ui/WallStatusBar.kt",
+        "ui/MonthbirdViewModel.kt"
+      ],
+      "protocol": [
+        "view_mode"
+      ],
+      "strings": [
+        "view_month",
+        "view_week"
+      ]
     },
     {
       "id": "swipe_nav",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "滑动与翻页", "en": "Swipe and paging"},
+      "title": {
+        "zh": "滑动与翻页",
+        "en": "Swipe and paging"
+      },
       "desc": {
         "zh": "月视图左右滑动翻月，周视图左右拖动翻周；也可用标题两侧箭头或「今天」回到当前日期。",
         "en": "Swipe the month grid or drag the week columns; the arrows beside the title and Today jump around too."
       },
-      "code": ["ui/MonthGridView.kt", "ui/WeekView.kt", "ui/CalendarScreen.kt"],
+      "code": [
+        "ui/MonthGridView.kt",
+        "ui/WeekView.kt",
+        "ui/CalendarScreen.kt"
+      ],
       "protocol": [],
-      "strings": ["today"]
+      "strings": [
+        "today"
+      ]
     },
     {
       "id": "status_bar",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "自定义状态栏", "en": "Custom status bar"},
+      "title": {
+        "zh": "自定义状态栏",
+        "en": "Custom status bar"
+      },
       "desc": {
         "zh": "顶部常驻：日期与实时时间（跟随时区与 12/24 小时设置）、天气温度、刷新按钮、月/周切换、设置入口。无操作时不打扰日历。",
         "en": "Always on top: date and live time (timezone and 12/24h aware), weather temperature, refresh, month/week toggle and Settings. Nothing else clutters the calendar."
       },
-      "code": ["ui/WallStatusBar.kt", "ui/InfoWidgets.kt"],
+      "code": [
+        "ui/WallStatusBar.kt",
+        "ui/InfoWidgets.kt"
+      ],
       "protocol": [],
-      "strings": ["settings_cd"]
+      "strings": [
+        "settings_cd"
+      ]
     },
     {
       "id": "feeds",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "日历订阅（ICS）", "en": "Calendar subscriptions (ICS)"},
+      "title": {
+        "zh": "日历订阅（ICS）",
+        "en": "Calendar subscriptions (ICS)"
+      },
       "desc": {
         "zh": "在设置中粘贴只读 ICS 订阅链接即可添加日历，可添加多个；每个订阅在日历中有固定的来源颜色，删除订阅不影响其他订阅。",
         "en": "Paste a read-only ICS subscription link in Settings. Multiple calendars are supported; each feed keeps a stable colour and removing one leaves the others intact."
       },
-      "code": ["data/IcsRepository.kt", "ui/FeedsScreen.kt"],
-      "protocol": ["feeds"],
-      "strings": ["feeds_title", "ics_url_label"],
+      "code": [
+        "data/IcsRepository.kt",
+        "ui/FeedsScreen.kt"
+      ],
+      "protocol": [
+        "feeds"
+      ],
+      "strings": [
+        "feeds_title",
+        "ics_url_label"
+      ],
       "acceptance": [
         "Adding a trimmed ICS URL appends one subscription and survives process restart; adding the same URL again is a no-op.",
         "Every subscription keeps a stable colour index; deleting one feed leaves other feeds' colours and events unchanged.",
@@ -105,8 +166,18 @@
         "Subscriptions can be added and removed from both the wall settings and the phone controller."
       ],
       "platforms": {
-        "wall": {"min_api": 23, "input": ["touch"]},
-        "controller": {"min_api": 23, "input": ["touch"]}
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
       },
       "tests": [
         "core/src/test/kotlin/com/monthbird/app/IcsParserTest.kt",
@@ -119,154 +190,275 @@
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "自动与手动刷新", "en": "Automatic and manual refresh"},
+      "title": {
+        "zh": "自动与手动刷新",
+        "en": "Automatic and manual refresh"
+      },
       "desc": {
         "zh": "后台每 6 小时自动同步订阅；状态栏刷新按钮、设置页与控制端可随时强制刷新。切换视图、退出屏保、回到挂墙界面时也会自动检查过期订阅。",
         "en": "Feeds sync every six hours in the background; the status-bar button, Settings and the controller force a refresh anytime. Switching views, leaving the screensaver and returning to the wall also re-check stale feeds."
       },
-      "code": ["data/RefreshWorker.kt", "ui/MonthbirdViewModel.kt", "lan/ControlServer.kt"],
-      "protocol": ["refresh"],
-      "strings": ["refresh_now"]
+      "code": [
+        "data/RefreshWorker.kt",
+        "ui/MonthbirdViewModel.kt",
+        "lan/ControlServer.kt"
+      ],
+      "protocol": [
+        "refresh"
+      ],
+      "strings": [
+        "refresh_now"
+      ]
     },
     {
       "id": "sync_errors",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "同步异常提示", "en": "Sync problem hints"},
+      "title": {
+        "zh": "同步异常提示",
+        "en": "Sync problem hints"
+      },
       "desc": {
         "zh": "某个订阅拉取失败（链接过期、不是 ICS、网络不可达）时，设置页对应订阅下方直接显示原因，同时顶部提示当前展示的是缓存事件。",
         "en": "If a feed fails (expired link, not an ICS file, network down) the reason appears under that feed in Settings and a banner says cached events are being shown."
       },
-      "code": ["data/IcsRepository.kt", "ui/FeedsScreen.kt"],
+      "code": [
+        "data/IcsRepository.kt",
+        "ui/FeedsScreen.kt"
+      ],
       "protocol": [],
-      "strings": ["feeds_sync_problem_one"]
+      "strings": [
+        "feeds_sync_problem_one"
+      ]
     },
     {
       "id": "event_detail",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "事件详情", "en": "Event details"},
+      "title": {
+        "zh": "事件详情",
+        "en": "Event details"
+      },
       "desc": {
         "zh": "点日程条目弹出详情：日期时间（按时区与 12/24 小时显示）、地点、备注与提醒设置。",
         "en": "Tapping an event opens a sheet with time range (timezone and 12/24h aware), location, notes and reminder settings."
       },
-      "code": ["ui/CalendarScreen.kt"],
+      "code": [
+        "ui/CalendarScreen.kt"
+      ],
       "protocol": [],
-      "strings": ["location", "notes"]
+      "strings": [
+        "location",
+        "notes"
+      ]
     },
     {
       "id": "reminders",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "多提醒与通知", "en": "Reminders and notifications"},
+      "title": {
+        "zh": "多提醒与通知",
+        "en": "Reminders and notifications"
+      },
       "desc": {
         "zh": "支持 ICS 中单个事件的多个提醒（VALARM，提前 1 分钟到 7 天）。到点弹出高优先级通知，点击通知回到应用；可在设置或控制端整体开关。",
         "en": "Multiple VALARM remembrances per event (1 minute to 7 days ahead) fire high-priority notifications that open the app; the feature can be toggled in Settings or from the controller."
       },
-      "code": ["data/ReminderScheduler.kt"],
-      "protocol": ["reminders_enabled"],
-      "strings": ["event_reminders"]
+      "code": [
+        "data/ReminderScheduler.kt"
+      ],
+      "protocol": [
+        "reminders_enabled"
+      ],
+      "strings": [
+        "event_reminders"
+      ]
     },
     {
       "id": "skins",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "皮肤与深浅色", "en": "Skins and light/dark"},
+      "title": {
+        "zh": "皮肤与深浅色",
+        "en": "Skins and light/dark"
+      },
       "desc": {
         "zh": "经典与 Mono 两套皮肤，自动跟随系统深浅色；换肤同时作用于日历方格与所有界面。",
         "en": "Classic and Mono skins follow the system light/dark mode and restyle the calendar grid along with every screen."
       },
-      "code": ["ui/theme/DesignSystem.kt", "ui/theme/Theme.kt"],
-      "protocol": ["skin"],
-      "strings": ["skin"]
+      "code": [
+        "ui/theme/DesignSystem.kt",
+        "ui/theme/Theme.kt"
+      ],
+      "protocol": [
+        "skin"
+      ],
+      "strings": [
+        "skin"
+      ]
     },
     {
       "id": "display_language",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "显示与语言", "en": "Display and language"},
+      "title": {
+        "zh": "显示与语言",
+        "en": "Display and language"
+      },
       "desc": {
         "zh": "统一入口设置字号（4 档）、界面语言（跟随系统/English/中文）、时钟制式（12/24 小时）、一周起始（跟随地区/周一/周日）、温度单位（°C/°F）与时区。日历、状态栏、屏保同步生效。",
         "en": "One place for font size (4 steps), UI language, 12/24-hour clock, week start, temperature unit and timezone — applied consistently across the calendar, status bar and screensaver."
       },
-      "code": ["data/Localization.kt", "ui/DisplaySettings.kt"],
-      "protocol": ["display"],
-      "strings": ["display_language"]
+      "code": [
+        "data/Localization.kt",
+        "ui/DisplaySettings.kt"
+      ],
+      "protocol": [
+        "display"
+      ],
+      "strings": [
+        "display_language"
+      ]
     },
     {
       "id": "display_size",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "界面分辨率缩放", "en": "Display size"},
+      "title": {
+        "zh": "界面分辨率缩放",
+        "en": "Display size"
+      },
       "desc": {
         "zh": "像操作系统一样选择界面分辨率：只列出与当前屏幕同比例的档位（16:10 只给 16:10），整套界面的 dp 一起放大，字号保持独立。",
         "en": "Pick a UI resolution the way an OS does: only modes matching the panel's aspect ratio are offered, and the whole layout scales together. Font size stays a separate setting."
       },
-      "code": ["data/DisplayScale.kt", "ui/DisplaySettings.kt", "ui/theme/Theme.kt"],
-      "protocol": ["ui_scale"],
-      "strings": ["display_size", "display_size_hint", "font_size"]
+      "code": [
+        "data/DisplayScale.kt",
+        "ui/DisplaySettings.kt",
+        "ui/theme/Theme.kt"
+      ],
+      "protocol": [
+        "ui_scale"
+      ],
+      "strings": [
+        "display_size",
+        "display_size_hint",
+        "font_size"
+      ]
     },
     {
       "id": "privacy_policy",
       "surface": "both",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "隐私政策", "en": "Privacy policy"},
+      "title": {
+        "zh": "隐私政策",
+        "en": "Privacy policy"
+      },
       "desc": {
         "zh": "应用内提供完整隐私政策：本地优先、无账号与广告，逐项说明日历订阅、天气、局域网遥控、照片、提醒、崩溃报告与反馈邮件分别把什么数据送出本机。",
         "en": "The full policy ships in the app: local-first with no account or ads, explaining item by item what leaves the device (feeds, weather, LAN control, photos, reminders, crash reports, feedback mail)."
       },
-      "code": ["ui/AboutSettings.kt", "res/raw/privacy.txt", "res/raw-zh/privacy.txt"],
+      "code": [
+        "ui/AboutSettings.kt",
+        "res/raw/privacy.txt",
+        "res/raw-zh/privacy.txt"
+      ],
       "protocol": [],
-      "strings": ["privacy_title", "privacy_policy", "privacy_policy_summary", "close"]
+      "strings": [
+        "privacy_title",
+        "privacy_policy",
+        "privacy_policy_summary",
+        "close"
+      ]
     },
     {
       "id": "feedback",
       "surface": "both",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "问题反馈", "en": "Feedback"},
+      "title": {
+        "zh": "问题反馈",
+        "en": "Feedback"
+      },
       "desc": {
         "zh": "“邮件反馈”生成一封带诊断信息的草稿（版本、设备、角色、订阅数、上次同步、显示设置），不含日历内容；没有邮件应用时改为复制诊断信息。",
         "en": "Email feedback opens a draft with diagnostics (version, device, role, feed count, last sync, display settings) and no calendar content; without a mail app it copies the diagnostics instead."
       },
-      "code": ["ui/AboutSettings.kt"],
+      "code": [
+        "ui/AboutSettings.kt"
+      ],
       "protocol": [],
-      "strings": ["feedback_title", "feedback_email", "send_feedback", "copy_diagnostics", "feedback_hint", "no_email_app"]
+      "strings": [
+        "feedback_title",
+        "feedback_email",
+        "send_feedback",
+        "copy_diagnostics",
+        "feedback_hint",
+        "no_email_app"
+      ]
     },
     {
       "id": "about_help",
       "surface": "both",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "关于与帮助", "en": "About and help"},
+      "title": {
+        "zh": "关于与帮助",
+        "en": "About and help"
+      },
       "desc": {
         "zh": "设置内提供四组常见问题（添加日历、日程不显示、连接手机、作为挂墙屏使用）、版本号与开源许可说明。",
         "en": "Settings includes four help answers (adding a calendar, missing events, connecting a phone, using it as a wall display), the app version and open-source licenses."
       },
-      "code": ["ui/AboutSettings.kt", "res/drawable/ic_launcher_foreground.xml"],
+      "code": [
+        "ui/AboutSettings.kt",
+        "res/drawable/ic_launcher_foreground.xml"
+      ],
       "protocol": [],
-      "strings": ["about_title", "about_version", "help_title", "help_ics_title", "licenses", "licenses_body"]
+      "strings": [
+        "about_title",
+        "about_version",
+        "help_title",
+        "help_ics_title",
+        "licenses",
+        "licenses_body"
+      ]
     },
     {
       "id": "screensaver",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "照片屏保", "en": "Photo screensaver"},
+      "title": {
+        "zh": "照片屏保",
+        "en": "Photo screensaver"
+      },
       "desc": {
         "zh": "无操作达到设定时长（1/3/5/10/15 分钟）后进入照片屏保：大时钟、日期、天气与最新留言。照片、间隔（30 秒到 30 分钟）与轮播顺序（顺序/随机）都在屏保开启时设置，关闭后保留、再次开启沿用。轻点屏幕可退出或进入设置。",
         "en": "After the idle timeout (1/3/5/10/15 min) photos take over with a large clock, date, weather and the latest note. Photos, interval (30s–30min) and order (sequence/shuffle) are configured while the screensaver is on and reused when re-enabled. Tap to exit or open Settings."
       },
-      "code": ["ui/ScreensaverScreen.kt", "data/SettingsStore.kt"],
-      "protocol": ["screensaver", "screensaver_interval_s", "screensaver_idle_min", "screensaver_mode", "screensaver_photos"],
-      "strings": ["screensaver_title", "exit_screensaver"],
+      "code": [
+        "ui/ScreensaverScreen.kt",
+        "data/SettingsStore.kt"
+      ],
+      "protocol": [
+        "screensaver",
+        "screensaver_interval_s",
+        "screensaver_idle_min",
+        "screensaver_mode",
+        "screensaver_photos"
+      ],
+      "strings": [
+        "screensaver_title",
+        "exit_screensaver"
+      ],
       "acceptance": [
         "The screensaver activates only after the configured idle minutes (1/3/5/10/15); any touch resets the idle timer.",
         "With photos, the slideshow advances every configured interval (30s-30min) in sequence or shuffle order with a crossfade.",
@@ -275,7 +467,14 @@
         "Clock, date, weather (only when a city is set) and the latest note are shown over a scrim.",
         "Photos, interval, order and idle timeout persist while the feature is off and are reused when it is re-enabled."
       ],
-      "platforms": {"wall": {"min_api": 23, "input": ["touch"]}},
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
       "tests": [
         "manual: idle -> enter -> tap -> exit -> re-enter; config survives disable/enable; no-photo hint"
       ]
@@ -285,175 +484,295 @@
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "天气", "en": "Weather"},
+      "title": {
+        "zh": "天气",
+        "en": "Weather"
+      },
       "desc": {
         "zh": "设置里搜索城市后，状态栏与屏保显示当前天气与今日温度区间（Open-Meteo，免费、无需密钥），每 30 分钟自动更新。",
         "en": "Pick a city in Settings and the status bar plus screensaver show current weather and today's range (Open-Meteo, free, no key), refreshed every 30 minutes."
       },
-      "code": ["data/WeatherStore.kt", "ui/ExtrasSettings.kt"],
+      "code": [
+        "data/WeatherStore.kt",
+        "ui/ExtrasSettings.kt"
+      ],
       "protocol": [],
-      "strings": ["weather", "city_name"]
+      "strings": [
+        "weather",
+        "city_name"
+      ]
     },
     {
       "id": "message_board",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "留言板", "en": "Message board"},
+      "title": {
+        "zh": "留言板",
+        "en": "Message board"
+      },
       "desc": {
         "zh": "手机控制端可以把一句话留言发到墙屏（也可在墙屏设置里直接写）。最新一条显示在屏保左下角，墙屏保留最近 20 条。",
         "en": "The phone controller sends a short note to the wall (or write it directly in wall Settings). The newest note shows on the screensaver; the wall keeps the latest 20."
       },
-      "code": ["data/SettingsStore.kt", "ui/ExtrasSettings.kt", "lan/ControlServer.kt"],
-      "protocol": ["message"],
-      "strings": ["message_board", "write_note"]
+      "code": [
+        "data/SettingsStore.kt",
+        "ui/ExtrasSettings.kt",
+        "lan/ControlServer.kt"
+      ],
+      "protocol": [
+        "message"
+      ],
+      "strings": [
+        "message_board",
+        "write_note"
+      ]
     },
     {
       "id": "pairing",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "二维码配对", "en": "QR pairing"},
+      "title": {
+        "zh": "二维码配对",
+        "en": "QR pairing"
+      },
       "desc": {
         "zh": "墙屏设置页显示本机局域网地址与配对二维码，手机控制端扫码即可绑定，无需输入 IP。",
         "en": "Wall Settings shows the local IP and a pairing QR code; the phone binds by scanning it — no IP typing."
       },
-      "code": ["control/Pairing.kt", "MainActivity.kt"],
+      "code": [
+        "control/Pairing.kt",
+        "MainActivity.kt"
+      ],
       "protocol": [],
-      "strings": ["pair_controller"]
+      "strings": [
+        "pair_controller"
+      ]
     },
     {
       "id": "brightness_keepscreen",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "常亮与亮度", "en": "Keep awake and brightness"},
+      "title": {
+        "zh": "常亮与亮度",
+        "en": "Keep awake and brightness"
+      },
       "desc": {
         "zh": "可让屏幕常亮，并把应用亮度调到 10%–100%（不修改系统亮度）；两项都可由控制端远程调整。",
         "en": "Keep the screen awake and set app brightness from 10% to 100% without touching system brightness; both are remotely adjustable."
       },
-      "code": ["MainActivity.kt", "ui/FeedsScreen.kt"],
-      "protocol": ["keep_screen_on", "brightness"],
-      "strings": ["keep_screen_on", "brightness"]
+      "code": [
+        "MainActivity.kt",
+        "ui/FeedsScreen.kt"
+      ],
+      "protocol": [
+        "keep_screen_on",
+        "brightness"
+      ],
+      "strings": [
+        "keep_screen_on",
+        "brightness"
+      ]
     },
     {
       "id": "wizard",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "首次运行向导", "en": "First-run wizard"},
+      "title": {
+        "zh": "首次运行向导",
+        "en": "First-run wizard"
+      },
       "desc": {
         "zh": "第一次以墙屏角色启动时引导粘贴第一个订阅链接（可跳过），并请求通知权限，装好即可收提醒。",
         "en": "First wall launch walks through adding the first feed (skippable) and requests notification permission so reminders work immediately."
       },
-      "code": ["MainActivity.kt"],
+      "code": [
+        "MainActivity.kt"
+      ],
       "protocol": [],
-      "strings": ["wizard_title"]
+      "strings": [
+        "wizard_title"
+      ]
     },
     {
       "id": "role_switch",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "双角色切换", "en": "Two-role switch"},
+      "title": {
+        "zh": "双角色切换",
+        "en": "Two-role switch"
+      },
       "desc": {
         "zh": "同一个应用可以是挂墙日历或手机控制端，首次启动选择，之后可在两端随时切换角色。",
         "en": "One app serves as wall calendar or phone controller; choose on first launch and switch anytime from either side."
       },
-      "code": ["MonthbirdApp.kt", "MainActivity.kt", "control/ControlScreen.kt"],
+      "code": [
+        "MonthbirdApp.kt",
+        "MainActivity.kt",
+        "control/ControlScreen.kt"
+      ],
       "protocol": [],
-      "strings": ["change_role"]
+      "strings": [
+        "change_role"
+      ]
     },
     {
       "id": "i18n",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "中文 / English", "en": "Chinese / English"},
+      "title": {
+        "zh": "中文 / English",
+        "en": "Chinese / English"
+      },
       "desc": {
         "zh": "完整双语界面（112+ 文案条目），语言可跟随系统或应用内单独指定，日期与星期随语言本地化。",
         "en": "Fully bilingual UI (112+ strings) following the system or a per-app choice; dates and weekday names follow the language."
       },
-      "code": ["res/values/strings.xml", "res/values-zh/strings.xml"],
-      "protocol": ["language"],
-      "strings": ["lang_zh"]
+      "code": [
+        "res/values/strings.xml",
+        "res/values-zh/strings.xml"
+      ],
+      "protocol": [
+        "language"
+      ],
+      "strings": [
+        "lang_zh"
+      ]
     },
     {
       "id": "crash_log",
       "surface": "wall",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "本地崩溃记录", "en": "Local crash log"},
+      "title": {
+        "zh": "本地崩溃记录",
+        "en": "Local crash log"
+      },
       "desc": {
         "zh": "应用意外退出会记录崩溃信息（保留最近 5 份），设置页可查看摘要、一键复制详情或忽略，不上传任何数据。",
         "en": "Unexpected exits are logged locally (last 5 kept); Settings shows the latest summary with copy and dismiss. Nothing is uploaded."
       },
-      "code": ["data/CrashReporter.kt", "ui/DisplaySettings.kt"],
+      "code": [
+        "data/CrashReporter.kt",
+        "ui/DisplaySettings.kt"
+      ],
       "protocol": [],
-      "strings": ["last_crash"]
+      "strings": [
+        "last_crash"
+      ]
     },
     {
       "id": "controller_discovery",
       "surface": "controller",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "设备发现与绑定", "en": "Discovery and binding"},
+      "title": {
+        "zh": "设备发现与绑定",
+        "en": "Discovery and binding"
+      },
       "desc": {
         "zh": "自动发现局域网中的挂墙日历，也可扫码或手动输入 IP；绑定过的设备会保留，可随时解绑或切换。",
         "en": "Auto-discovers wall units on the LAN; bind via QR scan or manual IP. Bound devices persist and can be switched or removed."
       },
-      "code": ["control/ControlViewModel.kt", "control/ControlScreen.kt"],
-      "protocol": ["status"],
-      "strings": ["your_units"]
+      "code": [
+        "control/ControlViewModel.kt",
+        "control/ControlScreen.kt"
+      ],
+      "protocol": [
+        "status"
+      ],
+      "strings": [
+        "your_units"
+      ]
     },
     {
       "id": "controller_remote_settings",
       "surface": "controller",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "远程设置", "en": "Remote settings"},
+      "title": {
+        "zh": "远程设置",
+        "en": "Remote settings"
+      },
       "desc": {
         "zh": "在手机上远程调整墙屏的常亮、亮度、提醒开关、月/周视图、屏保（开关/空闲/间隔/顺序）以及字号、语言、时钟、周起始、温度单位、时区；改动即时生效并回读确认。",
         "en": "From the phone adjust keep-awake, brightness, reminders, view mode, screensaver (toggle/idle/interval/order) and display settings (font, language, clock, week start, unit, timezone); changes apply immediately and read back."
       },
-      "code": ["control/ControlScreen.kt", "lan/ControlServer.kt"],
-      "protocol": ["settings", "display", "screensaver"],
-      "strings": ["display_language"]
+      "code": [
+        "control/ControlScreen.kt",
+        "lan/ControlServer.kt"
+      ],
+      "protocol": [
+        "settings",
+        "display",
+        "screensaver"
+      ],
+      "strings": [
+        "display_language"
+      ]
     },
     {
       "id": "controller_feeds",
       "surface": "controller",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "远程订阅与刷新", "en": "Remote feeds and refresh"},
+      "title": {
+        "zh": "远程订阅与刷新",
+        "en": "Remote feeds and refresh"
+      },
       "desc": {
         "zh": "查看墙屏现有订阅、增删订阅链接、触发强制刷新。",
         "en": "See the wall's feeds, add or remove subscription links, and force a refresh."
       },
-      "code": ["control/ControlScreen.kt", "control/ControlViewModel.kt"],
-      "protocol": ["feeds", "refresh"],
-      "strings": ["feeds_title"]
+      "code": [
+        "control/ControlScreen.kt",
+        "control/ControlViewModel.kt"
+      ],
+      "protocol": [
+        "feeds",
+        "refresh"
+      ],
+      "strings": [
+        "feeds_title"
+      ]
     },
     {
       "id": "controller_connection",
       "surface": "controller",
       "scope": "free",
       "status": "live",
-      "title": {"zh": "连接状态与离线保护", "en": "Connection state and offline guard"},
+      "title": {
+        "zh": "连接状态与离线保护",
+        "en": "Connection state and offline guard"
+      },
       "desc": {
         "zh": "顶栏实时显示已连接/未连接；断开后任何修改都会直接提示未连接而不是发送无效请求，并提供一键重连。",
         "en": "The header shows Connected/Offline; while offline any change fails fast with a clear prompt instead of a doomed request, plus a one-tap reconnect."
       },
-      "code": ["control/ControlViewModel.kt", "control/ControlScreen.kt"],
+      "code": [
+        "control/ControlViewModel.kt",
+        "control/ControlScreen.kt"
+      ],
       "protocol": [],
-      "strings": ["status_connected", "not_connected"]
+      "strings": [
+        "status_connected",
+        "not_connected"
+      ]
     },
     {
       "id": "mirror_sync",
       "surface": "both",
       "scope": "pro",
       "status": "planned",
-      "title": {"zh": "子设备镜像同步", "en": "Mirror sync (child displays)"},
+      "title": {
+        "zh": "子设备镜像同步",
+        "en": "Mirror sync (child displays)"
+      },
       "desc": {
         "zh": "多块挂墙屏作为同一日历组的子设备，由主设备统一同步设置与订阅（Pro 版规划中，当前版本不包含）。",
         "en": "Extra wall panels join as child displays of one calendar group, synced from the primary unit (planned for Pro; not in the current version)."
@@ -461,6 +780,167 @@
       "code": [],
       "protocol": [],
       "strings": []
+    },
+    {
+      "id": "local_events",
+      "surface": "both",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "本地日程",
+        "en": "Local events"
+      },
+      "desc": {
+        "zh": "在手机控制端直接添加家庭日程，墙端与订阅日历合并显示；支持全天或定时、删除，数据只存在墙端本地。",
+        "en": "Add family events from the phone controller; they merge with subscribed calendars on the wall. All-day or timed, deletable, stored only on the wall unit."
+      },
+      "code": [
+        "data/LocalEvent.kt",
+        "data/SettingsStore.kt",
+        "ui/MonthbirdViewModel.kt",
+        "control/ControlScreen.kt"
+      ],
+      "protocol": [
+        "events"
+      ],
+      "strings": [
+        "events_title",
+        "event_title_label",
+        "event_date_label",
+        "event_time_label",
+        "add_event_cd",
+        "remove_event_cd"
+      ],
+      "acceptance": [
+        "Adding a local event from the controller makes it appear on the wall grid and in the day agenda without an app restart.",
+        "The event survives process restart and is still listed by GET /events.",
+        "POST /events with remove deletes exactly that id and bumps the reported revision.",
+        "An invalid date or time is rejected by the controller form and by POST /events; no partial event is stored.",
+        "The wall still shows the calendar when it has local events but no ICS subscriptions."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/test/java/com/monthbird/app/data/LocalEventTest.kt",
+        "manual: add on phone -> wall grid + agenda -> restart -> delete"
+      ]
+    },
+    {
+      "id": "countdowns",
+      "surface": "both",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "生日与倒计时",
+        "en": "Birthdays and countdowns"
+      },
+      "desc": {
+        "zh": "生日和纪念日按年重复，墙端显示最近一个的倒计时；节日当天显示“就是今天”。",
+        "en": "Birthdays and anniversaries repeat yearly; the wall shows the nearest countdown and switches to today on the day itself."
+      },
+      "code": [
+        "data/LocalEvent.kt",
+        "ui/CalendarScreen.kt",
+        "ui/MonthbirdViewModel.kt"
+      ],
+      "protocol": [
+        "events"
+      ],
+      "strings": [
+        "event_kind_birthday",
+        "event_kind_anniversary",
+        "countdown_title",
+        "countdown_today",
+        "event_yearly_hint"
+      ],
+      "acceptance": [
+        "A birthday added once appears on the matching day every year without re-entry.",
+        "A Feb 29 birthday falls back to Feb 28 in non-leap years.",
+        "The wall shows only the nearest upcoming birthday or anniversary, counting today as 0 days.",
+        "One-off local events and ICS events never appear in the countdown strip."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/test/java/com/monthbird/app/data/LocalEventTest.kt",
+        "manual: birthday today -> 0 days; tomorrow -> 1 day; Feb 29 entry in 2026"
+      ]
+    },
+    {
+      "id": "photo_push",
+      "surface": "both",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "手机推送照片",
+        "en": "Send photos from the phone"
+      },
+      "desc": {
+        "zh": "控制端直接从相册选一张照片推到墙端，追加到屏保轮播，不清空已有照片；单张上限 12 MB。",
+        "en": "Pick a photo on the controller and push it to the wall; it is appended to the screensaver rotation without clearing existing photos. 12 MB limit per image."
+      },
+      "code": [
+        "lan/ControlServer.kt",
+        "control/ControlViewModel.kt",
+        "control/ControlScreen.kt"
+      ],
+      "protocol": [
+        "photo"
+      ],
+      "strings": [
+        "photo_push_title",
+        "send_photo",
+        "photo_sent",
+        "photo_failed",
+        "photo_too_large"
+      ],
+      "acceptance": [
+        "POST /photo with a valid JPEG/PNG/WebP/GIF body stores one new file and increments the reported photo count.",
+        "Existing screensaver photos are preserved; a push appends rather than replaces.",
+        "A body over 12 MB, an empty body, or a non-image payload is rejected with 400 and stores nothing.",
+        "The controller reports 'photo added' and refreshes the wall's photo count."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: push PNG -> count +1, push again -> +2, oversized file -> 400"
+      ]
     }
   ]
 }

@@ -3,6 +3,7 @@ package com.monthbird.app.lan
 import android.content.Context
 import fi.iki.elonen.NanoHTTPD
 import com.monthbird.app.data.IcsRepository
+import com.monthbird.app.data.LocalEvent
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.data.ViewMode
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,7 @@ class ControlServer(
     companion object {
         const val DEFAULT_PORT = 8734
         private const val REVISION_KEY = "lan.revision"
+        private const val MAX_PHOTO_BYTES = 12L * 1024 * 1024
     }
 
     private val settings = SettingsStore.get(context)
@@ -53,6 +55,9 @@ class ControlServer(
             session.method == Method.GET && path == "/status" -> status()
             session.method == Method.POST && path == "/settings" -> applySettings(readBody(session))
             session.method == Method.POST && path == "/feeds" -> applyFeeds(readBody(session))
+            session.method == Method.GET && path == "/events" -> eventsList()
+            session.method == Method.POST && path == "/events" -> applyEvents(readBody(session))
+            session.method == Method.POST && path == "/photo" -> uploadPhoto(session)
             session.method == Method.POST && path == "/message" -> postMessage(readBody(session))
             session.method == Method.POST && path == "/refresh" -> {
                 readBody(session) // drain the body; keep-alive would misparse it as the next request
@@ -116,6 +121,9 @@ class ControlServer(
                     .put("week_start", display.weekStart)
                     .put("temp_unit", display.tempUnit))
                 .put("feeds", JSONArray(feeds))
+                .put("local_events", eventsArray(runBlocking {
+                    runCatching { settings.localEventsFlow.first() }.getOrDefault(emptyList())
+                }))
                 .put("last_sync", lastSync)
                 .put("uptime_ms", System.currentTimeMillis() - bootTime))
         return json(Response.Status.OK, body)
@@ -257,6 +265,81 @@ class ControlServer(
         bumpRevision()
         return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))
     }
+
+    /** Local events: the phone is the primary editor, the wall displays them. */
+    private fun eventsList(): Response {
+        val events = runBlocking {
+            runCatching { settings.localEventsFlow.first() }.getOrDefault(emptyList())
+        }
+        return json(Response.Status.OK, JSONObject()
+            .put("ok", true)
+            .put("revision", currentRevision())
+            .put("events", eventsArray(events)))
+    }
+
+    private fun applyEvents(body: JSONObject): Response {
+        val add = body.optJSONObject("add")
+        val remove = body.optString("remove", "").trim()
+        if (add == null && remove.isEmpty()) return badRequest("nothing to do")
+        if (add != null) {
+            val event = LocalEvent.fromJson(add) ?: return badRequest("invalid event")
+            runBlocking { settings.addLocalEvent(event) }
+        }
+        if (remove.isNotEmpty()) {
+            runBlocking { settings.removeLocalEvent(remove) }
+        }
+        bumpRevision()
+        return json(Response.Status.OK, JSONObject().put("ok", true).put("revision", currentRevision()))
+    }
+
+    /**
+     * Phone pushes one photo as a raw body with an image content type. Bytes
+     * are appended to the screensaver directory; existing photos are kept.
+     */
+    private fun uploadPhoto(session: IHTTPSession): Response {
+        val declared = session.headers["content-length"]?.toLongOrNull() ?: -1L
+        if (declared !in 1..MAX_PHOTO_BYTES) return badRequest("missing or invalid content-length")
+        // Read exactly Content-Length bytes: readBytes() waits for EOF, which
+        // never arrives on a keep-alive connection.
+        val bytes = ByteArray(declared.toInt())
+        var read = 0
+        while (read < bytes.size) {
+            val n = session.inputStream.read(bytes, read, bytes.size - read)
+            if (n < 0) break
+            read += n
+        }
+        if (read != bytes.size) return badRequest("incomplete photo body")
+        if (bytes.size > MAX_PHOTO_BYTES) return badRequest("photo too large (max 12 MB)")
+        val ext = imageExtension(bytes) ?: return badRequest("unsupported image format")
+        val dir = java.io.File(context.filesDir, "screensaver")
+        dir.mkdirs()
+        java.io.File(dir, "upload_%d.%s".format(System.currentTimeMillis(), ext)).writeBytes(bytes)
+        bumpRevision()
+        return json(Response.Status.OK, JSONObject()
+            .put("ok", true)
+            .put("photos", photoCount())
+            .put("revision", currentRevision()))
+    }
+
+    private fun imageExtension(bytes: ByteArray): String? {
+        if (bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() &&
+            bytes[2] == 0xFF.toByte()
+        ) return "jpg"
+        if (bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+        ) return "png"
+        if (bytes.size >= 12 &&
+            bytes.copyOfRange(0, 4).toString(Charsets.US_ASCII) == "RIFF" &&
+            bytes.copyOfRange(8, 12).toString(Charsets.US_ASCII) == "WEBP"
+        ) return "webp"
+        if (bytes.size >= 6 &&
+            bytes.copyOfRange(0, 3).toString(Charsets.US_ASCII) == "GIF"
+        ) return "gif"
+        return null
+    }
+
+    private fun eventsArray(events: List<LocalEvent>): JSONArray =
+        JSONArray().apply { events.forEach { put(it.toJson()) } }
 
     /** Message board: phone posts a note shown on the wall's screensaver. */
     private fun postMessage(body: JSONObject): Response {

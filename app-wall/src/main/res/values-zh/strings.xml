@@ -239,4 +239,26 @@ NanoHTTPD - BSD 3-Clause
         <item quantity="one">%1$d 张照片</item>
         <item quantity="other">%1$d 张照片</item>
     </plurals>
+    <string name="events_title">家庭日程</string>
+    <string name="event_title_label">日程标题</string>
+    <string name="event_date_label">日期 (YYYY-MM-DD)</string>
+    <string name="event_time_label">时间 (HH:MM，可选)</string>
+    <string name="event_kind_event">日程</string>
+    <string name="event_kind_birthday">生日</string>
+    <string name="event_kind_anniversary">纪念日</string>
+    <string name="add_event_cd">添加日程</string>
+    <string name="remove_event_cd">删除日程</string>
+    <string name="no_local_events">还没有本地日程。</string>
+    <string name="event_yearly_hint">每年重复</string>
+    <string name="countdown_today">就是今天</string>
+    <string name="countdown_title">即将到来</string>
+    <plurals name="countdown_days">
+        <item quantity="one">还有 %1$d 天</item>
+        <item quantity="other">还有 %1$d 天</item>
+    </plurals>
+    <string name="photo_push_title">推送照片</string>
+    <string name="send_photo">选择照片</string>
+    <string name="photo_sent">照片已加入屏保</string>
+    <string name="photo_failed">照片发送失败</string>
+    <string name="photo_too_large">照片超过 12 MB</string>
 </resources>

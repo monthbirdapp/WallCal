@@ -2,6 +2,8 @@ package com.monthbird.app.control
 
 import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.monthbird.app.R
 import com.monthbird.app.data.CrashReporter
+import com.monthbird.app.data.LocalEvent
+import com.monthbird.app.data.LocalEventKind
 import com.monthbird.app.ui.AboutContent
 import com.monthbird.app.ui.ChipOption
 import com.monthbird.app.ui.SectionHint
@@ -59,6 +64,8 @@ import com.monthbird.app.ui.minutesLabel
 import com.monthbird.app.ui.intervalLabel
 import com.monthbird.app.ui.theme.Spacing
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.monthbird.app.ui.icons.WallIcons
@@ -367,6 +374,8 @@ private fun PublishedDeviceSections(
             }
             Column(Modifier.weight(1f)) {
                 ScreensaverSection(st, vm)
+                PhotoSection(st, vm)
+                EventsSection(st, vm)
                 FeedsSection(st, newUrl, onNewUrl, vm)
                 MessageSection(note, onNote, vm)
                 AboutForController(st, hasCrash)
@@ -376,6 +385,8 @@ private fun PublishedDeviceSections(
         DeviceSection(st, vm)
         DisplaySection(st, vm)
         ScreensaverSection(st, vm)
+        PhotoSection(st, vm)
+        EventsSection(st, vm)
         FeedsSection(st, newUrl, onNewUrl, vm)
         MessageSection(note, onNote, vm)
         AboutForController(st, hasCrash)
@@ -594,6 +605,114 @@ private fun FeedsSection(
             )
             IconButton(onClick = { vm.addFeed(newUrl); onNewUrl("") }) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_feed_cd))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoSection(st: DeviceStatus, vm: ControlViewModel) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let(vm::uploadPhoto)
+    }
+    SettingsSection(title = stringResource(R.string.photo_push_title), icon = WallIcons.Photos) {
+        SectionHint(pluralStringResource(R.plurals.photo_count, st.screensaverPhotos, st.screensaverPhotos))
+        TextButton(onClick = { picker.launch("image/*") }) {
+            Text(stringResource(R.string.send_photo))
+        }
+    }
+}
+
+@Composable
+private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
+    var title by remember { mutableStateOf("") }
+    var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
+    var timeText by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(LocalEventKind.EVENT) }
+
+    val yearlyHint = stringResource(R.string.event_yearly_hint)
+    val parsedDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
+    val parsedTime = if (timeText.isBlank()) null else
+        runCatching { LocalTime.parse(timeText.trim()) }.getOrNull()
+    val valid = title.isNotBlank() && parsedDate != null &&
+        (timeText.isBlank() || parsedTime != null)
+
+    SettingsSection(title = stringResource(R.string.events_title), icon = WallIcons.Calendar) {
+        if (st.localEvents.isEmpty()) {
+            SectionHint(stringResource(R.string.no_local_events))
+        }
+        st.localEvents.sortedBy { it.date }.forEach { event ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(event.title, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        buildString {
+                            append(event.date)
+                            if (event.yearly) append(" · ").append(yearlyHint)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { vm.removeLocalEvent(event.id) }) {
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_event_cd))
+                }
+            }
+        }
+
+        SettingChipRow(
+            options = listOf(
+                ChipOption(LocalEventKind.EVENT, stringResource(R.string.event_kind_event)),
+                ChipOption(LocalEventKind.BIRTHDAY, stringResource(R.string.event_kind_birthday)),
+                ChipOption(LocalEventKind.ANNIVERSARY, stringResource(R.string.event_kind_anniversary)),
+            ),
+            selected = kind,
+            onSelect = { kind = it },
+        )
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.event_title_label)) },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = dateText,
+                onValueChange = { dateText = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                isError = parsedDate == null,
+                label = { Text(stringResource(R.string.event_date_label)) },
+            )
+            Spacer(Modifier.width(Spacing.s))
+            OutlinedTextField(
+                value = timeText,
+                onValueChange = { timeText = it },
+                modifier = Modifier.width(140.dp),
+                singleLine = true,
+                isError = timeText.isNotBlank() && parsedTime == null,
+                label = { Text(stringResource(R.string.event_time_label)) },
+            )
+            IconButton(
+                enabled = valid,
+                onClick = {
+                    val event = LocalEvent(
+                        id = "",
+                        title = title.trim(),
+                        kind = kind,
+                        date = parsedDate!!,
+                        allDay = parsedTime == null,
+                        startMinute = parsedTime?.let { it.hour * 60 + it.minute } ?: 0,
+                        yearly = kind != LocalEventKind.EVENT,
+                        colorIndex = kind.ordinal,
+                    )
+                    vm.addLocalEvent(event)
+                    title = ""
+                    timeText = ""
+                },
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_event_cd))
             }
         }
     }

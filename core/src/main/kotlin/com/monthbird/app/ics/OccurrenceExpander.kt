@@ -29,6 +29,10 @@ data class Occurrence(
     val reminderMinutes: List<Int> = emptyList(),
     /** Subscription source index (dot color); set by the repository, not the parser. */
     val feedIndex: Int = 0,
+    /** Set when this occurrence comes from the local store rather than ICS. */
+    val localId: String? = null,
+    /** "event" | "birthday" | "anniversary" for local entries; null for ICS. */
+    val localKind: String? = null,
 )
 
 object OccurrenceExpander {

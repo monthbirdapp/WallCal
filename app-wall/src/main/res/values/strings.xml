@@ -239,4 +239,26 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
+    <string name="events_title">Family events</string>
+    <string name="event_title_label">Event title</string>
+    <string name="event_date_label">Date (YYYY-MM-DD)</string>
+    <string name="event_time_label">Time (HH:MM, optional)</string>
+    <string name="event_kind_event">Event</string>
+    <string name="event_kind_birthday">Birthday</string>
+    <string name="event_kind_anniversary">Anniversary</string>
+    <string name="add_event_cd">Add event</string>
+    <string name="remove_event_cd">Delete event</string>
+    <string name="no_local_events">No local events yet.</string>
+    <string name="event_yearly_hint">Repeats every year</string>
+    <string name="countdown_today">today</string>
+    <string name="countdown_title">Coming up</string>
+    <plurals name="countdown_days">
+        <item quantity="one">in %1$d day</item>
+        <item quantity="other">in %1$d days</item>
+    </plurals>
+    <string name="photo_push_title">Send a photo</string>
+    <string name="send_photo">Choose photo</string>
+    <string name="photo_sent">Photo added to the screensaver</string>
+    <string name="photo_failed">Could not send the photo</string>
+    <string name="photo_too_large">Photo is larger than 12 MB</string>
 </resources>

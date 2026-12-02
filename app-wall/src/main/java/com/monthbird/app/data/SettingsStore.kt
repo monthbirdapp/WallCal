@@ -48,6 +48,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_SS_INTERVAL = intPreferencesKey("ss_interval_s")
         private val KEY_SS_MODE = stringPreferencesKey("ss_mode")
         private val KEY_SS_IDLE_MIN = intPreferencesKey("ss_idle_min")
+        private val KEY_LOCAL_EVENTS = stringPreferencesKey("local_events")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -203,6 +204,25 @@ class SettingsStore private constructor(private val context: Context) {
     /** "C" or "F". */
     val tempUnitFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[KEY_TEMP_UNIT] ?: "C"
+    }
+
+    /** Locally-created events, birthdays and anniversaries (JSON array). */
+    val localEventsFlow: Flow<List<LocalEvent>> = context.dataStore.data.map { prefs ->
+        LocalEvent.listFromJson(prefs[KEY_LOCAL_EVENTS])
+    }
+
+    suspend fun addLocalEvent(event: LocalEvent) {
+        context.dataStore.edit { prefs ->
+            val current = LocalEvent.listFromJson(prefs[KEY_LOCAL_EVENTS])
+            prefs[KEY_LOCAL_EVENTS] = LocalEvent.listToJson(current + event)
+        }
+    }
+
+    suspend fun removeLocalEvent(id: String) {
+        context.dataStore.edit { prefs ->
+            val current = LocalEvent.listFromJson(prefs[KEY_LOCAL_EVENTS])
+            prefs[KEY_LOCAL_EVENTS] = LocalEvent.listToJson(current.filterNot { it.id == id })
+        }
     }
 
     suspend fun setClock24(on: Boolean) {

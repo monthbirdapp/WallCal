@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.monthbird.app.data.LocalEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,8 @@ data class DeviceStatus(
     val screensaverIntervalS: Int = 300,
     val screensaverMode: String = "sequence",
     val screensaverPhotos: Int = 0,
+    /** Locally-created events on the wall (empty on older wall builds). */
+    val localEvents: List<LocalEvent> = emptyList(),
 )
 
 data class WallDisplay(
@@ -221,6 +224,11 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     screensaverIntervalS = reported.optInt("screensaver_interval_s", 300),
                     screensaverMode = reported.optString("screensaver_mode", "sequence"),
                     screensaverPhotos = reported.optInt("screensaver_photos", 0),
+                    localEvents = reported.optJSONArray("local_events")?.let { arr ->
+                        (0 until arr.length()).mapNotNull { i ->
+                            arr.optJSONObject(i)?.let(LocalEvent::fromJson)
+                        }
+                    } ?: emptyList(),
                     display = reported.optJSONObject("display")?.let { d ->
                         WallDisplay(
                             fontScale = d.optString("font_scale", "1.0"),
@@ -272,6 +280,16 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }
     }
 
+    fun addLocalEvent(event: LocalEvent) {
+        val device = _selected.value ?: return
+        post(device, "/events", JSONObject().put("add", event.toJson())) { refreshStatus() }
+    }
+
+    fun removeLocalEvent(id: String) {
+        val device = _selected.value ?: return
+        post(device, "/events", JSONObject().put("remove", id)) { refreshStatus() }
+    }
+
     fun addFeed(url: String) {
         val device = _selected.value ?: return
         if (url.isBlank()) return
@@ -293,6 +311,44 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             viewModelScope.launch {
                 kotlinx.coroutines.delay(2_500)
                 _notice.value = null
+            }
+        }
+    }
+
+    /** Pushes one image to the wall's screensaver directory (raw body). */
+    fun uploadPhoto(uri: android.net.Uri) {
+        val device = _selected.value ?: return
+        val app = getApplication<android.app.Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val bytes = runCatching {
+                app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes == null) {
+                _notice.value = app.getString(com.monthbird.app.R.string.photo_failed)
+                return@launch
+            }
+            if (bytes.size > 12 * 1024 * 1024) {
+                _notice.value = app.getString(com.monthbird.app.R.string.photo_too_large)
+                return@launch
+            }
+            val mime = app.contentResolver.getType(uri) ?: "image/jpeg"
+            runCatching {
+                val request = Request.Builder()
+                    .url("${device.baseUrl}/photo")
+                    .post(bytes.toRequestBody(mime.toMediaType()))
+                    .build()
+                client.newCall(request).execute().use { resp ->
+                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
+                    resp.body?.string() ?: "{}"
+                }
+            }.onSuccess {
+                _online.value = true
+                _notice.value = app.getString(com.monthbird.app.R.string.photo_sent)
+                withContext(Dispatchers.Main) { refreshStatus() }
+                kotlinx.coroutines.delay(2_500)
+                _notice.value = null
+            }.onFailure {
+                _notice.value = app.getString(com.monthbird.app.R.string.photo_failed)
             }
         }
     }

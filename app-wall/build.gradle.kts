@@ -107,6 +107,7 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 
     // Only the store channel can ever see the closed artifact, and only when
     // the private build is actually wired in.

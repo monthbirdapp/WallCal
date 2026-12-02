@@ -1,4 +1,4 @@
-package com.monthbird.pro.api
+package com.monthbird.app.pro.api
 
 /**
  * What the open app may know about a paid module.

@@ -1,7 +1,7 @@
 package com.monthbird.app.pro
 
-import com.monthbird.pro.api.LicenseRepository
-import com.monthbird.pro.api.ProModule
+import com.monthbird.app.pro.api.LicenseRepository
+import com.monthbird.app.pro.api.ProModule
 import java.util.ServiceLoader
 
 /**

@@ -4,11 +4,18 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.min
@@ -87,6 +94,124 @@ class MonthGridView(context: Context) : View(context) {
 
     private var model: Model? = null
 
+    /** Cell geometry, shared by onDraw, hit-testing and the a11y node bounds. */
+    private data class Metrics(
+        val cellW: Float,
+        val cellH: Float,
+        val gridTop: Float,
+        val usedRows: Int,
+    )
+
+    private fun metrics(): Metrics? {
+        val m = model ?: return null
+        if (width <= 0 || height <= 0) return null
+        val daysInMonth = m.month.lengthOfMonth()
+        val usedRows = (m.leadingBlanks + daysInMonth + COLS - 1) / COLS
+        if (usedRows <= 0) return null
+        // Fixed six-row pitch: 5-row months grow at most 12% (no glyph jumps).
+        val pitch = height.toFloat() / ROWS_TOTAL
+        val cellH = min(height.toFloat() / usedRows, pitch * 1.12f)
+        val contentH = usedRows * cellH
+        return Metrics(
+            cellW = width.toFloat() / COLS,
+            cellH = cellH,
+            // Centre the block when a month uses five of six rows, so the
+            // leftover reads as margin instead of a missing week.
+            gridTop = if (usedRows < ROWS_TOTAL) (height - contentH) / 2f else 0f,
+            usedRows = usedRows,
+        )
+    }
+
+    /** Day under a point, or null for blanks / outside the month. */
+    private fun dayAt(x: Float, y: Float): Int? {
+        val m = model ?: return null
+        val met = metrics() ?: return null
+        val daysInMonth = m.month.lengthOfMonth()
+        val col = (x / met.cellW).toInt().coerceIn(0, COLS - 1)
+        val row = ((y - met.gridTop) / met.cellH).toInt()
+        if (row < 0 || row >= met.usedRows) return null
+        val day = row * COLS + col - m.leadingBlanks + 1
+        return if (day in 1..daysInMonth) day else null
+    }
+
+    private fun cellBounds(day: Int): Rect? {
+        val m = model ?: return null
+        val met = metrics() ?: return null
+        val index = m.leadingBlanks + day - 1
+        if (index < 0) return null
+        val row = index / COLS
+        val col = index % COLS
+        return Rect(
+            (col * met.cellW).toInt(),
+            (met.gridTop + row * met.cellH).toInt(),
+            ((col + 1) * met.cellW).toInt(),
+            (met.gridTop + (row + 1) * met.cellH).toInt(),
+        )
+    }
+
+    /**
+     * The grid is a canvas, so TalkBack would otherwise see one unlabeled
+     * view. Every day is exposed as a virtual button with its date and the
+     * number of events; activating it selects the day like a tap does.
+     */
+    private val a11yHelper = object : ExploreByTouchHelper(this) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int = dayAt(x, y) ?: HOST_ID
+
+        override fun getVisibleVirtualViews(virtualViewIds: MutableList<Int>) {
+            val m = model ?: return
+            for (day in 1..m.month.lengthOfMonth()) virtualViewIds.add(day)
+        }
+
+        override fun onPopulateNodeForVirtualView(
+            id: Int,
+            node: AccessibilityNodeInfoCompat,
+        ) {
+            val m = model
+            val bounds = cellBounds(id)
+            if (m == null || bounds == null) {
+                // The framework requires non-empty text and bounds.
+                node.contentDescription = ""
+                node.setBoundsInParent(Rect())
+                return
+            }
+            val date = m.month.atDay(id)
+            val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
+                .withLocale(Locale.getDefault())
+            val eventCount = m.events[id]?.size ?: 0
+            node.contentDescription = if (eventCount > 0) {
+                date.format(formatter) + ", " + context.getString(
+                    io.github.monthbirdapp.wallcal.R.string.events_count, eventCount
+                )
+            } else {
+                date.format(formatter)
+            }
+            node.className = "android.widget.Button"
+            node.isClickable = true
+            node.isFocusable = true
+            node.isSelected = id == m.selectedDay
+            node.setBoundsInParent(bounds)
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        }
+
+        override fun onPerformActionForVirtualView(
+            id: Int,
+            action: Int,
+            arguments: android.os.Bundle?,
+        ): Boolean {
+            if (action == AccessibilityNodeInfoCompat.ACTION_CLICK) {
+                selectDay(id)
+                return true
+            }
+            return false
+        }
+    }
+
+    init {
+        ViewCompat.setAccessibilityDelegate(this, a11yHelper)
+        isFocusable = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         color = 0xFF1C1B1F.toInt()
@@ -130,25 +255,18 @@ class MonthGridView(context: Context) : View(context) {
         if (this.model == model) return
         this.model = model
         invalidate()
+        a11yHelper.invalidateRoot()
     }
 
     override fun onDraw(canvas: Canvas) {
         val m = model ?: return
-        if (width <= 0 || height <= 0) return
+        val met = metrics() ?: return
         val daysInMonth = m.month.lengthOfMonth()
-        val usedRows = (m.leadingBlanks + daysInMonth + COLS - 1) / COLS
-        if (usedRows <= 0) return
-
+        val usedRows = met.usedRows
         val density = resources.displayMetrics.density
-        val cellW = width.toFloat() / COLS
-        // Cell height is measured against a fixed six-row grid so jumping
-        // from a 5-row to a 6-row month does not resize every glyph. A
-        // 5-row month may grow by at most 12% to eat the empty strip.
-        val pitch = height.toFloat() / ROWS_TOTAL
-        val cellH = min(height.toFloat() / usedRows, pitch * 1.12f)
-        // A 5-row month keeps the 6-row pitch (stable glyph sizes) and simply
-        // leaves the unused week out; grid stays top-aligned like paper.
-        val gridTop = 0f
+        val cellW = met.cellW
+        val cellH = met.cellH
+        val gridTop = met.gridTop
         // Size in density-independent pixels, not as a screen fraction: a
         // 1920x1080 TV must not shrink the day number to 13sp.
         val textSize = min(cellH * 0.24f, cellW * 0.30f)
@@ -304,21 +422,35 @@ class MonthGridView(context: Context) : View(context) {
     }
 
     private fun selectAt(x: Float, y: Float) {
-        val m = model ?: return
-        val daysInMonth = m.month.lengthOfMonth()
-        val cellW = width.toFloat() / COLS
-        val cellH = height.toFloat() / ROWS_TOTAL
-        val col = (x / cellW).toInt().coerceIn(0, COLS - 1)
-        val row = (y / cellH).toInt().coerceIn(0, ROWS_TOTAL - 1)
-        val day = row * COLS + col - m.leadingBlanks + 1
-        if (day in 1..daysInMonth) {
-            listener?.onDaySelected(day)
-            performClick()
-        }
+        val day = dayAt(x, y) ?: return
+        selectDay(day)
+        performClick()
+    }
+
+    private fun selectDay(day: Int) {
+        listener?.onDaySelected(day)
+        a11yHelper.sendEventForVirtualView(day, AccessibilityEvent.TYPE_VIEW_CLICKED)
+        a11yHelper.invalidateRoot()
     }
 
     override fun performClick(): Boolean {
         super.performClick()
         return true
+    }
+
+    // ExploreByTouchHelper needs hover + key events to drive the virtual tree.
+    override fun dispatchHoverEvent(event: android.view.MotionEvent): Boolean =
+        a11yHelper.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        a11yHelper.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
+
+    override fun onFocusChanged(
+        gainFocus: Boolean,
+        direction: Int,
+        previouslyFocusedRect: Rect?,
+    ) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        a11yHelper.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
     }
 }

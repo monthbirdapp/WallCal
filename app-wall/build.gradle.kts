@@ -105,7 +105,7 @@ tasks.register<Exec>("verifyFeatures") {
 // Regenerate the product manual + FeatureTiers.kt from the catalog.
 tasks.register<Exec>("genManual") {
     group = "documentation"
-    description = "Generates docs/MANUAL.*.md and FeatureTiers.kt from docs/features.json"
+    description = "Generates private manuals under ../docs/WallCal and FeatureTiers.kt"
     workingDir = rootDir
     commandLine("python", "-I", "tools/gen_manual.py")
 }

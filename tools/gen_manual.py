@@ -4,11 +4,11 @@
 Single source of truth: docs/features.json. Everything else here is output —
 never edit the generated files by hand.
 
-Outputs:
-  docs/MANUAL.zh.md                                (Chinese user manual)
-  docs/MANUAL.en.md                                (English user manual)
-  docs/SPEC.md                                     (behavior spec: acceptance criteria)
-  docs/TESTPLAN.md                                 (checklist generated from the spec)
+Outputs (private, outside the public repo):
+  ../docs/WallCal/MANUAL.zh.md                     (Chinese user manual)
+  ../docs/WallCal/MANUAL.en.md                     (English user manual)
+  ../docs/WallCal/SPEC.md                          (behavior spec: acceptance criteria)
+  ../docs/WallCal/TESTPLAN.md                      (checklist generated from the spec)
   app-wall/src/main/java/com/monthbird/app/feature/FeatureTiers.kt
                                                    (generated tier map for gating)
 
@@ -22,6 +22,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "docs" / "features.json"
+# Design/spec docs are private: kept beside the repos, never in the public tree.
+DOCS_OUT = ROOT.parent / "docs" / "WallCal"
 
 SURFACES = {
     "zh": [
@@ -202,16 +204,17 @@ def main():
     if pro_live:
         print("note: Pro features marked live are not gated yet (LicenseRepository is a stub):", pro_live)
 
-    (ROOT / "docs" / "MANUAL.zh.md").write_text(render_manual(catalog, "zh"), encoding="utf-8")
-    (ROOT / "docs" / "MANUAL.en.md").write_text(render_manual(catalog, "en"), encoding="utf-8")
-    (ROOT / "docs" / "SPEC.md").write_text(render_spec(catalog), encoding="utf-8")
-    (ROOT / "docs" / "TESTPLAN.md").write_text(render_testplan(catalog), encoding="utf-8")
+    DOCS_OUT.mkdir(parents=True, exist_ok=True)
+    (DOCS_OUT / "MANUAL.zh.md").write_text(render_manual(catalog, "zh"), encoding="utf-8")
+    (DOCS_OUT / "MANUAL.en.md").write_text(render_manual(catalog, "en"), encoding="utf-8")
+    (DOCS_OUT / "SPEC.md").write_text(render_spec(catalog), encoding="utf-8")
+    (DOCS_OUT / "TESTPLAN.md").write_text(render_testplan(catalog), encoding="utf-8")
     tiers = ROOT / "app-wall/src/main/java/com/monthbird/app/feature/FeatureTiers.kt"
     tiers.parent.mkdir(parents=True, exist_ok=True)
     tiers.write_text(render_tiers(catalog), encoding="utf-8")
     print(
-        "generated: docs/MANUAL.zh.md, docs/MANUAL.en.md, "
-        "docs/SPEC.md, docs/TESTPLAN.md, " + str(tiers.relative_to(ROOT))
+        "generated: " + str(DOCS_OUT) + "/MANUAL.zh.md, MANUAL.en.md, "
+        "SPEC.md, TESTPLAN.md, " + str(tiers.relative_to(ROOT))
     )
 
 

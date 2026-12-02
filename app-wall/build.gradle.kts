@@ -143,7 +143,9 @@ tasks.register("verifyFossPurity") {
         val forbidden = classpath.incoming.resolutionResult.allComponents
             .mapNotNull { it.moduleVersion?.let { m -> "${m.group}:${m.name}" } }
             .filter {
-                it.startsWith("com.monthbird:pro") ||
+                // pro-api is the public contract and must stay on the foss
+                // classpath; only the closed implementation is forbidden.
+                (it == "com.monthbird:pro" || it.startsWith("com.monthbird:pro:")) ||
                     it.startsWith("com.android.billingclient") ||
                     it.contains("easytier", ignoreCase = true)
             }

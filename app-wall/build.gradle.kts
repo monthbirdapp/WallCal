@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,6 +12,14 @@ plugins {
 val proEnabled = System.getenv("MONTHBIRD_PRO_DIR") != null ||
     providers.gradleProperty("withPro").orNull == "true"
 val proVersion = providers.gradleProperty("proVersion").orNull ?: "0.0.0"
+
+// Release signing is optional locally: config/keystore.properties is gitignored.
+// CI writes the same file from secrets. Without it, release tasks stay unsigned.
+val keystoreProps = Properties().also { props ->
+    val f = rootProject.file("config/keystore.properties")
+    if (f.exists()) f.inputStream().use { stream -> props.load(stream) }
+}
+val hasKeystore = !keystoreProps.getProperty("storeFile").isNullOrBlank()
 
 android {
     namespace = "com.monthbird.app"
@@ -31,8 +41,20 @@ android {
         create("play") { dimension = "channel" }
     }
 
+    signingConfigs {
+        if (hasKeystore) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

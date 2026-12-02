@@ -9,7 +9,7 @@ Outputs:
   docs/MANUAL.en.md                                (English user manual)
   docs/SPEC.md                                     (behavior spec: acceptance criteria)
   docs/TESTPLAN.md                                 (checklist generated from the spec)
-  app-wall/src/main/java/io/github/monthbirdapp/monthbird/feature/FeatureTiers.kt
+  app-wall/src/main/java/com/monthbird/app/feature/FeatureTiers.kt
                                                    (generated tier map for gating)
 
 Run from the repo root:  python tools/gen_manual.py
@@ -173,7 +173,7 @@ def render_tiers(catalog):
     lines = [
         "// GENERATED FILE — do not edit.",
         "// Source: docs/features.json (run tools/gen_manual.py).",
-        "package io.github.monthbirdapp.monthbird.feature",
+        "package com.monthbird.app.feature",
         "",
         "/**",
         " * Feature tiers, generated from the feature catalog. Pro gating should",
@@ -206,7 +206,7 @@ def main():
     (ROOT / "docs" / "MANUAL.en.md").write_text(render_manual(catalog, "en"), encoding="utf-8")
     (ROOT / "docs" / "SPEC.md").write_text(render_spec(catalog), encoding="utf-8")
     (ROOT / "docs" / "TESTPLAN.md").write_text(render_testplan(catalog), encoding="utf-8")
-    tiers = ROOT / "app-wall/src/main/java/io/github/monthbirdapp/monthbird/feature/FeatureTiers.kt"
+    tiers = ROOT / "app-wall/src/main/java/com/monthbird/app/feature/FeatureTiers.kt"
     tiers.parent.mkdir(parents=True, exist_ok=True)
     tiers.write_text(render_tiers(catalog), encoding="utf-8")
     print(

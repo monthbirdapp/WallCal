@@ -1,0 +1,155 @@
+package com.monthbird.app.ui.icons
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+
+/**
+ * Hand-built linear icon set: 24dp frame, 1.7 stroke, round joins, single
+ * colour (tinted by Icon). Icons are chosen for meaning — settings is a bank
+ * of sliders, the screensaver is a photo, pairing is a QR code — instead of
+ * Material's generic glyphs, and none of it pulls in the multi-MB extended
+ * icon pack.
+ */
+object WallIcons {
+
+    /** Settings: three slider tracks with knobs. */
+    val Sliders: ImageVector = icon("sliders") {
+        moveTo(3f, 6.5f); lineTo(5.5f, 6.5f)
+        moveTo(10.5f, 6.5f); lineTo(21f, 6.5f)
+        circle(8f, 6.5f, 2f)
+        moveTo(3f, 12f); lineTo(12.5f, 12f)
+        moveTo(17.5f, 12f); lineTo(21f, 12f)
+        circle(15f, 12f, 2f)
+        moveTo(3f, 17.5f); lineTo(6.5f, 17.5f)
+        moveTo(11.5f, 17.5f); lineTo(21f, 17.5f)
+        circle(9f, 17.5f, 2f)
+    }
+
+    /** Calendar subscriptions: a month page with binding rings. */
+    val Calendar: ImageVector = icon("calendar") {
+        moveTo(4f, 6f); lineTo(4f, 20f); lineTo(20f, 20f); lineTo(20f, 6f); close()
+        moveTo(4f, 10f); lineTo(20f, 10f)
+        moveTo(8f, 3.5f); lineTo(8f, 7.5f)
+        moveTo(16f, 3.5f); lineTo(16f, 7.5f)
+    }
+
+    /** Photo screensaver: framed photo with a horizon and a sun. */
+    val Photos: ImageVector = icon("photos") {
+        moveTo(3.5f, 5f); lineTo(20.5f, 5f); lineTo(20.5f, 19f); lineTo(3.5f, 19f); close()
+        moveTo(4.5f, 16.5f); lineTo(9.5f, 11.5f); lineTo(13f, 15f)
+        moveTo(13f, 15f); lineTo(16f, 11.5f); lineTo(20f, 15.5f)
+        circle(8f, 8.5f, 1.6f)
+    }
+
+    /** Message board: a speech bubble with a tail. */
+    val Message: ImageVector = icon("message") {
+        moveTo(3f, 6f); lineTo(21f, 6f); lineTo(21f, 16.5f); lineTo(13.5f, 16.5f)
+        lineTo(8.5f, 20.5f); lineTo(8.5f, 16.5f); lineTo(3f, 16.5f); close()
+    }
+
+    /** Weather: a sun (the wall only ever shows current conditions). */
+    val Weather: ImageVector = icon("weather") {
+        circle(12f, 12f, 4f)
+        moveTo(12f, 2.5f); lineTo(12f, 5f)
+        moveTo(12f, 19f); lineTo(12f, 21.5f)
+        moveTo(2.5f, 12f); lineTo(5f, 12f)
+        moveTo(19f, 12f); lineTo(21.5f, 12f)
+        moveTo(5.4f, 5.4f); lineTo(7.1f, 7.1f)
+        moveTo(16.9f, 16.9f); lineTo(18.6f, 18.6f)
+        moveTo(18.6f, 5.4f); lineTo(16.9f, 7.1f)
+        moveTo(7.1f, 16.9f); lineTo(5.4f, 18.6f)
+    }
+
+    /** Device: a tablet in portrait with a home indicator. */
+    val Device: ImageVector = icon("device") {
+        moveTo(5.5f, 3f); lineTo(18.5f, 3f); lineTo(18.5f, 21f); lineTo(5.5f, 21f); close()
+        moveTo(10f, 18f); lineTo(14f, 18f)
+    }
+
+    /** Pairing: three QR finder squares plus a data block. */
+    val Pair: ImageVector = icon("pair") {
+        moveTo(4f, 4f); lineTo(9.5f, 4f); lineTo(9.5f, 9.5f); lineTo(4f, 9.5f); close()
+        moveTo(14.5f, 4f); lineTo(20f, 4f); lineTo(20f, 9.5f); lineTo(14.5f, 9.5f); close()
+        moveTo(4f, 14.5f); lineTo(9.5f, 14.5f); lineTo(9.5f, 20f); lineTo(4f, 20f); close()
+        moveTo(14.5f, 14.5f); lineTo(20f, 14.5f); lineTo(20f, 20f); lineTo(14.5f, 20f); close()
+        circle(17.25f, 17.25f, 1f)
+    }
+
+    /** Diagnostics: a heartbeat trace. */
+    val Diagnostics: ImageVector = icon("diagnostics") {
+        moveTo(3f, 13f); lineTo(6.5f, 13f); lineTo(8.5f, 7f)
+        lineTo(11.5f, 18f); lineTo(14f, 13f); lineTo(21f, 13f)
+    }
+
+    /** Reminder bell (a timed event carries an alarm). */
+    val Bell: ImageVector = icon("bell") {
+        moveTo(6f, 16.5f); lineTo(6.9f, 14f); lineTo(6.9f, 10.5f)
+        arcTo(5.1f, 5.1f, 0f, false, true, 17.1f, 10.5f)
+        lineTo(17.1f, 14f); lineTo(18f, 16.5f); close()
+        moveTo(10.2f, 19f); lineTo(13.8f, 19f)
+    }
+
+    /** Privacy: a padlock with a keyhole. */
+    val Lock: ImageVector = icon("lock") {
+        moveTo(5.5f, 11f); lineTo(18.5f, 11f); lineTo(18.5f, 20.5f)
+        lineTo(5.5f, 20.5f); close()
+        moveTo(8.5f, 11f); lineTo(8.5f, 8f)
+        arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 8f)
+        lineTo(15.5f, 11f)
+        circle(12f, 15.5f, 1.6f)
+        moveTo(12f, 17.1f); lineTo(12f, 18.3f)
+    }
+
+    /** About: an information ring. */
+    val Info: ImageVector = icon("info") {
+        circle(12f, 12f, 8.5f)
+        moveTo(12f, 11f); lineTo(12f, 16.5f)
+        circle(12f, 7.6f, 0.9f)
+    }
+
+    /** Close / dismiss (an X). */
+    val Close: ImageVector = icon("close") {
+        moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f)
+        moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f)
+    }
+
+    /** Trailing chevron for rows that open a page. */
+    val ChevronRight: ImageVector = icon("chevron-right") {
+        moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f)
+    }
+
+    val ChevronLeft: ImageVector = icon("chevron-left") {
+        moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f)
+    }
+
+    private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
+        ImageVector.Builder(
+            name = "WallIcons.$name",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.7f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+                pathBuilder = block,
+            )
+        }.build()
+
+    /** Circle as two half-arcs — PathBuilder has no addOval. */
+    private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+        moveTo(cx - r, cy)
+        arcTo(r, r, 0f, true, true, cx + r, cy)
+        arcTo(r, r, 0f, true, true, cx - r, cy)
+        close()
+    }
+}

@@ -1,7 +1,7 @@
 # Monthbird 设计规范（v1）
 
 > 所有界面改动先对照本规范；token 的代码落点是
-> `app-wall/src/main/java/io/github/monthbirdapp/monthbird/ui/theme/DesignSystem.kt`
+> `app-wall/src/main/java/com/monthbird/app/ui/theme/DesignSystem.kt`
 > （唯一允许出现颜色/尺寸字面量的文件）。规范与代码不一致时，以代码为准并更新本文。
 
 ## 1. 基础刻度

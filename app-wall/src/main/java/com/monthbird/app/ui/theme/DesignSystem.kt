@@ -1,0 +1,257 @@
+package com.monthbird.app.ui.theme
+
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Design tokens — the only place raw colors/sizes live. A skin is one
+ * [SkinSpec]; changing the product design or adding a skin means editing
+ * data here, never touching screens or renderers. Both the Compose
+ * colorScheme and the classic-View grid palette derive from the same spec,
+ * so a skin swap propagates to every renderer at once.
+ */
+
+/** Spacing / shape tokens (dp). Screens take values from here, not literals. */
+object Spacing {
+    val xs: Dp = 4.dp
+    val s: Dp = 8.dp
+    val m: Dp = 12.dp
+    val l: Dp = 16.dp
+    val xl: Dp = 24.dp
+    val xxl: Dp = 28.dp
+    val chipRadius: Dp = 16.dp
+    val cardRadius: Dp = 12.dp
+}
+
+/**
+ * Type-scale tokens (sp, at scale 1.0). Screens take values from here, not
+ * literals; the user font-size setting multiplies them (see [LocalFontScale]).
+ */
+object AppType {
+    /** Screensaver wall clock. */
+    const val CLOCK: Float = 64f
+    /** Screensaver date / weather line. */
+    const val DISPLAY: Float = 20f
+    /** Day-of-week / month header scale. */
+    const val HEAD: Float = 18f
+    /** Event chip / agenda text. */
+    const val BODY: Float = 15f
+    /** Secondary hints. */
+    const val SMALL: Float = 13f
+    /** Message-board timestamp. */
+    const val TINY: Float = 12f
+
+    /** User-selectable multipliers applied on top of [AppType] and M3 typography. */
+    val SCALES = listOf(0.85f, 1.0f, 1.15f, 1.3f)
+
+    fun normalize(raw: String?): Float =
+        SCALES.firstOrNull { it.toString() == raw } ?: 1.0f
+
+    /**
+     * A semantic level ("Large") does not map to one fixed multiplier on every
+     * device: the same level should read slightly larger on a 1920dp TV than
+     * on a 10" tablet, because viewing distance and base typography differ.
+     * The stored setting stays the semantic level; this table turns it into
+     * the actual multiplier for the device class.
+     */
+    fun scaleFor(level: Float, deviceWidthDp: Int): Float = when {
+        deviceWidthDp >= 1600 -> level * 1.06f   // TV:     0.90 / 1.06 / 1.22 / 1.38
+        deviceWidthDp >= 960 -> level * 1.03f    // tablet: 0.88 / 1.03 / 1.18 / 1.34
+        else -> level                            // phone / portrait: unchanged
+    }
+}
+
+/**
+ * One skin's resolution for one lightness. Semantic roles only — raw colors
+ * are not used outside this file.
+ */
+data class PaletteSpec(
+    val background: Color,
+    val surface: Color,
+    val surfaceVariant: Color,
+    val surfaceContainer: Color,
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val secondaryContainer: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val outline: Color,
+    val error: Color,
+    /** Hairline separators between flat sections (replaces card-on-card stacking). */
+    val divider: Color,
+    /** Grid: selected-day fill, today fill, text on fills, base day text. */
+    val gridSelected: Color,
+    val gridToday: Color,
+    val gridOnFill: Color,
+    val gridText: Color,
+    /** Feed dot colors, index-stable across skins. */
+    val feedDots: List<Color>,
+)
+
+data class SkinSpec(
+    val id: String,
+    val label: String,
+    val light: PaletteSpec,
+    val dark: PaletteSpec,
+)
+
+enum class Skin(val spec: SkinSpec) {
+    CLASSIC(Skins.classic),
+    MONO(Skins.mono);
+
+    companion object {
+        fun from(raw: String?): Skin = entries.firstOrNull { it.name.equals(raw, true) } ?: CLASSIC
+    }
+}
+
+private object Skins {
+
+    // Index-stable across skins: feed dots keep their identity on re-skin.
+    private val feedDots = listOf(
+        Color(0xFF9A5B2B), Color(0xFF2B6C9A), Color(0xFF4C9A2B),
+        Color(0xFF8A2B9A), Color(0xFF9A2B45), Color(0xFF2B9A8A),
+    )
+
+    val classic = SkinSpec(
+        id = "classic",
+        label = "Classic",
+        light = PaletteSpec(
+            background = Color(0xFFF4F2ED),
+            surface = Color(0xFFFFFFFF),
+            surfaceVariant = Color(0xFFEDEAE3),
+            surfaceContainer = Color(0xFFFFFFFF),
+            primary = Color(0xFF3E5A4B),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFDCE7DF),
+            secondaryContainer = Color(0xFFEFE8DB),
+            onSurface = Color(0xFF1B1B18),
+            onSurfaceVariant = Color(0xFF6B675E),
+            outline = Color(0xFFB7B1A5),
+            error = Color(0xFFA14A3F),
+            divider = Color(0xFFE4E0D6),
+            gridSelected = Color(0xFFDCE7DF),
+            gridToday = Color(0xFFF1EEE6),
+            gridOnFill = Color(0xFF1B1B18),
+            gridText = Color(0xFF23231F),
+            feedDots = feedDots,
+        ),
+        dark = PaletteSpec(
+            background = Color(0xFF121211),
+            surface = Color(0xFF1C1C1A),
+            surfaceVariant = Color(0xFF262623),
+            surfaceContainer = Color(0xFF1C1C1A),
+            primary = Color(0xFFA9C4B0),
+            onPrimary = Color(0xFF10241A),
+            primaryContainer = Color(0xFF2B3B31),
+            secondaryContainer = Color(0xFF322D24),
+            onSurface = Color(0xFFE9E6DF),
+            onSurfaceVariant = Color(0xFFA6A198),
+            outline = Color(0xFF565149),
+            error = Color(0xFFE08A7E),
+            divider = Color(0xFF2D2D28),
+            gridSelected = Color(0xFF2B3B31),
+            gridToday = Color(0xFF22221F),
+            gridOnFill = Color(0xFFE9E6DF),
+            gridText = Color(0xFFDCD9D1),
+            feedDots = feedDots,
+        ),
+    )
+
+    // Wall-clock skin: warm paper / near-black slab, single amber accent —
+    // optimized for across-the-room legibility on a wall panel.
+    val mono = SkinSpec(
+        id = "mono",
+        label = "Mono",
+        light = PaletteSpec(
+            background = Color(0xFFFAF6EF),
+            surface = Color(0xFFFAF6EF),
+            surfaceVariant = Color(0xFFEDE5D5),
+            surfaceContainer = Color(0xFFF2ECDF),
+            primary = Color(0xFFB4600A),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFF6DCC2),
+            secondaryContainer = Color(0xFFE3E9DB),
+            onSurface = Color(0xFF1F1B13),
+            onSurfaceVariant = Color(0xFF5C5546),
+            outline = Color(0xFF8C8472),
+            error = Color(0xFFA33B2E),
+            divider = Color(0xFFE3DCCC),
+            gridSelected = Color(0xFFF6DCC2),
+            gridToday = Color(0xFFE3E9DB),
+            gridOnFill = Color(0xFF1F1B13),
+            gridText = Color(0xFF1F1B13),
+            feedDots = feedDots,
+        ),
+        dark = PaletteSpec(
+            background = Color(0xFF121212),
+            surface = Color(0xFF121212),
+            surfaceVariant = Color(0xFF2A2A28),
+            surfaceContainer = Color(0xFF1C1C1A),
+            primary = Color(0xFFF2B15A),
+            onPrimary = Color(0xFF3A2504),
+            primaryContainer = Color(0xFF5A3D12),
+            secondaryContainer = Color(0xFF2E3529),
+            onSurface = Color(0xFFEDE8DD),
+            onSurfaceVariant = Color(0xFFB9B2A2),
+            outline = Color(0xFF7C766A),
+            error = Color(0xFFEF9A8D),
+            divider = Color(0xFF2E2C27),
+            gridSelected = Color(0xFF5A3D12),
+            gridToday = Color(0xFF2E3529),
+            gridOnFill = Color(0xFFEDE8DD),
+            gridText = Color(0xFFEDE8DD),
+            feedDots = feedDots,
+        ),
+    )
+}
+
+/** Compose color scheme derived from a palette — no color literals beyond this file. */
+fun colorSchemeOf(p: PaletteSpec, dark: Boolean): ColorScheme {
+    val builder = if (dark) darkColorScheme() else lightColorScheme()
+    return builder.copy(
+        background = p.background,
+        surface = p.surface,
+        surfaceVariant = p.surfaceVariant,
+        surfaceContainer = p.surfaceContainer,
+        surfaceContainerHigh = p.surfaceContainer,
+        primary = p.primary,
+        onPrimary = p.onPrimary,
+        primaryContainer = p.primaryContainer,
+        onPrimaryContainer = p.onSurface,
+        secondaryContainer = p.secondaryContainer,
+        onSecondaryContainer = p.onSurface,
+        onSurface = p.onSurface,
+        onSurfaceVariant = p.onSurfaceVariant,
+        outline = p.outline,
+        outlineVariant = p.divider,
+        error = p.error,
+    )
+}
+
+/** The same palette, flattened for the classic-View grid renderer. */
+data class GridPalette(
+    val selectedBg: Int,
+    val todayBg: Int,
+    val onFill: Int,
+    val text: Int,
+    val accent: Int,
+    /** Secondary text (the "+N" overflow hint). */
+    val muted: Int,
+    val dots: List<Int>,
+)
+
+fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
+    selectedBg = p.gridSelected.toArgb(),
+    todayBg = p.gridToday.toArgb(),
+    onFill = p.gridOnFill.toArgb(),
+    text = p.gridText.toArgb(),
+    accent = p.primary.toArgb(),
+    muted = p.onSurfaceVariant.toArgb(),
+    dots = p.feedDots.map { it.toArgb() },
+)

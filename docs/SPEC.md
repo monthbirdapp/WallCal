@@ -34,8 +34,8 @@ Protocol: `feeds`
 
 ### Test anchors
 
-- `core/src/test/kotlin/io/github/monthbirdapp/monthbird/IcsParserTest.kt`
-- `core/src/test/kotlin/io/github/monthbirdapp/monthbird/VectorTest.kt`
+- `core/src/test/kotlin/com/monthbird/app/IcsParserTest.kt`
+- `core/src/test/kotlin/com/monthbird/app/VectorTest.kt`
 - `manual: add/remove over LAN and confirm GET /status + revision bump`
 
 ## screensaver — Photo screensaver

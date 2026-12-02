@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.monthbirdapp.monthbird"
+    namespace = "com.monthbird.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.monthbirdapp.monthbird"
+        applicationId = "com.monthbird.app"
         minSdk = 23
         targetSdk = 36
         versionCode = 1

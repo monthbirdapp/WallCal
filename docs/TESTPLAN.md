@@ -24,7 +24,7 @@ Platforms: wall: API 23+ (touch); controller: API 23+ (touch)
 - [ ] The feed list is reported by GET /status and POST /feeds replaces it through the same SettingsStore path used by the UI.
 - [ ] Subscriptions can be added and removed from both the wall settings and the phone controller.
 
-Anchors: `core/src/test/kotlin/io/github/monthbirdapp/monthbird/IcsParserTest.kt`, `core/src/test/kotlin/io/github/monthbirdapp/monthbird/VectorTest.kt`, `manual: add/remove over LAN and confirm GET /status + revision bump`
+Anchors: `core/src/test/kotlin/com/monthbird/app/IcsParserTest.kt`, `core/src/test/kotlin/com/monthbird/app/VectorTest.kt`, `manual: add/remove over LAN and confirm GET /status + revision bump`
 
 ## screensaver — Photo screensaver
 

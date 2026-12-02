@@ -1,0 +1,172 @@
+package com.monthbird.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import com.monthbird.app.R
+import com.monthbird.app.data.ViewMode
+import com.monthbird.app.data.WeatherStore
+import com.monthbird.app.ui.theme.AppType
+import com.monthbird.app.ui.theme.LocalFontScale
+import com.monthbird.app.ui.theme.Spacing
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * The wall calendar's custom status bar — replaces the old bottom-tab
+ * chrome. Left: live date + time (display timezone, 12/24h aware). Middle:
+ * current weather glyph + temperature. Right: month/week toggle and the
+ * settings entry. Everything here is display-only state from the same
+ * DisplayPrefs path the rest of the app uses.
+ */
+@Composable
+fun WallStatusBar(
+    vm: MonthbirdViewModel,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val prefs by vm.displayPrefs.collectAsState()
+    val viewMode by vm.viewMode.collectAsState()
+    val refreshing by vm.refreshing.collectAsState()
+    val fontScale = LocalFontScale.current
+    val context = LocalContext.current
+    val weather = remember(context) { WeatherStore.get(context) }
+    val currentWeather by weather.current.collectAsState()
+
+    val now = rememberNow(prefs.zone)
+    LaunchedEffect(prefs) { weather.refreshIfNeeded() }
+
+    // A phone-turned-wall has ~390dp: the fixed weather slot and long date
+    // left the date Text zero width, so it wrapped one character per line and
+    // grew the bar to half the screen. Below 600dp the bar keeps only what it
+    // needs: short date, clock, mode switch, icons.
+    val compact = com.monthbird.app.ui.theme.uiScreenWidthDp() < 600
+
+    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s, bottom = Spacing.s),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Editorial clock block: small muted date over a solid time.
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    prefs.timeText(now),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // Title role (18–22sp): a 27sp clock competes with the
+                    // month name instead of leading the bar.
+                    fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
+                    maxLines = 1,
+                )
+            }
+
+            // Fixed slot: without a city the bar must not collapse and pull
+            // the mode switch and icons sideways. Not worth the width on a phone.
+            if (!compact) {
+                Box(Modifier.widthIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
+                    if (refreshing) {
+                        // First load and manual refreshes both land here; the
+                        // grid keeps its previous content while this shows.
+                        Text(
+                            stringResource(R.string.sync_in_progress),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        WeatherText(
+                            prefs = prefs,
+                            weather = currentWeather,
+                            fontSize = (AppType.DISPLAY * fontScale).sp,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(Spacing.xl))
+            }
+
+            // Flat mode switch: accent for the active side, no pill fills.
+            listOf(
+                ViewMode.MONTH to R.string.view_month,
+                ViewMode.WEEK to R.string.view_week,
+            ).forEach { (mode, labelRes) ->
+                val active = mode == viewMode
+                Box(
+                    Modifier
+                        .heightIn(min = 44.dp)
+                        .clickable { vm.setViewMode(mode) }
+                        .padding(horizontal = if (compact) Spacing.s else Spacing.m),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(labelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.width(Spacing.s))
+
+            IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
+                Icon(
+                    Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.refresh_now),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    com.monthbird.app.ui.icons.WallIcons.Sliders,
+                    contentDescription = stringResource(R.string.settings_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Hairline()
+    }
+}

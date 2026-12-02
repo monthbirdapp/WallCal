@@ -16,7 +16,7 @@ Modules:
 - `:core` — pure JVM. Time base, ICS parsing, recurrence expansion. No
   Android/UI imports ever. Conformance-tested against the public vectors of
   [device-calendar-core](https://github.com/monthbird/device-calendar-core).
-- `:app-wall` — the single Android app (`io.github.monthbirdapp.monthbird`);
+- `:app-wall` — the single Android app (`com.monthbird.app`);
   contains both roles, selected in onboarding and persisted in settings.
 
 ## Invariants (do not break)

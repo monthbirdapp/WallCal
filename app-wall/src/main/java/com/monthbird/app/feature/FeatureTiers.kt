@@ -1,0 +1,47 @@
+// GENERATED FILE — do not edit.
+// Source: docs/features.json (run tools/gen_manual.py).
+package com.monthbird.app.feature
+
+/**
+ * Feature tiers, generated from the feature catalog. Pro gating should
+ * read this map through LicenseRepository when billing lands.
+ */
+object FeatureTiers {
+    val FREE: Set<String> = setOf(
+        "month_view",
+        "week_view",
+        "view_switch",
+        "swipe_nav",
+        "status_bar",
+        "feeds",
+        "auto_refresh",
+        "sync_errors",
+        "event_detail",
+        "reminders",
+        "skins",
+        "display_language",
+        "display_size",
+        "privacy_policy",
+        "feedback",
+        "about_help",
+        "screensaver",
+        "weather",
+        "message_board",
+        "pairing",
+        "brightness_keepscreen",
+        "wizard",
+        "role_switch",
+        "i18n",
+        "crash_log",
+        "controller_discovery",
+        "controller_remote_settings",
+        "controller_feeds",
+        "controller_connection",
+    )
+
+    val PRO: Set<String> = setOf(
+        "mirror_sync",
+    )
+
+    fun isPro(featureId: String): Boolean = featureId in PRO
+}

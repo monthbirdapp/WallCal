@@ -133,10 +133,10 @@ tasks.register<Exec>("genManual") {
     commandLine("python", "-I", "tools/gen_manual.py")
 }
 
-// Mechanical guarantee that the open channel never pulls closed code.
+// Mechanical guarantee that the open channel never pulls closed or LGPL code.
 tasks.register("verifyFossPurity") {
     group = "verification"
-    description = "Fails if the foss runtime classpath contains Pro or Billing code"
+    description = "Fails if the foss runtime classpath contains Pro, Billing or EasyTier code"
     doLast {
         val classpath = configurations.findByName("fossReleaseRuntimeClasspath")
             ?: error("fossReleaseRuntimeClasspath missing; check the channel flavors")
@@ -144,10 +144,19 @@ tasks.register("verifyFossPurity") {
             .mapNotNull { it.moduleVersion?.let { m -> "${m.group}:${m.name}" } }
             .filter {
                 it.startsWith("com.monthbird:pro") ||
-                    it.startsWith("com.android.billingclient")
+                    it.startsWith("com.android.billingclient") ||
+                    it.contains("easytier", ignoreCase = true)
             }
             .distinct()
-        check(forbidden.isEmpty()) { "foss build pulled closed code: $forbidden" }
-        println("foss purity OK: no Pro or Billing modules on the classpath")
+        check(forbidden.isEmpty()) { "foss build pulled closed or LGPL code: $forbidden" }
+        // EasyTier is LGPL-3.0 and lives only in the private Pro module; a .so
+        // dropped into app sources would not show up on the classpath, so scan
+        // the native and Java/Kotlin source trees as well.
+        val smuggled = project.fileTree("src") {
+            include("**/libeasytier*.so")
+            include("**/com/easytier/**")
+        }.files
+        check(smuggled.isEmpty()) { "foss sources contain EasyTier (LGPL) artifacts: $smuggled" }
+        println("foss purity OK: no Pro, Billing or EasyTier modules in the foss build")
     }
 }

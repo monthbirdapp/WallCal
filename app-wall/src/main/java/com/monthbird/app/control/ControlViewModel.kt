@@ -122,7 +122,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
 
     /** Connects and remembers the device in the bound list (QR scan / manual entry). */
     fun bind(host: String, port: Int, name: String = host) {
-        val device = WallDevice(name, host.trim(), port)
+        val (h, p) = parseHostPort(host, port, DEFAULT_PORT)
+        if (h.isEmpty()) return
+        val device = WallDevice(if (name == host) h else name, h, p)
         val updated = listOf(device) + _boundDevices.value.filter {
             it.host != device.host || it.port != device.port
         }
@@ -179,13 +181,16 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
 
     /** Fallback when mDNS is unavailable on the device: connect by host:port directly. */
     fun connectTo(host: String, port: Int) {
-        val h = host.trim()
+        val (h, p) = parseHostPort(host, port, DEFAULT_PORT)
         if (h.isEmpty()) return
-        bind(h, if (port in 1..65535) port else DEFAULT_PORT)
+        bind(h, p)
     }
 
     fun select(device: WallDevice) {
-        _selected.value = device
+        // Repair entries saved by older builds that stored "host:port" as host.
+        val (h, p) = parseHostPort(device.host, device.port, DEFAULT_PORT)
+        _selected.value = if (h == device.host && p == device.port) device
+        else WallDevice(device.name, h, p)
         // Never show another device's stale status under this device's name.
         _status.value = null
         _online.value = false

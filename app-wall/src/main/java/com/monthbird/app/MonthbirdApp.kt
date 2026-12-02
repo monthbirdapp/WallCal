@@ -65,10 +65,13 @@ class MonthbirdApp : Application() {
     fun ensureLanControl(wall: Boolean) {
         applyHomeAlias(wall)
         if (wall && !lanStarted) startLanControl()
+        if (!wall) stopLanControl()
     }
 
     @Volatile
     private var lanStarted = false
+    private var controlServer: ControlServer? = null
+    private var registrationListener: NsdManager.RegistrationListener? = null
 
     /**
      * Home-screen eligibility is an activity-alias so it can be toggled at
@@ -91,7 +94,12 @@ class MonthbirdApp : Application() {
         lanStarted = true
         val server = ControlServer(this, appScope)
         runCatching { server.startServing() }
-            .onFailure { android.util.Log.w("Monthbird", "control server failed to start", it); return }
+            .onFailure {
+                android.util.Log.w("Monthbird", "control server failed to start", it)
+                lanStarted = false
+                return
+            }
+        controlServer = server
 
         nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
         val info = NsdServiceInfo().apply {
@@ -99,16 +107,24 @@ class MonthbirdApp : Application() {
             serviceType = SERVICE_TYPE
             setPort(ControlServer.DEFAULT_PORT)
         }
-        nsdManager.registerService(
-            info,
-            NsdManager.PROTOCOL_DNS_SD,
-            object : NsdManager.RegistrationListener {
-                override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
-                override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-                override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
-                override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
-            },
-        )
+        val listener = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {}
+            override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
+            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {}
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {}
+        }
+        registrationListener = listener
+        nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+    }
+
+    /** Role switch back to controller: stop serving and stop advertising. */
+    private fun stopLanControl() {
+        if (!lanStarted) return
+        lanStarted = false
+        registrationListener?.let { runCatching { nsdManager.unregisterService(it) } }
+        registrationListener = null
+        runCatching { controlServer?.stop() }
+        controlServer = null
     }
 
     companion object {

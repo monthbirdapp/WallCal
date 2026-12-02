@@ -33,6 +33,9 @@
     <string name="pair_controller">Pair a controller</string>
     <string name="no_wifi">No Wi-Fi network found — connect to Wi-Fi first.</string>
     <string name="reset_pairing">Reset pairing</string>
+    <string name="pair_with_code">Pair with code</string>
+    <string name="pairing_code_label">Pairing code</string>
+    <string name="pair">Pair</string>
     <string name="pairing_failed">Could not pair with that wall. Make sure the code is fresh and both devices are on the same network.</string>
     <string name="pairing_hint">On the phone controller, tap \"Scan QR code\" and point it here.</string>
     <string name="pairing_qr_cd">Pairing QR code for %1$s</string>

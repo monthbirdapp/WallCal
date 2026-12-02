@@ -556,7 +556,10 @@
         "pair_controller",
         "pairing_hint",
         "pairing_failed",
-        "reset_pairing"
+        "reset_pairing",
+        "pair_with_code",
+        "pairing_code_label",
+        "pair"
       ],
       "platforms": {
         "wall": {

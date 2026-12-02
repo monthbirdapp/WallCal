@@ -238,6 +238,17 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }
     }
 
+    /** Manual fallback for cameras that cannot scan: paste the QR text. */
+    fun pairWithCode(raw: String) {
+        val payload = com.monthbird.app.pairing.PairingPayload.parse(raw.trim())
+        if (payload == null) {
+            _message.value = getApplication<android.app.Application>()
+                .getString(com.monthbird.app.R.string.pairing_failed)
+            return
+        }
+        pairAndBind(payload)
+    }
+
     private fun bindDevice(device: WallDevice) {
         val updated = listOf(device) + _boundDevices.value.filter {
             it.host != device.host || it.port != device.port

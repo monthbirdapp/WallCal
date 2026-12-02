@@ -205,6 +205,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     onUnbind = vm::unbind,
                     onBind = { vm.bind(it.host, it.port, it.name) },
                     onConnectManual = { vm.connectTo(manualHost, ControlViewModel.DEFAULT_PORT) },
+                    onPairCode = { vm.pairWithCode(it) },
                 )
             } else {
                 // Stale but cached: tell the user the values are old instead
@@ -282,9 +283,12 @@ private fun ConnectionsSection(
     onUnbind: (WallDevice) -> Unit,
     onBind: (WallDevice) -> Unit,
     onConnectManual: () -> Unit,
+    onPairCode: (String) -> Unit,
 ) {
     var pendingUnbind by remember { mutableStateOf<WallDevice?>(null) }
     var showManualEntry by remember { mutableStateOf(false) }
+    var showCodeEntry by remember { mutableStateOf(false) }
+    var pairCode by remember { mutableStateOf("") }
 
     SettingsSection(title = stringResource(R.string.your_units), icon = WallIcons.Device) {
         if (boundDevices.isEmpty()) {
@@ -305,6 +309,27 @@ private fun ConnectionsSection(
                 contentColor = MaterialTheme.colorScheme.primary
             ),
         ) { Text(stringResource(R.string.scan_qr)) }
+        if (!showCodeEntry) {
+            TextButton(onClick = { showCodeEntry = true }) {
+                Text(stringResource(R.string.pair_with_code))
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = pairCode,
+                    onValueChange = { pairCode = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.pairing_code_label)) },
+                )
+                Spacer(Modifier.width(Spacing.s))
+                TextButton(onClick = {
+                    onPairCode(pairCode)
+                    pairCode = ""
+                    showCodeEntry = false
+                }) { Text(stringResource(R.string.pair)) }
+            }
+        }
         if (!showManualEntry) {
             TextButton(onClick = { showManualEntry = true }) {
                 Text(stringResource(R.string.connect_by_ip))

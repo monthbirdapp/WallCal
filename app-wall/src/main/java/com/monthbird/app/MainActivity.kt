@@ -634,6 +634,13 @@ private fun PairingCard() {
         }
     }
     SettingsSection(title = stringResource(R.string.pair_controller), icon = WallIcons.Pair) {
+            // Debug builds only: lets test harnesses copy the QR text without
+            // a camera. The payload contains the one-time secret.
+            androidx.compose.runtime.LaunchedEffect(payload, epoch) {
+                if (payload != null && com.monthbird.app.BuildConfig.DEBUG) {
+                    android.util.Log.d("MonthbirdPairing", payload!!.encode())
+                }
+            }
             Spacer(Modifier.height(Spacing.s))
             if (address == null) {
                 Text(

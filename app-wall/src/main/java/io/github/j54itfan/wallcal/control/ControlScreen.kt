@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -122,14 +123,16 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
             }
         }
         // Readable measure: rows stretched across a 1280dp tablet read as an
-        // empty page, so the content column is capped and centred.
+        // empty page, so the content column is capped and centred. A connected
+        // wall has two columns' worth of sections, so tablets get a wider cap.
+        val wide = LocalConfiguration.current.screenWidthDp >= 960
         androidx.compose.foundation.layout.Box(
             Modifier.weight(1f).fillMaxWidth().imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
         Column(
             Modifier
-                .widthIn(max = 720.dp)
+                .widthIn(max = if (wide && current != null) 1160.dp else 720.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = Spacing.s)
@@ -347,6 +350,34 @@ private fun PublishedDeviceSections(
     note: String,
     onNote: (String) -> Unit,
 ) {
+    // Tablets get two columns: status and screensaver on the left, display,
+    // subscriptions and notes on the right. One column of 720dp left half the
+    // screen empty and made every section a long scroll.
+    val wide = LocalConfiguration.current.screenWidthDp >= 960
+    if (wide) {
+        Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                DeviceSection(st, vm)
+                ScreensaverSection(st, vm)
+            }
+            Column(Modifier.weight(1f)) {
+                DisplaySection(st, vm)
+                FeedsSection(st, newUrl, onNewUrl, vm)
+                MessageSection(note, onNote, vm)
+            }
+        }
+    } else {
+        DeviceSection(st, vm)
+        ScreensaverSection(st, vm)
+        DisplaySection(st, vm)
+        FeedsSection(st, newUrl, onNewUrl, vm)
+        MessageSection(note, onNote, vm)
+    }
+    RevisionFooter(st.revision)
+}
+
+@Composable
+private fun DeviceSection(st: DeviceStatus, vm: ControlViewModel) {
     SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
         SettingSwitchRow(
             title = stringResource(R.string.keep_screen_on),
@@ -378,7 +409,10 @@ private fun PublishedDeviceSections(
             onSelect = { vm.setViewMode(it) },
         )
     }
+}
 
+@Composable
+private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
     SettingsSection(title = stringResource(R.string.screensaver_title), icon = WallIcons.Photos) {
         SettingSwitchRow(
             title = stringResource(R.string.screensaver_desc),
@@ -414,7 +448,10 @@ private fun PublishedDeviceSections(
             )
         }
     }
+}
 
+@Composable
+private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
     st.display?.let { d ->
         SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
             SettingLabel(stringResource(R.string.clock))
@@ -482,7 +519,15 @@ private fun PublishedDeviceSections(
             }
         }
     }
+}
 
+@Composable
+private fun FeedsSection(
+    st: DeviceStatus,
+    newUrl: String,
+    onNewUrl: (String) -> Unit,
+    vm: ControlViewModel,
+) {
     SettingsSection(title = stringResource(R.string.feeds_title), icon = WallIcons.Calendar) {
         Text(
             if (st.lastSync == 0L) stringResource(R.string.feeds_never_synced)
@@ -521,7 +566,10 @@ private fun PublishedDeviceSections(
             }
         }
     }
+}
 
+@Composable
+private fun MessageSection(note: String, onNote: (String) -> Unit, vm: ControlViewModel) {
     SettingsSection(title = stringResource(R.string.message_board), icon = WallIcons.Message) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -539,9 +587,12 @@ private fun PublishedDeviceSections(
             }
         }
     }
+}
 
+@Composable
+private fun RevisionFooter(revision: Long) {
     Text(
-        stringResource(R.string.revision, st.revision),
+        stringResource(R.string.revision, revision),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),

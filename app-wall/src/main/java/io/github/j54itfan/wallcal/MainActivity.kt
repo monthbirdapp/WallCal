@@ -408,26 +408,28 @@ private fun SettingsScreen(
     if (wide) {
         Column(Modifier.fillMaxSize()) {
             SettingsHeader(stringResource(R.string.settings_title), onBack = onBack)
-            Row(Modifier.weight(1f)) {
-                Column(
-                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
-                ) {
-                    FeedsScreen(vm)
-                    DisplaySettings(vm)
-                    RemindersSwitch(reminders) { vm.setReminders(it) }
-                    ScreensaverCard(vm)
-                    Spacer(Modifier.height(Spacing.l))
-                }
-                Column(
-                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
-                ) {
-                    MessagesSection(vm)
-                    WeatherCard(vm)
-                    DeviceSection(vm)
-                    RoleFooter(role) { vm.clearRole() }
-                    PairingCard()
-                    CrashCard(vm)
-                    Spacer(Modifier.height(Spacing.l))
+            // One scroll for both columns: independent columns meant the page
+            // could look stuck (left at its end, right still at the top).
+            Column(
+                Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
+            ) {
+                Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        FeedsScreen(vm)
+                        DisplaySettings(vm)
+                        RemindersSwitch(reminders) { vm.setReminders(it) }
+                        ScreensaverCard(vm)
+                        Spacer(Modifier.height(Spacing.l))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        MessagesSection(vm)
+                        WeatherCard(vm)
+                        DeviceSection(vm)
+                        RoleFooter(role) { vm.clearRole() }
+                        PairingCard()
+                        CrashCard(vm)
+                        Spacer(Modifier.height(Spacing.l))
+                    }
                 }
             }
         }

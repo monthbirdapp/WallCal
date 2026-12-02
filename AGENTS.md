@@ -44,6 +44,13 @@ Modules:
    happened once; do not reintroduce it).
 8. **Discovery has a manual fallback.** mDNS is unreliable on some devices;
    the controller always offers manual host:port connect.
+9. **The feature catalog is part of the product.** `docs/features.json` is the
+   single source for the feature list, free/Pro tiers and the generated
+   manuals. Any user-visible feature change updates the catalog in the same
+   commit, and `gradlew verifyFeatures` must pass. `docs/MANUAL.*.md` and
+   `feature/FeatureTiers.kt` are generated — never hand-edit them. Behavior
+   specs (acceptance criteria) belong in the catalog so humans and agents
+   read one source of truth.
 
 ## Product rules
 
@@ -69,6 +76,8 @@ Modules:
 ```
 ./gradlew :core:test                        # conformance vectors + parser tests
 ./gradlew :app-wall:assembleDebug           # single app (both roles)
+./gradlew verifyFeatures                    # catalog vs code/strings/protocol
+./gradlew genManual                         # regenerate MANUAL.* + FeatureTiers
 adb install -r app-wall/build/outputs/apk/debug/app-wall-debug.apk
 ```
 

@@ -5,10 +5,15 @@ Checks, per feature:
   * every path in `code` exists under app-wall/src/main/java/... or res/
   * every name in `strings` exists in res/values/strings.xml (and zh)
   * every key in `protocol` appears in lan/ControlServer.kt
+  * if any of acceptance/platforms/tests is present, all three are valid
+    (tests are existing paths or `manual: ...` anchors)
 Additionally: no duplicate ids, and Pro/live consistency is reported.
 
+Features without acceptance criteria produce a warning; `--strict` turns
+those warnings into errors (use it once the catalog migration is complete).
+
 Exit code 1 on any mismatch — suitable for a CI/pre-commit hook:
-  python tools/verify_features.py
+  python tools/verify_features.py [--strict]
 """
 import json
 import pathlib
@@ -22,18 +27,23 @@ STRINGS_EN = ROOT / "app-wall/src/main/res/values/strings.xml"
 STRINGS_ZH = ROOT / "app-wall/src/main/res/values-zh/strings.xml"
 SERVER = JAVA / "lan/ControlServer.kt"
 
+SURFACES = {"wall", "controller"}
+INPUTS = {"touch", "dpad", "remote"}
+
 
 def string_names(path):
     return set(re.findall(r'<string name="([^"]+)"', path.read_text(encoding="utf-8")))
 
 
 def main():
+    strict = "--strict" in sys.argv[1:]
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     en = string_names(STRINGS_EN)
     zh = string_names(STRINGS_ZH)
     server_src = SERVER.read_text(encoding="utf-8")
 
     errors = []
+    warnings = []
 
     ids = [f["id"] for f in catalog["features"]]
     dupes = {i for i in ids if ids.count(i) > 1}
@@ -58,6 +68,57 @@ def main():
             if f'"{key}"' not in server_src and f'"/{key}"' not in server_src:
                 errors.append(f"{fid}: protocol key '{key}' not found in ControlServer.kt")
 
+        has_spec = any(k in f for k in ("acceptance", "platforms", "tests"))
+        if has_spec:
+            acceptance = f.get("acceptance")
+            if not isinstance(acceptance, list) or not acceptance:
+                errors.append(f"{fid}: acceptance must be a non-empty list")
+            else:
+                for i, item in enumerate(acceptance):
+                    if not isinstance(item, str) or not item.strip():
+                        errors.append(f"{fid}: acceptance[{i}] must be a non-empty string")
+
+            platforms = f.get("platforms")
+            if not isinstance(platforms, dict) or not platforms:
+                errors.append(f"{fid}: platforms must be a non-empty object")
+            else:
+                for surface, spec in platforms.items():
+                    if surface not in SURFACES:
+                        errors.append(f"{fid}: unknown surface '{surface}' in platforms")
+                    if not isinstance(spec, dict):
+                        errors.append(f"{fid}: platforms.{surface} must be an object")
+                        continue
+                    if not isinstance(spec.get("min_api"), int):
+                        errors.append(f"{fid}: platforms.{surface}.min_api must be an int")
+                    inputs = spec.get("input")
+                    if not isinstance(inputs, list) or not inputs:
+                        errors.append(f"{fid}: platforms.{surface}.input must be a non-empty list")
+                    else:
+                        for item in inputs:
+                            if item not in INPUTS:
+                                errors.append(
+                                    f"{fid}: platforms.{surface}.input has unknown '{item}'"
+                                )
+
+            tests = f.get("tests")
+            if not isinstance(tests, list) or not tests:
+                errors.append(f"{fid}: tests must be a non-empty list")
+            else:
+                for t in tests:
+                    if not isinstance(t, str) or not t.strip():
+                        errors.append(f"{fid}: tests entries must be non-empty strings")
+                    elif not t.startswith("manual:") and not (ROOT / t).exists():
+                        errors.append(f"{fid}: test anchor not found: {t}")
+        elif f["status"] == "live":
+            warnings.append(f"{fid}: live feature has no acceptance criteria")
+
+    if warnings:
+        print("FEATURE SPEC WARNINGS:")
+        for w in warnings:
+            print("  -", w)
+        if strict:
+            errors.extend(f"strict: {w}" for w in warnings)
+
     if errors:
         print("FEATURE CATALOG MISMATCH:")
         for e in errors:
@@ -66,7 +127,11 @@ def main():
 
     live = sum(1 for f in catalog["features"] if f["status"] == "live")
     planned = sum(1 for f in catalog["features"] if f["status"] == "planned")
-    print(f"OK: {len(ids)} features ({live} live, {planned} planned) match the code")
+    specified = sum(1 for f in catalog["features"] if f.get("acceptance"))
+    print(
+        f"OK: {len(ids)} features ({live} live, {planned} planned), "
+        f"{specified} with acceptance criteria"
+    )
     return 0
 
 

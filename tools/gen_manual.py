@@ -7,6 +7,8 @@ never edit the generated files by hand.
 Outputs:
   docs/MANUAL.zh.md                                (Chinese user manual)
   docs/MANUAL.en.md                                (English user manual)
+  docs/SPEC.md                                     (behavior spec: acceptance criteria)
+  docs/TESTPLAN.md                                 (checklist generated from the spec)
   app-wall/src/main/java/io/github/monthbirdapp/wallcal/feature/FeatureTiers.kt
                                                    (generated tier map for gating)
 
@@ -93,6 +95,78 @@ def render_manual(catalog, lang):
     return "".join(out)
 
 
+def platform_text(feature):
+    parts = []
+    for surface, spec in (feature.get("platforms") or {}).items():
+        inputs = ", ".join(spec.get("input") or ["touch"])
+        parts.append(f"{surface}: API {spec.get('min_api', '?')}+ ({inputs})")
+    return "; ".join(parts) or "not specified"
+
+
+def render_spec(catalog):
+    """Behavior spec: what must be true, per feature, in testable language.
+
+    Only features with `acceptance` appear; the rest are listed at the bottom
+    so the gap stays visible while the catalog is migrated.
+    """
+    out = ["# WallCal behavior spec\n"]
+    out.append(
+        "> Generated from `docs/features.json` — do not edit by hand. "
+        "Acceptance criteria are written for both humans and agents; "
+        "change the catalog and rerun `python tools/gen_manual.py`.\n"
+    )
+    out.append(
+        "Platforms list the minimum API and input model per surface. "
+        "A criterion is met only when it holds on every listed platform.\n"
+    )
+    specified = [f for f in catalog["features"] if f.get("acceptance")]
+    missing = [f for f in catalog["features"] if not f.get("acceptance")]
+
+    for f in specified:
+        out.append(f"## {f['id']} — {f['title']['en']}\n")
+        out.append(
+            f"Surface: {f['surface']} · Tier: {f['scope']} · "
+            f"Status: {f['status']} · Platforms: {platform_text(f)}\n"
+        )
+        out.append("Code: " + (", ".join(f"`{c}`" for c in f.get("code", [])) or "—") + "\n")
+        out.append("Protocol: " + (", ".join(f"`{p}`" for p in f.get("protocol", [])) or "—") + "\n")
+        out.append("\n### Acceptance\n\n")
+        for item in f["acceptance"]:
+            out.append(f"- [ ] {item}\n")
+        if f.get("tests"):
+            out.append("\n### Test anchors\n\n")
+            for t in f["tests"]:
+                out.append(f"- `{t}`\n")
+        out.append("\n")
+
+    if missing:
+        out.append("## Not yet specified\n\n")
+        out.append(
+            f"{len(missing)} features still need acceptance criteria. "
+            "Add `acceptance`, `platforms` and `tests` to the catalog.\n\n"
+        )
+        out.append(", ".join(f"`{f['id']}`" for f in missing) + "\n")
+    return "".join(out)
+
+
+def render_testplan(catalog):
+    out = ["# WallCal test plan\n"]
+    out.append(
+        "> Generated from `docs/features.json`. One checkbox per acceptance "
+        "criterion; copy this list into a test run and tick there — "
+        "regenerating overwrites ticks.\n"
+    )
+    specified = [f for f in catalog["features"] if f.get("acceptance")]
+    for f in specified:
+        out.append(f"\n## {f['id']} — {f['title']['en']}\n\n")
+        out.append(f"Platforms: {platform_text(f)}\n\n")
+        for item in f["acceptance"]:
+            out.append(f"- [ ] {item}\n")
+        if f.get("tests"):
+            out.append("\nAnchors: " + ", ".join(f"`{t}`" for t in f["tests"]) + "\n")
+    return "".join(out)
+
+
 def render_tiers(catalog):
     free = [f["id"] for f in catalog["features"] if f["scope"] == "free"]
     pro = [f["id"] for f in catalog["features"] if f["scope"] == "pro"]
@@ -130,10 +204,15 @@ def main():
 
     (ROOT / "docs" / "MANUAL.zh.md").write_text(render_manual(catalog, "zh"), encoding="utf-8")
     (ROOT / "docs" / "MANUAL.en.md").write_text(render_manual(catalog, "en"), encoding="utf-8")
+    (ROOT / "docs" / "SPEC.md").write_text(render_spec(catalog), encoding="utf-8")
+    (ROOT / "docs" / "TESTPLAN.md").write_text(render_testplan(catalog), encoding="utf-8")
     tiers = ROOT / "app-wall/src/main/java/io/github/monthbirdapp/wallcal/feature/FeatureTiers.kt"
     tiers.parent.mkdir(parents=True, exist_ok=True)
     tiers.write_text(render_tiers(catalog), encoding="utf-8")
-    print(f"generated: docs/MANUAL.zh.md, docs/MANUAL.en.md, {tiers.relative_to(ROOT)}")
+    print(
+        "generated: docs/MANUAL.zh.md, docs/MANUAL.en.md, "
+        "docs/SPEC.md, docs/TESTPLAN.md, " + str(tiers.relative_to(ROOT))
+    )
 
 
 if __name__ == "__main__":

@@ -19,4 +19,46 @@ interface ProModule {
     val id: String
 
     fun licenseRepository(): LicenseRepository
+
+    /**
+     * Fabric client (EasyTier in Pro), or null when this build does not ship
+     * one. The open app can still reach a wall through a user-run tunnel; it
+     * just has no embedded client to start.
+     */
+    fun tunnelProvider(): TunnelProvider? = null
 }
+
+/**
+ * Transport-shaped seam for the closed fabric client. The open app only asks
+ * for a local endpoint; it never sees EasyTier types, keys or configuration
+ * beyond what the user typed.
+ */
+interface TunnelProvider {
+    fun state(): TunnelState
+
+    /** Idempotent; starts or rejoins the group. */
+    fun start(config: TunnelConfig)
+
+    fun stop()
+
+    /**
+     * Local `host:port` that reaches one wall, or null while the fabric is not
+     * ready or the wall is not a member. The app probes LAN first and falls
+     * back to this endpoint.
+     */
+    fun endpointFor(unitId: String): String?
+}
+
+enum class TunnelState { STOPPED, STARTING, RUNNING, ERROR }
+
+data class TunnelConfig(
+    /** Group name plus secret, the fabric credential; never the pairing key. */
+    val group: String,
+    val secret: String,
+    /** This device's hostname inside the fabric. */
+    val selfHostname: String,
+    /** User-supplied shared node / relay, e.g. `tcp://relay.example:11010`. */
+    val peer: String? = null,
+    /** Optional static virtual address; null lets the fabric allocate one. */
+    val ipv4: String? = null,
+)

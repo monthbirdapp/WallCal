@@ -26,6 +26,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WallCal"
+rootProject.name = "Monthbird"
 include(":core")
 include(":app-wall")

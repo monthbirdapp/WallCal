@@ -1,4 +1,4 @@
-# AGENTS.md — WallCal working rules
+# AGENTS.md — Monthbird working rules
 
 Non-negotiable rules for any agent or human working in this repository.
 Read this before writing code. If a change conflicts with this file, change
@@ -16,13 +16,13 @@ Modules:
 - `:core` — pure JVM. Time base, ICS parsing, recurrence expansion. No
   Android/UI imports ever. Conformance-tested against the public vectors of
   [device-calendar-core](https://github.com/monthbird/device-calendar-core).
-- `:app-wall` — the single Android app (`io.github.monthbirdapp.wallcal`);
+- `:app-wall` — the single Android app (`io.github.monthbirdapp.monthbird`);
   contains both roles, selected in onboarding and persisted in settings.
 
 ## Invariants (do not break)
 
 1. **Protocol is the product.** LAN control = HTTP on port 8734, mDNS
-   `_wallcal._tcp`, messages are desired/reported JSON with a `revision`
+   `_monthbird._tcp`, messages are desired/reported JSON with a `revision`
    bumped on every mutation. Routes: `GET /status`, `POST /settings`,
    `POST /feeds`, `POST /refresh`. Any new setting MUST go: SettingsStore →
    ViewModel → (local UI + protocol) — never a UI-only path.

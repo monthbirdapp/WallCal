@@ -9,7 +9,7 @@ Outputs:
   docs/MANUAL.en.md                                (English user manual)
   docs/SPEC.md                                     (behavior spec: acceptance criteria)
   docs/TESTPLAN.md                                 (checklist generated from the spec)
-  app-wall/src/main/java/io/github/monthbirdapp/wallcal/feature/FeatureTiers.kt
+  app-wall/src/main/java/io/github/monthbirdapp/monthbird/feature/FeatureTiers.kt
                                                    (generated tier map for gating)
 
 Run from the repo root:  python tools/gen_manual.py
@@ -53,7 +53,7 @@ def render_manual(catalog, lang):
     L = SCOPE_LABEL[lang]
     S = STATUS_LABEL[lang]
     out = []
-    title = "WallCal 产品使用说明书" if lang == "zh" else "WallCal User Manual"
+    title = "Monthbird 产品使用说明书" if lang == "zh" else "Monthbird User Manual"
     out.append(f"# {title}\n")
     out.append(
         "> 本文档由 `docs/features.json` 自动生成，请勿手工编辑。"
@@ -109,7 +109,7 @@ def render_spec(catalog):
     Only features with `acceptance` appear; the rest are listed at the bottom
     so the gap stays visible while the catalog is migrated.
     """
-    out = ["# WallCal behavior spec\n"]
+    out = ["# Monthbird behavior spec\n"]
     out.append(
         "> Generated from `docs/features.json` — do not edit by hand. "
         "Acceptance criteria are written for both humans and agents; "
@@ -150,7 +150,7 @@ def render_spec(catalog):
 
 
 def render_testplan(catalog):
-    out = ["# WallCal test plan\n"]
+    out = ["# Monthbird test plan\n"]
     out.append(
         "> Generated from `docs/features.json`. One checkbox per acceptance "
         "criterion; copy this list into a test run and tick there — "
@@ -173,7 +173,7 @@ def render_tiers(catalog):
     lines = [
         "// GENERATED FILE — do not edit.",
         "// Source: docs/features.json (run tools/gen_manual.py).",
-        "package io.github.monthbirdapp.wallcal.feature",
+        "package io.github.monthbirdapp.monthbird.feature",
         "",
         "/**",
         " * Feature tiers, generated from the feature catalog. Pro gating should",
@@ -206,7 +206,7 @@ def main():
     (ROOT / "docs" / "MANUAL.en.md").write_text(render_manual(catalog, "en"), encoding="utf-8")
     (ROOT / "docs" / "SPEC.md").write_text(render_spec(catalog), encoding="utf-8")
     (ROOT / "docs" / "TESTPLAN.md").write_text(render_testplan(catalog), encoding="utf-8")
-    tiers = ROOT / "app-wall/src/main/java/io/github/monthbirdapp/wallcal/feature/FeatureTiers.kt"
+    tiers = ROOT / "app-wall/src/main/java/io/github/monthbirdapp/monthbird/feature/FeatureTiers.kt"
     tiers.parent.mkdir(parents=True, exist_ok=True)
     tiers.write_text(render_tiers(catalog), encoding="utf-8")
     print(

@@ -21,7 +21,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-JAVA = ROOT / "app-wall/src/main/java/io/github/monthbirdapp/wallcal"
+JAVA = ROOT / "app-wall/src/main/java/io/github/monthbirdapp/monthbird"
 CATALOG = ROOT / "docs/features.json"
 STRINGS_EN = ROOT / "app-wall/src/main/res/values/strings.xml"
 STRINGS_ZH = ROOT / "app-wall/src/main/res/values-zh/strings.xml"

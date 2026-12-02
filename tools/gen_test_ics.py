@@ -49,7 +49,7 @@ def stamp(d: dt.date, t: dt.time) -> str:
 
 def event(uid, d: dt.date, start: dt.time, minutes: int, title: str, allday=False,
           rrule=None, seq=0, alarm=False) -> list[str]:
-    lines = ["BEGIN:VEVENT", f"UID:{uid}@wallcal.test", f"DTSTAMP:20260901T000000Z"]
+    lines = ["BEGIN:VEVENT", f"UID:{uid}@monthbird.test", f"DTSTAMP:20260901T000000Z"]
     if allday:
         lines.append(f"DTSTART;VALUE=DATE:{d:%Y%m%d}")
         lines.append(f"DTEND;VALUE=DATE:{d + dt.timedelta(days=1):%Y%m%d}")
@@ -116,7 +116,7 @@ def write_ics(path, lines):
 
 
 def calendar(name, events):
-    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WallCal//Test//EN",
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Monthbird//Test//EN",
             "CALSCALE:GREGORIAN", f"X-WR-CALNAME:{name}"] + events + ["END:VCALENDAR"]
 
 

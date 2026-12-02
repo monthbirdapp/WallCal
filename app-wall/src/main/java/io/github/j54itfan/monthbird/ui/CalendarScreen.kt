@@ -1,0 +1,618 @@
+package io.github.monthbirdapp.monthbird.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.github.monthbirdapp.monthbird.R
+import io.github.monthbirdapp.monthbird.data.ViewMode
+import io.github.monthbirdapp.monthbird.ui.icons.WallIcons
+import io.github.monthbirdapp.monthbird.ui.theme.Spacing
+import io.github.monthbirdapp.monthbird.ics.Occurrence
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
+
+private val DOT_COLORS = listOf(
+    Color(0xFF9A5B2B), Color(0xFF2B6C9A), Color(0xFF4C9A2B),
+    Color(0xFF8A2B9A), Color(0xFF9A2B45), Color(0xFF2B9A8A),
+)
+
+fun feedColor(feedIndex: Int): Color = DOT_COLORS[feedIndex % DOT_COLORS.size]
+
+@Composable
+fun CalendarScreen(
+    vm: MonthbirdViewModel,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    onOpenSettings: () -> Unit = {},
+) {
+    val month by vm.month.collectAsState()
+    val selected by vm.selectedDay.collectAsState()
+    val occurrences by vm.occurrences.collectAsState()
+    val refreshing by vm.refreshing.collectAsState()
+    val viewMode by vm.viewMode.collectAsState()
+    val prefs by vm.displayPrefs.collectAsState()
+    val feeds by vm.feeds.collectAsState()
+    val messages by vm.messages.collectAsState()
+    // Session-local dismissal for the note strip (the note itself stays).
+    var dismissedNoteAt by rememberSaveable { mutableStateOf(-1L) }
+
+    // Breakpoints follow window width (DESIGN §4), not orientation: a
+    // landscape phone is narrow and must stay single-column.
+    val widthDp = io.github.monthbirdapp.monthbird.ui.theme.uiScreenWidthDp()
+    val twoPane = widthDp >= 960
+    // The list keeps roughly a quarter of a wide screen; on 1080p-and-up
+    // panels 320dp left titles truncated while the grid was enormous.
+    val listWidth = if (widthDp >= 1600) 420.dp else 320.dp
+
+    // Event detail: tapping an occurrence in the day agenda opens the sheet.
+    val detailState = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Occurrence?>(null)
+    }
+    val detailFor = detailState.value
+    if (detailFor != null) {
+        EventDetailSheet(detailFor!!, prefs = prefs, onDismiss = { detailState.value = null })
+    }
+
+    val week = selected.minusDays(
+        (selected.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L
+    )
+
+    Column(modifier.padding(Spacing.m)) {
+        val latestNote = messages.firstOrNull()
+        if (latestNote != null && latestNote.second != dismissedNoteAt) {
+            NoteStrip(
+                text = latestNote.first,
+                onDismiss = { dismissedNoteAt = latestNote.second },
+            )
+            Spacer(Modifier.height(Spacing.s))
+        }
+
+        if (feeds.isEmpty()) {
+            // Nothing to show: offer the next step instead of an empty grid.
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                SetupCard(onOpenSettings)
+            }
+            return@Column
+        }
+
+        MonthHeader(
+            month = month,
+            weekStart = week,
+            viewMode = viewMode,
+            refreshing = refreshing,
+            onPrev = { if (viewMode == ViewMode.MONTH) vm.prevMonth() else vm.prevWeek() },
+            onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() },
+            onToday = vm::goToday,
+        )
+        Spacer(Modifier.height(Spacing.s))
+        if (viewMode == ViewMode.WEEK) {
+            WeekView(
+                weekStart = week,
+                occurrences = occurrences,
+                selected = selected,
+                today = LocalDate.now(prefs.zone),
+                onSelect = vm::select,
+                modifier = Modifier.fillMaxSize(),
+                onSelectEvent = { detailState.value = it },
+                prefs = prefs,
+                onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
+            )
+        } else if (twoPane) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(2f)) {
+                    WeekdaysHeader(prefs.firstDayOfWeek)
+                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+                }
+                Spacer(Modifier.width(Spacing.l))
+                DayList(
+                    selected,
+                    occurrences.filter { it.day == selected },
+                    Modifier.width(listWidth).fillMaxHeight(),
+                    onEventClick = { detailState.value = it },
+                    prefs = prefs,
+                )
+            }
+        } else {
+            WeekdaysHeader(prefs.firstDayOfWeek)
+            MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+            Spacer(Modifier.height(Spacing.s))
+            // On a short window (portrait phone, or a big UI scale) an equal
+            // split leaves the agenda with a header and no room for a single
+            // event; give it more of the vertical space.
+            val shortWindow = io.github.monthbirdapp.monthbird.ui.theme.uiScreenHeightDp() < 700
+            DayList(
+                selected, occurrences.filter { it.day == selected },
+                Modifier.fillMaxWidth().weight(if (shortWindow) 0.8f else 0.45f),
+                onEventClick = { detailState.value = it },
+                prefs = prefs,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthHeader(
+    month: YearMonth,
+    weekStart: LocalDate,
+    viewMode: ViewMode,
+    refreshing: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToday: () -> Unit,
+) {
+    val title = if (viewMode == ViewMode.WEEK) {
+        val weekEnd = weekStart.plusDays(6)
+        "${weekStart.monthValue}/${weekStart.dayOfMonth} – ${weekEnd.monthValue}/${weekEnd.dayOfMonth}"
+    } else {
+        month.atDay(1).format(
+            java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+        )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onPrev) {
+            Icon(WallIcons.ChevronLeft, contentDescription = stringResource(R.string.prev_cd))
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+        )
+        IconButton(onClick = onNext) {
+            Icon(WallIcons.ChevronRight, contentDescription = stringResource(R.string.next_cd))
+        }
+        // Label stays "Today" during a refresh (the status bar owns progress);
+        // the row is padded to a 44dp touch target.
+        Text(
+            stringResource(R.string.today),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .heightIn(min = 44.dp)
+                .clickable(onClick = onToday)
+                .padding(horizontal = Spacing.m, vertical = Spacing.s),
+        )
+    }
+}
+
+@Composable
+private fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
+    Row(Modifier.fillMaxWidth()) {
+        for (i in 0 until 7) {
+            val day = firstDay.plus(i.toLong())
+            Text(
+                day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthGrid(
+    showEventText: Boolean,
+    month: YearMonth,
+    occurrences: List<Occurrence>,
+    selected: LocalDate,
+    modifier: Modifier = Modifier,
+    onSelect: (LocalDate) -> Unit,
+    today: LocalDate = LocalDate.now(),
+    firstDay: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
+    onPrev: () -> Unit = {},
+    onNext: () -> Unit = {},
+    prefs: io.github.monthbirdapp.monthbird.data.DisplayPrefs = io.github.monthbirdapp.monthbird.data.DisplayPrefs.DEFAULT,
+) {
+    val firstOfMonth = month.atDay(1)
+    val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
+
+    // Dot color index per visible day (only occurrences inside this month —
+    // the window includes neighbor months and day-of-month would collide).
+    val dots: Map<Int, List<Int>> = occurrences
+        .filter { YearMonth.from(it.day) == month }
+        .groupBy { it.day.dayOfMonth }
+        .mapValues { (_, occs) -> occs.map { it.feedIndex } }
+
+    // Titles give the month cells their information — a grid of bare dots
+    // reads as a placeholder on a large wall display.
+    val events: Map<Int, List<MonthGridView.DayEvent>> = occurrences
+        .filter { YearMonth.from(it.day) == month }
+        .groupBy { it.day.dayOfMonth }
+        .mapValues { (_, occs) ->
+            // All events (not three): the grid fits as many lines as the cell
+            // allows and renders "+N" for the remainder.
+            occs.map {
+                MonthGridView.DayEvent(
+                    title = if (it.allDay) it.title
+                    else "${timePrefix(it, prefs)}${it.title}".trim(),
+                    feedIndex = it.feedIndex,
+                )
+            }
+        }
+
+    // Hot path: one traditional View, a single onDraw over ~42 cells — no
+    // recomposition, no JIT-bound framework machinery on low-end devices.
+    // State still flows from the ViewModel; this View only projects it.
+    // Palette comes from the design tokens so skins propagate here too.
+    val palette = io.github.monthbirdapp.monthbird.ui.theme.gridPaletteOf(
+        io.github.monthbirdapp.monthbird.ui.theme.LocalAppPalette.current
+    )
+    val fontScale = io.github.monthbirdapp.monthbird.ui.theme.LocalFontScale.current
+    val uiScale = io.github.monthbirdapp.monthbird.ui.theme.LocalUiScale.current
+    AndroidView(
+        modifier = modifier,
+        factory = { context -> MonthGridView(context) },
+        update = { view ->
+            view.setPalette(palette)
+            // Re-set each update so the closure always sees the current month.
+            view.listener = object : MonthGridView.Listener {
+                override fun onDaySelected(day: Int) = onSelect(month.atDay(day))
+                override fun onSwipeMonth(direction: Int) {
+                    if (direction > 0) onNext() else onPrev()
+                }
+            }
+            view.setModel(
+                MonthGridView.Model(
+                    month = month,
+                    leadingBlanks = leading,
+                    selectedDay = if (YearMonth.from(selected) == month) selected.dayOfMonth else -1,
+                    today = if (YearMonth.from(today) == month) today.dayOfMonth else null,
+                    dots = dots,
+                    events = events,
+                    fontScale = fontScale,
+                    uiScale = uiScale,
+                    showTitles = showEventText,
+                )
+            )
+        },
+    )
+}
+
+/** Newest message from the phone controller, shown on the wall without the
+ *  screensaver. Dismissal is session-local; the note stays in Settings. */
+@Composable
+private fun NoteStrip(text: String, onDismiss: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.heightIn(min = 44.dp).padding(start = Spacing.m, end = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                WallIcons.Message,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(Spacing.s))
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(
+                    WallIcons.Close,
+                    contentDescription = stringResource(R.string.note_dismiss_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** First-run / no-subscription state on the wall itself. */
+@Composable
+private fun SetupCard(onOpenSettings: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            Modifier.widthIn(max = 420.dp).padding(Spacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                WallIcons.Calendar,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.height(Spacing.m))
+            Text(
+                stringResource(R.string.home_empty_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                stringResource(R.string.home_empty_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(Spacing.l))
+            TextButton(onClick = onOpenSettings) {
+                Text(stringResource(R.string.home_empty_action))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayList(
+    day: LocalDate,
+    occurrences: List<Occurrence>,
+    modifier: Modifier,
+    onEventClick: (Occurrence) -> Unit,
+    prefs: io.github.monthbirdapp.monthbird.data.DisplayPrefs,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.outlineVariant
+        ),
+    ) {
+        Column(Modifier.fillMaxSize().padding(Spacing.m)) {
+            // Micro weekday over a localized date — an ISO "2026-10-17"
+            // header reads like a debug dump, not a product.
+            val locale = Locale.getDefault()
+            Text(
+                day.dayOfWeek.getDisplayName(TextStyle.FULL, locale).uppercase(locale),
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    day.format(
+                        java.time.format.DateTimeFormatter
+                            .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                            .withLocale(locale)
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (occurrences.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.events_count, occurrences.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.s))
+            if (occurrences.isEmpty()) {
+                // A single grey line pinned to the top reads as "unfinished";
+                // centre a quiet icon + caption in the space instead.
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            WallIcons.Calendar,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.height(Spacing.s))
+                        Text(
+                            stringResource(R.string.no_events),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                // Agenda body scrolls: a busy day must not strand events
+                // outside a fixed-height panel. A soft fade at whichever edge
+                // still has content says "there is more" without a scrollbar.
+                val scroll = rememberScrollState()
+                Box(Modifier.weight(1f)) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scroll)
+                            .padding(bottom = Spacing.s),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        occurrences.forEach { occ ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onEventClick(occ) }
+                                    .padding(vertical = Spacing.xs),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(6.dp)
+                                        .background(feedColor(occ.feedIndex), CircleShape)
+                                )
+                                Spacer(Modifier.width(Spacing.s))
+                                Text(
+                                    timePrefix(occ, prefs) + occ.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (occ.reminderMinutes.isNotEmpty()) {
+                                    Spacer(Modifier.width(Spacing.xs))
+                                    Icon(
+                                        WallIcons.Bell,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    val surface = MaterialTheme.colorScheme.surface
+                    if (scroll.canScrollBackward) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(24.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(surface, surface.copy(alpha = 0f))
+                                    )
+                                )
+                        )
+                    }
+                    if (scroll.canScrollForward) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(24.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(surface.copy(alpha = 0f), surface)
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Full event details for one occurrence: time range, location, description. */
+@Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+private fun EventDetailSheet(occ: Occurrence, prefs: io.github.monthbirdapp.monthbird.data.DisplayPrefs, onDismiss: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            Text(
+                occ.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(Spacing.s))
+            Text(
+                if (occ.allDay) {
+                    occ.day.toString()
+                } else {
+                    val zone = occ.zone ?: prefs.zone
+                    val start = occ.startInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
+                    val end = occ.endInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
+                    buildString {
+                        append(occ.day).append(' ')
+                        if (start != null) append(prefs.timeText(start))
+                        if (end != null && end != start) {
+                            append(" – ")
+                            if (!end.toLocalDate().equals(start?.toLocalDate())) {
+                                append(end.toLocalDate()).append(' ')
+                            }
+                            if (end != null) append(prefs.timeText(end))
+                        }
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (occ.location.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.location), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(occ.location, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (occ.description.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.notes), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(occ.description, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (occ.reminderMinutes.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                val ctx = LocalContext.current
+                Text(
+                    stringResource(
+                        R.string.reminders_line,
+                        occ.reminderMinutes.sorted().joinToString(", ") {
+                            if (it >= 60 && it % 60 == 0) ctx.getString(R.string.reminders_hours, it / 60)
+                            else ctx.getString(R.string.reminders_minutes, it)
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun timePrefix(occ: Occurrence, prefs: io.github.monthbirdapp.monthbird.data.DisplayPrefs): String {
+    if (occ.allDay) return ""
+    val start = occ.startInstant ?: return ""
+    val zone = occ.zone ?: prefs.zone
+    val time = java.time.LocalDateTime.ofInstant(start, zone)
+    return prefs.timeText(time) + " "
+}

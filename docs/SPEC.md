@@ -1,4 +1,4 @@
-# WallCal behavior spec
+# Monthbird behavior spec
 > Generated from `docs/features.json` — do not edit by hand. Acceptance criteria are written for both humans and agents; change the catalog and rerun `python tools/gen_manual.py`.
 Platforms list the minimum API and input model per surface. A criterion is met only when it holds on every listed platform.
 ## month_view — Month wall calendar
@@ -34,8 +34,8 @@ Protocol: `feeds`
 
 ### Test anchors
 
-- `core/src/test/kotlin/io/github/monthbirdapp/wallcal/IcsParserTest.kt`
-- `core/src/test/kotlin/io/github/monthbirdapp/wallcal/VectorTest.kt`
+- `core/src/test/kotlin/io/github/monthbirdapp/monthbird/IcsParserTest.kt`
+- `core/src/test/kotlin/io/github/monthbirdapp/monthbird/VectorTest.kt`
 - `manual: add/remove over LAN and confirm GET /status + revision bump`
 
 ## screensaver — Photo screensaver

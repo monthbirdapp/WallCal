@@ -52,7 +52,7 @@
         "zh": "状态栏右侧可随时切换月视图与周视图；切换时自动检查订阅是否需要刷新。手机控制端也能远程切换。",
         "en": "Switch between month and week from the status bar; a stale-check refresh runs on switch. The phone controller can switch remotely."
       },
-      "code": ["ui/WallStatusBar.kt", "ui/WallCalViewModel.kt"],
+      "code": ["ui/WallStatusBar.kt", "ui/MonthbirdViewModel.kt"],
       "protocol": ["view_mode"],
       "strings": ["view_month", "view_week"]
     },
@@ -109,8 +109,8 @@
         "controller": {"min_api": 23, "input": ["touch"]}
       },
       "tests": [
-        "core/src/test/kotlin/io/github/monthbirdapp/wallcal/IcsParserTest.kt",
-        "core/src/test/kotlin/io/github/monthbirdapp/wallcal/VectorTest.kt",
+        "core/src/test/kotlin/io/github/monthbirdapp/monthbird/IcsParserTest.kt",
+        "core/src/test/kotlin/io/github/monthbirdapp/monthbird/VectorTest.kt",
         "manual: add/remove over LAN and confirm GET /status + revision bump"
       ]
     },
@@ -124,7 +124,7 @@
         "zh": "后台每 6 小时自动同步订阅；状态栏刷新按钮、设置页与控制端可随时强制刷新。切换视图、退出屏保、回到挂墙界面时也会自动检查过期订阅。",
         "en": "Feeds sync every six hours in the background; the status-bar button, Settings and the controller force a refresh anytime. Switching views, leaving the screensaver and returning to the wall also re-check stale feeds."
       },
-      "code": ["data/RefreshWorker.kt", "ui/WallCalViewModel.kt", "lan/ControlServer.kt"],
+      "code": ["data/RefreshWorker.kt", "ui/MonthbirdViewModel.kt", "lan/ControlServer.kt"],
       "protocol": ["refresh"],
       "strings": ["refresh_now"]
     },
@@ -360,7 +360,7 @@
         "zh": "同一个应用可以是挂墙日历或手机控制端，首次启动选择，之后可在两端随时切换角色。",
         "en": "One app serves as wall calendar or phone controller; choose on first launch and switch anytime from either side."
       },
-      "code": ["WallCalApp.kt", "MainActivity.kt", "control/ControlScreen.kt"],
+      "code": ["MonthbirdApp.kt", "MainActivity.kt", "control/ControlScreen.kt"],
       "protocol": [],
       "strings": ["change_role"]
     },

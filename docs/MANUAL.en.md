@@ -1,4 +1,4 @@
-# WallCal User Manual
+# Monthbird User Manual
 > Generated from `docs/features.json` — do not edit by hand. Change the catalog and run `python tools/gen_manual.py`.
 ## Wall calendar (tablet)
 ### Month wall calendar  
@@ -107,11 +107,11 @@ Extra wall panels join as child displays of one calendar group, synced from the 
 |---|---|---|---|
 | Month wall calendar | Free | `ui/MonthGridView.kt`, `ui/CalendarScreen.kt` | — |
 | Week view | Free | `ui/WeekView.kt` | `view_mode` |
-| Month/week toggle | Free | `ui/WallStatusBar.kt`, `ui/WallCalViewModel.kt` | `view_mode` |
+| Month/week toggle | Free | `ui/WallStatusBar.kt`, `ui/MonthbirdViewModel.kt` | `view_mode` |
 | Swipe and paging | Free | `ui/MonthGridView.kt`, `ui/WeekView.kt`, `ui/CalendarScreen.kt` | — |
 | Custom status bar | Free | `ui/WallStatusBar.kt`, `ui/InfoWidgets.kt` | — |
 | Calendar subscriptions (ICS) | Free | `data/IcsRepository.kt`, `ui/FeedsScreen.kt` | `feeds` |
-| Automatic and manual refresh | Free | `data/RefreshWorker.kt`, `ui/WallCalViewModel.kt`, `lan/ControlServer.kt` | `refresh` |
+| Automatic and manual refresh | Free | `data/RefreshWorker.kt`, `ui/MonthbirdViewModel.kt`, `lan/ControlServer.kt` | `refresh` |
 | Sync problem hints | Free | `data/IcsRepository.kt`, `ui/FeedsScreen.kt` | — |
 | Event details | Free | `ui/CalendarScreen.kt` | — |
 | Reminders and notifications | Free | `data/ReminderScheduler.kt` | `reminders_enabled` |
@@ -127,7 +127,7 @@ Extra wall panels join as child displays of one calendar group, synced from the 
 | QR pairing | Free | `control/Pairing.kt`, `MainActivity.kt` | — |
 | Keep awake and brightness | Free | `MainActivity.kt`, `ui/FeedsScreen.kt` | `keep_screen_on`, `brightness` |
 | First-run wizard | Free | `MainActivity.kt` | — |
-| Two-role switch | Free | `WallCalApp.kt`, `MainActivity.kt`, `control/ControlScreen.kt` | — |
+| Two-role switch | Free | `MonthbirdApp.kt`, `MainActivity.kt`, `control/ControlScreen.kt` | — |
 | Chinese / English | Free | `res/values/strings.xml`, `res/values-zh/strings.xml` | `language` |
 | Local crash log | Free | `data/CrashReporter.kt`, `ui/DisplaySettings.kt` | — |
 | Discovery and binding | Free | `control/ControlViewModel.kt`, `control/ControlScreen.kt` | `status` |

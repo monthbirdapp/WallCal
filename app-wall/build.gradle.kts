@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.monthbirdapp.wallcal"
+    namespace = "io.github.monthbirdapp.monthbird"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.monthbirdapp.wallcal"
+        applicationId = "io.github.monthbirdapp.monthbird"
         minSdk = 23
         targetSdk = 36
         versionCode = 1

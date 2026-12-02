@@ -1,4 +1,4 @@
-# WallCal 产品使用说明书
+# Monthbird 产品使用说明书
 > 本文档由 `docs/features.json` 自动生成，请勿手工编辑。修改功能描述请改 catalog 后运行 `python tools/gen_manual.py`。
 ## 挂墙日历（平板）
 ### 月视图挂墙日历  
@@ -107,11 +107,11 @@
 |---|---|---|---|
 | 月视图挂墙日历 | 基础版 | `ui/MonthGridView.kt`, `ui/CalendarScreen.kt` | — |
 | 周视图 | 基础版 | `ui/WeekView.kt` | `view_mode` |
-| 月/周切换 | 基础版 | `ui/WallStatusBar.kt`, `ui/WallCalViewModel.kt` | `view_mode` |
+| 月/周切换 | 基础版 | `ui/WallStatusBar.kt`, `ui/MonthbirdViewModel.kt` | `view_mode` |
 | 滑动与翻页 | 基础版 | `ui/MonthGridView.kt`, `ui/WeekView.kt`, `ui/CalendarScreen.kt` | — |
 | 自定义状态栏 | 基础版 | `ui/WallStatusBar.kt`, `ui/InfoWidgets.kt` | — |
 | 日历订阅（ICS） | 基础版 | `data/IcsRepository.kt`, `ui/FeedsScreen.kt` | `feeds` |
-| 自动与手动刷新 | 基础版 | `data/RefreshWorker.kt`, `ui/WallCalViewModel.kt`, `lan/ControlServer.kt` | `refresh` |
+| 自动与手动刷新 | 基础版 | `data/RefreshWorker.kt`, `ui/MonthbirdViewModel.kt`, `lan/ControlServer.kt` | `refresh` |
 | 同步异常提示 | 基础版 | `data/IcsRepository.kt`, `ui/FeedsScreen.kt` | — |
 | 事件详情 | 基础版 | `ui/CalendarScreen.kt` | — |
 | 多提醒与通知 | 基础版 | `data/ReminderScheduler.kt` | `reminders_enabled` |
@@ -127,7 +127,7 @@
 | 二维码配对 | 基础版 | `control/Pairing.kt`, `MainActivity.kt` | — |
 | 常亮与亮度 | 基础版 | `MainActivity.kt`, `ui/FeedsScreen.kt` | `keep_screen_on`, `brightness` |
 | 首次运行向导 | 基础版 | `MainActivity.kt` | — |
-| 双角色切换 | 基础版 | `WallCalApp.kt`, `MainActivity.kt`, `control/ControlScreen.kt` | — |
+| 双角色切换 | 基础版 | `MonthbirdApp.kt`, `MainActivity.kt`, `control/ControlScreen.kt` | — |
 | 中文 / English | 基础版 | `res/values/strings.xml`, `res/values-zh/strings.xml` | `language` |
 | 本地崩溃记录 | 基础版 | `data/CrashReporter.kt`, `ui/DisplaySettings.kt` | — |
 | 设备发现与绑定 | 基础版 | `control/ControlViewModel.kt`, `control/ControlScreen.kt` | `status` |

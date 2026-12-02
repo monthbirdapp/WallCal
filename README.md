@@ -1,4 +1,4 @@
-# WallCal
+# Monthbird
 
 A wall-calendar for repurposed Android tablets, plus a phone app that
 controls it over the local network. Free, offline-first, read-only.
@@ -8,7 +8,7 @@ Two apps, one repository:
 | Module | What it is |
 |---|---|
 | `:core` | Pure JVM shared layer: time/event model, ICS parsing and recurrence expansion, DST policies. Conformance-tested against the public vectors from [device-calendar-core](https://github.com/monthbird/device-calendar-core). |
-| `:app-wall` | One app, two roles: at first run the device picks **wall calendar** (kiosk display, serves the LAN control API) or **phone controller** (discovers wall units via mDNS `_wallcal._tcp` + manual IP, drives settings/subscriptions/refresh over JSON HTTP). |
+| `:app-wall` | One app, two roles: at first run the device picks **wall calendar** (kiosk display, serves the LAN control API) or **phone controller** (discovers wall units via mDNS `_monthbird._tcp` + manual IP, drives settings/subscriptions/refresh over JSON HTTP). |
 
 ## LAN control protocol (v0)
 
@@ -31,7 +31,7 @@ POST /message   → { text }   // message board: the note shows on the wall's sc
 
 Every setting is one shared state path: the on-device UI and the LAN protocol
 both write through the ViewModel/SettingsStore, so remote and local changes
-always agree. Discovery is mDNS (`_wallcal._tcp`); manual IP entry is the
+always agree. Discovery is mDNS (`_monthbird._tcp`); manual IP entry is the
 fallback when multicast is filtered.
 ## Conformance
 

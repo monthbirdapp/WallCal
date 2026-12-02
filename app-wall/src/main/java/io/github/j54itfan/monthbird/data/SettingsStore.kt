@@ -1,0 +1,289 @@
+package io.github.monthbirdapp.monthbird.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore(name = "monthbird")
+
+/** Wall display view mode; every value here is also settable over the LAN protocol. */
+enum class ViewMode { MONTH, WEEK;
+
+    companion object {
+        fun from(raw: String?): ViewMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MONTH
+    }
+}
+
+class SettingsStore private constructor(private val context: Context) {
+
+    companion object {
+        private val KEY_FEEDS = stringPreferencesKey("feeds")
+        private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        private val KEY_LAST_SYNC = longPreferencesKey("last_sync")
+        private val KEY_BRIGHTNESS = intPreferencesKey("brightness")
+        private val KEY_VIEW_MODE = stringPreferencesKey("view_mode")
+        private val KEY_SKIN = stringPreferencesKey("skin")
+        private val KEY_ROLE = stringPreferencesKey("role")
+        private val KEY_REMINDERS = booleanPreferencesKey("reminders")
+        private val KEY_WIZARD_DONE = booleanPreferencesKey("wizard_done")
+        private val KEY_SCREENSAVER = booleanPreferencesKey("screensaver")
+        private val KEY_WEATHER_CITY = stringPreferencesKey("weather_city")
+        private val KEY_WEATHER_LAT = stringPreferencesKey("weather_lat")
+        private val KEY_WEATHER_LON = stringPreferencesKey("weather_lon")
+        private val KEY_MESSAGES = stringPreferencesKey("messages")
+        private val KEY_FONT_SCALE = stringPreferencesKey("font_scale")
+        private val KEY_UI_SCALE = stringPreferencesKey("ui_scale")
+        private val KEY_LANGUAGE = stringPreferencesKey("language")
+        private val KEY_TIMEZONE = stringPreferencesKey("timezone")
+        private val KEY_CLOCK_24 = booleanPreferencesKey("clock_24")
+        private val KEY_WEEK_START = stringPreferencesKey("week_start")
+        private val KEY_TEMP_UNIT = stringPreferencesKey("temp_unit")
+        private val KEY_SS_INTERVAL = intPreferencesKey("ss_interval_s")
+        private val KEY_SS_MODE = stringPreferencesKey("ss_mode")
+        private val KEY_SS_IDLE_MIN = intPreferencesKey("ss_idle_min")
+
+        const val MIN_BRIGHTNESS = 10
+        const val MAX_BRIGHTNESS = 100
+        const val DEFAULT_BRIGHTNESS = 100
+
+        /** Separator between message text and timestamp inside the stored line. */
+        private const val SEP = '\u0001'
+
+        @Volatile
+        private var instance: SettingsStore? = null
+
+        fun get(context: Context): SettingsStore =
+            instance ?: synchronized(this) {
+                instance ?: SettingsStore(context.applicationContext).also { instance = it }
+            }
+    }
+
+    /** Feed URLs, newline-joined (URLs cannot contain newlines). */
+    val feedsFlow: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        prefs[KEY_FEEDS]?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+    }
+
+    val keepScreenOnFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_KEEP_SCREEN_ON] ?: true
+    }
+
+    val lastSyncFlow: Flow<Long> = context.dataStore.data.map { prefs ->
+        prefs[KEY_LAST_SYNC] ?: 0L
+    }
+
+    /** Screen brightness percent [MIN_BRIGHTNESS, MAX_BRIGHTNESS]; applied to the window. */
+    val brightnessFlow: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[KEY_BRIGHTNESS] ?: DEFAULT_BRIGHTNESS).coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS)
+    }
+
+    val viewModeFlow: Flow<ViewMode> = context.dataStore.data.map { prefs ->
+        ViewMode.from(prefs[KEY_VIEW_MODE])
+    }
+
+    /** Skin id; unknown values fall back to CLASSIC. */
+    val skinFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SKIN] ?: "classic"
+    }
+
+    /** Device role chosen at first run: "wall" | "control" | null (not chosen). */
+    val roleFlow: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_ROLE]
+    }
+
+    /** Event reminders (VALARM-driven notifications); also settable over the LAN protocol. */
+    val remindersFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_REMINDERS] ?: true
+    }
+
+    /** First-run wizard completed (only the wall role shows one). */
+    val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WIZARD_DONE] ?: false
+    }
+
+    /** Photo screensaver mode (replaces the calendar grid while on). */
+    val screensaverFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SCREENSAVER] ?: false
+    }
+
+    /** Weather location: display name + coordinates (empty = weather off). */
+    val weatherCityFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_CITY] ?: ""
+    }
+
+    val weatherLatFlow: Flow<Double> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_LAT]?.toDoubleOrNull() ?: 0.0
+    }
+
+    val weatherLonFlow: Flow<Double> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_LON]?.toDoubleOrNull() ?: 0.0
+    }
+
+    /** Screensaver slide interval in seconds (15..3600, default 5 min). */
+    val ssIntervalFlow: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[KEY_SS_INTERVAL] ?: 300).coerceIn(15, 3600)
+    }
+
+    /** Screensaver slide order: "sequence" or "shuffle". */
+    val ssModeFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SS_MODE] ?: "sequence"
+    }
+
+    /** Minutes of no interaction before the wall enters the screensaver. */
+    val ssIdleMinFlow: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[KEY_SS_IDLE_MIN] ?: 5).coerceIn(1, 60)
+    }
+
+    suspend fun setSsIdleMin(minutes: Int) {
+        context.dataStore.edit { it[KEY_SS_IDLE_MIN] = minutes.coerceIn(1, 60) }
+    }
+
+    suspend fun setSsInterval(seconds: Int) {
+        context.dataStore.edit { it[KEY_SS_INTERVAL] = seconds.coerceIn(15, 3600) }
+    }
+
+    suspend fun setSsMode(mode: String) {
+        context.dataStore.edit { it[KEY_SS_MODE] = if (mode == "shuffle") "shuffle" else "sequence" }
+    }
+
+    /** Message board: newest first, newest 20 kept ("text<sep>at" lines). */
+    val messagesFlow: Flow<List<Pair<String, Long>>> = context.dataStore.data.map { prefs ->
+        prefs[KEY_MESSAGES]?.split('\n')?.filter { it.isNotBlank() }?.map { line ->
+            val i = line.indexOf(SEP)
+            if (i > 0) line.substring(0, i) to (line.substring(i + 1).toLongOrNull() ?: 0L)
+            else line to 0L
+        } ?: emptyList()
+    }
+
+    /** Font-size multiplier string ("0.85" / "1.0" / "1.15" / "1.3"). */
+    val fontScaleFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_FONT_SCALE] ?: "1.0"
+    }
+
+    /**
+     * UI-size multiplier from the resolution picker ("1.0", "1.25", …).
+     * Separate from [fontScaleFlow]: this moves the whole layout, that moves
+     * only text.
+     */
+    val uiScaleFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_UI_SCALE] ?: "1.0"
+    }
+
+    suspend fun setUiScale(raw: String) {
+        val parsed = DisplayScale.parseScale(raw)
+        context.dataStore.edit { it[KEY_UI_SCALE] = DisplayScale.formatScale(parsed) }
+    }
+
+    /** App language as a BCP-47 tag; empty = follow the system. */
+    val languageFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_LANGUAGE] ?: ""
+    }
+
+    /** Display timezone id; empty = the device's zone. */
+    val timezoneFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_TIMEZONE] ?: ""
+    }
+
+    /** true = 24h clock, false = 12h (AM/PM). */
+    val clock24Flow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_CLOCK_24] ?: true
+    }
+
+    /** "monday" / "sunday" / "" = follow locale. */
+    val weekStartFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEEK_START] ?: ""
+    }
+
+    /** "C" or "F". */
+    val tempUnitFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_TEMP_UNIT] ?: "C"
+    }
+
+    suspend fun setClock24(on: Boolean) {
+        context.dataStore.edit { it[KEY_CLOCK_24] = on }
+    }
+
+    suspend fun setWeekStart(day: String) {
+        context.dataStore.edit { it[KEY_WEEK_START] = day }
+    }
+
+    suspend fun setTempUnit(unit: String) {
+        context.dataStore.edit { it[KEY_TEMP_UNIT] = if (unit == "F") "F" else "C" }
+    }
+
+    suspend fun setFontScale(raw: String) {
+        context.dataStore.edit { it[KEY_FONT_SCALE] = raw }
+    }
+
+    suspend fun setLanguage(tag: String) {
+        context.dataStore.edit { it[KEY_LANGUAGE] = tag }
+    }
+
+    suspend fun setTimezone(id: String) {
+        context.dataStore.edit { it[KEY_TIMEZONE] = id }
+    }
+
+    suspend fun setRole(role: String) {
+        context.dataStore.edit { it[KEY_ROLE] = role }
+    }
+
+    suspend fun setReminders(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_REMINDERS] = enabled }
+    }
+
+    suspend fun setWizardDone() {
+        context.dataStore.edit { it[KEY_WIZARD_DONE] = true }
+    }
+
+    suspend fun setScreensaver(on: Boolean) {
+        context.dataStore.edit { it[KEY_SCREENSAVER] = on }
+    }
+
+    suspend fun setWeatherLocation(city: String, lat: Double, lon: Double) {
+        context.dataStore.edit {
+            it[KEY_WEATHER_CITY] = city
+            it[KEY_WEATHER_LAT] = lat.toString()
+            it[KEY_WEATHER_LON] = lon.toString()
+        }
+    }
+
+    /** Prepends a message, keeps newest 20. */
+    suspend fun addMessage(text: String, at: Long) {
+        val clean = text.replace('\n', ' ').replace(SEP, ' ').take(200)
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val old = prefs[KEY_MESSAGES]?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+            prefs[KEY_MESSAGES] = (listOf("$clean$SEP$at") + old).take(20).joinToString("\n")
+        }
+    }
+
+    suspend fun setSkin(id: String) {
+        context.dataStore.edit { it[KEY_SKIN] = id }
+    }
+
+    suspend fun setFeeds(feeds: List<String>) {
+        context.dataStore.edit { it[KEY_FEEDS] = feeds.joinToString("\n") }
+    }
+
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_KEEP_SCREEN_ON] = enabled }
+    }
+
+    suspend fun setLastSync(atMs: Long) {
+        context.dataStore.edit { it[KEY_LAST_SYNC] = atMs }
+    }
+
+    suspend fun setBrightness(percent: Int) {
+        context.dataStore.edit { it[KEY_BRIGHTNESS] = percent.coerceIn(MIN_BRIGHTNESS, MAX_BRIGHTNESS) }
+    }
+
+    suspend fun setViewMode(mode: ViewMode) {
+        context.dataStore.edit { it[KEY_VIEW_MODE] = mode.name }
+    }
+}

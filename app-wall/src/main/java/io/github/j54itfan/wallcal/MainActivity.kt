@@ -59,6 +59,7 @@ import io.github.monthbirdapp.wallcal.control.localLanAddress
 import io.github.monthbirdapp.wallcal.control.qrBitmap
 import io.github.monthbirdapp.wallcal.lan.ControlServer
 import io.github.monthbirdapp.wallcal.ui.CalendarScreen
+import io.github.monthbirdapp.wallcal.ui.AboutSettings
 import io.github.monthbirdapp.wallcal.ui.DeviceSection
 import io.github.monthbirdapp.wallcal.ui.SettingsHeader
 import io.github.monthbirdapp.wallcal.ui.SettingsSection
@@ -459,6 +460,7 @@ private fun SettingsScreen(
                             RoleFooter(role) { vm.clearRole() }
                             PairingCard()
                             CrashCard(vm)
+                            AboutSettings(vm)
                             Spacer(Modifier.height(Spacing.l))
                         }
                     }
@@ -477,6 +479,7 @@ private fun SettingsScreen(
         "weather" -> stringResource(R.string.weather)
         "device" -> stringResource(R.string.device_section)
         "connection" -> stringResource(R.string.pair_controller)
+        "about" -> stringResource(R.string.about_title)
         else -> stringResource(R.string.settings_diagnostics)
     }
     Column(Modifier.fillMaxSize()) {
@@ -497,6 +500,7 @@ private fun SettingsScreen(
                     RoleFooter(role) { vm.clearRole() }
                 }
                 "connection" -> PairingCard()
+                "about" -> AboutSettings(vm)
                 else -> CrashCard(vm)
             }
             Spacer(Modifier.height(Spacing.l))
@@ -590,6 +594,12 @@ private fun SettingsIndex(onOpen: (String) -> Unit) {
             stringResource(R.string.settings_diagnostics_summary),
             icon = WallIcons.Diagnostics,
         ) { onOpen("diagnostics") }
+        Hairline()
+        SettingsNavRow(
+            stringResource(R.string.about_title),
+            stringResource(R.string.settings_about_summary),
+            icon = WallIcons.Info,
+        ) { onOpen("about") }
     }
 }
 

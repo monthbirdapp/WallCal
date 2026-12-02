@@ -95,6 +95,24 @@ object WallIcons {
         moveTo(10.2f, 19f); lineTo(13.8f, 19f)
     }
 
+    /** Privacy: a padlock with a keyhole. */
+    val Lock: ImageVector = icon("lock") {
+        moveTo(5.5f, 11f); lineTo(18.5f, 11f); lineTo(18.5f, 20.5f)
+        lineTo(5.5f, 20.5f); close()
+        moveTo(8.5f, 11f); lineTo(8.5f, 8f)
+        arcTo(3.5f, 3.5f, 0f, false, true, 15.5f, 8f)
+        lineTo(15.5f, 11f)
+        circle(12f, 15.5f, 1.6f)
+        moveTo(12f, 17.1f); lineTo(12f, 18.3f)
+    }
+
+    /** About: an information ring. */
+    val Info: ImageVector = icon("info") {
+        circle(12f, 12f, 8.5f)
+        moveTo(12f, 11f); lineTo(12f, 16.5f)
+        circle(12f, 7.6f, 0.9f)
+    }
+
     /** Close / dismiss (an X). */
     val Close: ImageVector = icon("close") {
         moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f)

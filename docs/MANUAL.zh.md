@@ -40,6 +40,15 @@
 ### 界面分辨率缩放  
 `基础版`
 像操作系统一样选择界面分辨率：只列出与当前屏幕同比例的档位（16:10 只给 16:10），整套界面的 dp 一起放大，字号保持独立。
+### 隐私政策  
+`基础版`
+应用内提供完整隐私政策：本地优先、无账号与广告，逐项说明日历订阅、天气、局域网遥控、照片、提醒、崩溃报告与反馈邮件分别把什么数据送出本机。
+### 问题反馈  
+`基础版`
+“邮件反馈”生成一封带诊断信息的草稿（版本、设备、角色、订阅数、上次同步、显示设置），不含日历内容；没有邮件应用时改为复制诊断信息。
+### 关于与帮助  
+`基础版`
+设置内提供四组常见问题（添加日历、日程不显示、连接手机、作为挂墙屏使用）、版本号与开源许可说明。
 ### 照片屏保  
 `基础版`
 无操作达到设定时长（1/3/5/10/15 分钟）后进入照片屏保：大时钟、日期、天气与最新留言。照片、间隔（30 秒到 30 分钟）与轮播顺序（顺序/随机）都在屏保开启时设置，关闭后保留、再次开启沿用。轻点屏幕可退出或进入设置。
@@ -68,6 +77,15 @@
 `基础版`
 应用意外退出会记录崩溃信息（保留最近 5 份），设置页可查看摘要、一键复制详情或忽略，不上传任何数据。
 ## 手机控制端
+### 隐私政策  
+`基础版`
+应用内提供完整隐私政策：本地优先、无账号与广告，逐项说明日历订阅、天气、局域网遥控、照片、提醒、崩溃报告与反馈邮件分别把什么数据送出本机。
+### 问题反馈  
+`基础版`
+“邮件反馈”生成一封带诊断信息的草稿（版本、设备、角色、订阅数、上次同步、显示设置），不含日历内容；没有邮件应用时改为复制诊断信息。
+### 关于与帮助  
+`基础版`
+设置内提供四组常见问题（添加日历、日程不显示、连接手机、作为挂墙屏使用）、版本号与开源许可说明。
 ### 设备发现与绑定  
 `基础版`
 自动发现局域网中的挂墙日历，也可扫码或手动输入 IP；绑定过的设备会保留，可随时解绑或切换。
@@ -100,6 +118,9 @@
 | 皮肤与深浅色 | 基础版 | `ui/theme/DesignSystem.kt`, `ui/theme/Theme.kt` | `skin` |
 | 显示与语言 | 基础版 | `data/Localization.kt`, `ui/DisplaySettings.kt` | `display` |
 | 界面分辨率缩放 | 基础版 | `data/DisplayScale.kt`, `ui/DisplaySettings.kt`, `ui/theme/Theme.kt` | `ui_scale` |
+| 隐私政策 | 基础版 | `ui/AboutSettings.kt`, `res/raw/privacy.txt`, `res/raw-zh/privacy.txt` | — |
+| 问题反馈 | 基础版 | `ui/AboutSettings.kt` | — |
+| 关于与帮助 | 基础版 | `ui/AboutSettings.kt`, `res/drawable/ic_launcher_foreground.xml` | — |
 | 照片屏保 | 基础版 | `ui/ScreensaverScreen.kt`, `data/SettingsStore.kt` | `screensaver`, `screensaver_interval_s`, `screensaver_idle_min`, `screensaver_mode`, `screensaver_photos` |
 | 天气 | 基础版 | `data/WeatherStore.kt`, `ui/ExtrasSettings.kt` | — |
 | 留言板 | 基础版 | `data/SettingsStore.kt`, `ui/ExtrasSettings.kt`, `lan/ControlServer.kt` | `message` |

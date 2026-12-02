@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.monthbirdapp.wallcal.R
+import io.github.monthbirdapp.wallcal.data.CrashReporter
+import io.github.monthbirdapp.wallcal.ui.AboutContent
 import io.github.monthbirdapp.wallcal.ui.ChipOption
 import io.github.monthbirdapp.wallcal.ui.SectionHint
 import io.github.monthbirdapp.wallcal.ui.SettingChipRow
@@ -355,6 +357,8 @@ private fun PublishedDeviceSections(
     // (screensaver + subscriptions + notes). Both columns also end up close
     // to the same height, which the earlier device|screensaver split did not.
     val wide = io.github.monthbirdapp.wallcal.ui.theme.uiScreenWidthDp() >= 960
+    val context = LocalContext.current
+    val hasCrash = remember { CrashReporter.latest(context) != null }
     if (wide) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -365,6 +369,7 @@ private fun PublishedDeviceSections(
                 ScreensaverSection(st, vm)
                 FeedsSection(st, newUrl, onNewUrl, vm)
                 MessageSection(note, onNote, vm)
+                AboutForController(st, hasCrash)
             }
         }
     } else {
@@ -373,8 +378,23 @@ private fun PublishedDeviceSections(
         ScreensaverSection(st, vm)
         FeedsSection(st, newUrl, onNewUrl, vm)
         MessageSection(note, onNote, vm)
+        AboutForController(st, hasCrash)
     }
     RevisionFooter(st.revision)
+}
+
+/** The phone has no feeds of its own, so its diagnostics describe the wall it drives. */
+@Composable
+private fun AboutForController(st: DeviceStatus, hasCrash: Boolean) {
+    AboutContent(
+        role = io.github.monthbirdapp.wallcal.WallCalApp.ROLE_CONTROL,
+        feeds = st.feeds.size,
+        lastSync = st.lastSync,
+        skin = "n/a",
+        uiScale = st.display?.uiScale ?: "1.0",
+        fontScale = st.display?.fontScale ?: "1.0",
+        hasCrash = hasCrash,
+    )
 }
 
 @Composable

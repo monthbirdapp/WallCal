@@ -170,6 +170,50 @@
     <string name="settings_device_summary">常亮、亮度、皮肤、事件提醒</string>
     <string name="settings_connection_summary">显示二维码用于手机配对</string>
     <string name="settings_diagnostics_summary">上次崩溃详情</string>
+    <string name="about_title">关于</string>
+    <string name="settings_about_summary">隐私、反馈、帮助、版本</string>
+    <string name="privacy_title">隐私</string>
+    <string name="privacy_policy">隐私政策</string>
+    <string name="privacy_policy_summary">哪些数据留在本机，哪些会离开</string>
+    <string name="privacy_load_failed">隐私政策文本加载失败。</string>
+    <string name="close">关闭</string>
+    <string name="feedback_title">反馈</string>
+    <string name="feedback_email">support@monthbird.com</string>
+    <string name="send_feedback">邮件反馈</string>
+    <string name="feedback_hint">会生成一封带诊断信息的邮件草稿，只有你点击发送才会发出。</string>
+    <string name="copy_diagnostics">复制诊断信息</string>
+    <string name="diagnostics_copied">诊断信息已复制</string>
+    <string name="no_email_app">未找到邮件应用，已改为复制诊断信息。</string>
+    <string name="feedback_subject">WallCal 反馈</string>
+    <string name="feedback_intro">请在下面描述遇到的问题。分割线以下附带诊断信息，不想分享的部分可以删掉。</string>
+    <string name="feedback_diagnostics_label">--- 诊断信息 ---</string>
+    <string name="diag_version">应用：%1$s (%2$d)</string>
+    <string name="diag_role">角色：%1$s</string>
+    <string name="diag_android">Android %1$s (SDK %2$d)，%3$s</string>
+    <string name="diag_screen">屏幕：%1$d x %2$d dp，界面缩放 %3$s，字号 %4$s</string>
+    <string name="diag_data">订阅：%1$d 个，上次同步：%2$s</string>
+    <string name="diag_style">语言：%1$s，皮肤：%2$s，崩溃报告：%3$s</string>
+    <string name="yes">有</string>
+    <string name="no">无</string>
+    <string name="help_title">帮助</string>
+    <string name="help_ics_title">添加日历</string>
+    <string name="help_ics_body">把 Google 日历、iCloud、Outlook 或学校系统提供的私密 ICS 地址，粘贴到 设置 &gt; 日历订阅。</string>
+    <string name="help_sync_title">日程不显示</string>
+    <string name="help_sync_body">订阅下方的红字会说明原因：链接过期、地址错误或没有网络。顶部栏有刷新按钮。</string>
+    <string name="help_pair_title">连接手机</string>
+    <string name="help_pair_body">墙端在 设置 &gt; 配对遥控端 显示二维码；手机端选择遥控角色后扫码，并确保两台设备在同一个 Wi-Fi。</string>
+    <string name="help_kiosk_title">作为挂墙屏使用</string>
+    <string name="help_kiosk_body">在系统设置里把 WallCal 设为默认桌面，打开“屏幕常亮”，需要时再开启照片屏保。断电重启后会自动回到日历。</string>
+    <string name="about_version">版本 %1$s (%2$d)</string>
+    <string name="licenses">开源许可</string>
+    <string name="licenses_body">WallCal 使用了这些开源项目：
+
+AndroidX、Jetpack Compose、Material Components、Kotlin、kotlinx.coroutines、WorkManager - Apache License 2.0
+OkHttp - Apache License 2.0
+ZXing（内嵌） - Apache License 2.0
+NanoHTTPD - BSD 3-Clause
+
+完整文本：apache.org/licenses/LICENSE-2.0 与 opensource.org/licenses/BSD-3-Clause</string>
     <string name="discovery_failed">无法搜索网络（代码 %1$d）。</string>
     <string name="discovery_unavailable">此手机不支持网络搜索。</string>
     <string name="stale_banner">未连接——当前显示的是上次读取的设置。</string>

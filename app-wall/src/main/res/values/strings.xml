@@ -170,6 +170,50 @@
     <string name="settings_device_summary">Keep screen on, brightness, skin, reminders</string>
     <string name="settings_connection_summary">Show a QR code for pairing a phone</string>
     <string name="settings_diagnostics_summary">Last crash details</string>
+    <string name="about_title">About</string>
+    <string name="settings_about_summary">Privacy, feedback, help, version</string>
+    <string name="privacy_title">Privacy</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_summary">What stays on this device and what leaves it</string>
+    <string name="privacy_load_failed">Could not load the privacy text.</string>
+    <string name="close">Close</string>
+    <string name="feedback_title">Feedback</string>
+    <string name="feedback_email">support@monthbird.com</string>
+    <string name="send_feedback">Email feedback</string>
+    <string name="feedback_hint">Opens your email app with a diagnostics draft. Nothing is sent until you press send.</string>
+    <string name="copy_diagnostics">Copy diagnostics</string>
+    <string name="diagnostics_copied">Diagnostics copied</string>
+    <string name="no_email_app">No email app found - diagnostics copied instead.</string>
+    <string name="feedback_subject">WallCal feedback</string>
+    <string name="feedback_intro">Describe the problem below. Diagnostics are included under the line; delete anything you do not want to share.</string>
+    <string name="feedback_diagnostics_label">--- diagnostics ---</string>
+    <string name="diag_version">App: %1$s (%2$d)</string>
+    <string name="diag_role">Role: %1$s</string>
+    <string name="diag_android">Android %1$s (SDK %2$d), %3$s</string>
+    <string name="diag_screen">Screen: %1$d x %2$d dp, UI scale %3$s, font %4$s</string>
+    <string name="diag_data">Feeds: %1$d, last sync: %2$s</string>
+    <string name="diag_style">Locale: %1$s, skin: %2$s, crash report: %3$s</string>
+    <string name="yes">yes</string>
+    <string name="no">no</string>
+    <string name="help_title">Help</string>
+    <string name="help_ics_title">Add a calendar</string>
+    <string name="help_ics_body">Paste the secret ICS address from Google Calendar, iCloud, Outlook, or your school system into Settings &gt; Calendar subscriptions.</string>
+    <string name="help_sync_title">Events are missing</string>
+    <string name="help_sync_body">A red line under a subscription explains why: expired link, wrong address, or no network. The refresh button is in the top bar.</string>
+    <string name="help_pair_title">Connect a phone</string>
+    <string name="help_pair_body">On the wall, Settings &gt; Pair a controller shows a QR code. On the phone, choose the controller role, scan it, and keep both devices on the same Wi-Fi.</string>
+    <string name="help_kiosk_title">Use it as the wall display</string>
+    <string name="help_kiosk_body">Set WallCal as the default Home app in Android settings, turn on Keep screen on, and enable the photo screensaver if you want it. After a power cut it returns to the calendar by itself.</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="licenses">Open-source licenses</string>
+    <string name="licenses_body">WallCal is built on these open-source projects:
+
+AndroidX, Jetpack Compose, Material Components, Kotlin, kotlinx.coroutines, WorkManager - Apache License 2.0
+OkHttp - Apache License 2.0
+ZXing (embedded) - Apache License 2.0
+NanoHTTPD - BSD 3-Clause
+
+Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Clause</string>
     <string name="discovery_failed">Could not search the network (code %1$d).</string>
     <string name="discovery_unavailable">Network search is unavailable on this phone.</string>
     <string name="stale_banner">Not connected — showing the last known settings.</string>

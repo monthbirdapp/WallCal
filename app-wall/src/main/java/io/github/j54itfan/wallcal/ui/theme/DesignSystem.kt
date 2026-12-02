@@ -51,6 +51,19 @@ object AppType {
 
     fun normalize(raw: String?): Float =
         SCALES.firstOrNull { it.toString() == raw } ?: 1.0f
+
+    /**
+     * A semantic level ("Large") does not map to one fixed multiplier on every
+     * device: the same level should read slightly larger on a 1920dp TV than
+     * on a 10" tablet, because viewing distance and base typography differ.
+     * The stored setting stays the semantic level; this table turns it into
+     * the actual multiplier for the device class.
+     */
+    fun scaleFor(level: Float, deviceWidthDp: Int): Float = when {
+        deviceWidthDp >= 1600 -> level * 1.06f   // TV:     0.90 / 1.06 / 1.22 / 1.38
+        deviceWidthDp >= 960 -> level * 1.03f    // tablet: 0.88 / 1.03 / 1.18 / 1.34
+        else -> level                            // phone / portrait: unchanged
+    }
 }
 
 /**

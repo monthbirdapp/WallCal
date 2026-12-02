@@ -20,6 +20,7 @@ object FeatureTiers {
         "reminders",
         "skins",
         "display_language",
+        "display_size",
         "screensaver",
         "weather",
         "message_board",

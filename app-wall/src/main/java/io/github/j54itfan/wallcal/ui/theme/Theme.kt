@@ -7,14 +7,39 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 /** Active palette; renderers outside MaterialTheme's tree read it from here. */
 val LocalAppPalette = staticCompositionLocalOf { Skin.CLASSIC.spec.light }
 
 /** User font-size multiplier (from Settings → Display); UI reads it for raw sp uses. */
 val LocalFontScale = staticCompositionLocalOf { 1.0f }
+
+/**
+ * Whole-UI density multiplier from the display-size picker. Distinct from
+ * font scale: this makes every dp and sp physically larger together (like an
+ * OS resolution change), while font scale moves only text.
+ */
+val LocalUiScale = staticCompositionLocalOf { 1.0f }
+
+/** Window width in *post-scale* dp — what layouts actually get to use. */
+@Composable
+fun uiScreenWidthDp(): Int {
+    val config = LocalConfiguration.current
+    return (config.screenWidthDp / LocalUiScale.current).roundToInt()
+}
+
+/** Window height in *post-scale* dp. */
+@Composable
+fun uiScreenHeightDp(): Int {
+    val config = LocalConfiguration.current
+    return (config.screenHeightDp / LocalUiScale.current).roundToInt()
+}
 
 /** Scales every M3 text style — one knob drives all Compose typography. */
 private fun scaledTypography(scale: Float): Typography {
@@ -46,16 +71,28 @@ fun WallCalTheme(
     skin: Skin = Skin.CLASSIC,
     darkTheme: Boolean = isSystemInDarkTheme(),
     fontScale: Float = 1.0f,
+    uiScale: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
     val palette = if (darkTheme) skin.spec.dark else skin.spec.light
+    val baseDensity = LocalDensity.current
+    // The stored level is semantic; the device class decides the multiplier
+    // (a TV's "Large" is not the same ratio as a phone's "Large").
+    val effectiveFontScale = AppType.scaleFor(fontScale, LocalConfiguration.current.screenWidthDp)
+    // Display-size scaling is a density change, exactly like the OS: dp and sp
+    // grow together, so layout proportions survive. Font scale stays separate.
+    val scaledDensity = androidx.compose.runtime.remember(baseDensity, uiScale) {
+        Density(baseDensity.density * uiScale, baseDensity.fontScale)
+    }
     MaterialTheme(
         colorScheme = colorSchemeOf(palette, darkTheme),
-        typography = scaledTypography(fontScale),
+        typography = scaledTypography(effectiveFontScale),
         content = {
             CompositionLocalProvider(
+                LocalDensity provides scaledDensity,
                 LocalAppPalette provides palette,
-                LocalFontScale provides fontScale,
+                LocalFontScale provides effectiveFontScale,
+                LocalUiScale provides uiScale,
             ) {
                 // Paint the canvas here: screens that do not draw their own
                 // background (role picker, wizard) otherwise show the

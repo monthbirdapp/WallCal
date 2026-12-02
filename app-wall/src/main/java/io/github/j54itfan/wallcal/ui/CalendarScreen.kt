@@ -86,7 +86,7 @@ fun CalendarScreen(
 
     // Breakpoints follow window width (DESIGN §4), not orientation: a
     // landscape phone is narrow and must stay single-column.
-    val widthDp = LocalConfiguration.current.screenWidthDp
+    val widthDp = io.github.monthbirdapp.wallcal.ui.theme.uiScreenWidthDp()
     val twoPane = widthDp >= 960
     // The list keeps roughly a quarter of a wide screen; on 1080p-and-up
     // panels 320dp left titles truncated while the grid was enormous.
@@ -164,9 +164,13 @@ fun CalendarScreen(
             WeekdaysHeader(prefs.firstDayOfWeek)
             MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
             Spacer(Modifier.height(Spacing.s))
+            // On a short window (portrait phone, or a big UI scale) an equal
+            // split leaves the agenda with a header and no room for a single
+            // event; give it more of the vertical space.
+            val shortWindow = io.github.monthbirdapp.wallcal.ui.theme.uiScreenHeightDp() < 700
             DayList(
                 selected, occurrences.filter { it.day == selected },
-                Modifier.fillMaxWidth().weight(0.45f),
+                Modifier.fillMaxWidth().weight(if (shortWindow) 0.8f else 0.45f),
                 onEventClick = { detailState.value = it },
                 prefs = prefs,
             )
@@ -286,6 +290,7 @@ private fun MonthGrid(
         io.github.monthbirdapp.wallcal.ui.theme.LocalAppPalette.current
     )
     val fontScale = io.github.monthbirdapp.wallcal.ui.theme.LocalFontScale.current
+    val uiScale = io.github.monthbirdapp.wallcal.ui.theme.LocalUiScale.current
     AndroidView(
         modifier = modifier,
         factory = { context -> MonthGridView(context) },
@@ -307,6 +312,7 @@ private fun MonthGrid(
                     dots = dots,
                     events = events,
                     fontScale = fontScale,
+                    uiScale = uiScale,
                     showTitles = showEventText,
                 )
             )

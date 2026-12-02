@@ -39,6 +39,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_WEATHER_LON = stringPreferencesKey("weather_lon")
         private val KEY_MESSAGES = stringPreferencesKey("messages")
         private val KEY_FONT_SCALE = stringPreferencesKey("font_scale")
+        private val KEY_UI_SCALE = stringPreferencesKey("ui_scale")
         private val KEY_LANGUAGE = stringPreferencesKey("language")
         private val KEY_TIMEZONE = stringPreferencesKey("timezone")
         private val KEY_CLOCK_24 = booleanPreferencesKey("clock_24")
@@ -163,6 +164,20 @@ class SettingsStore private constructor(private val context: Context) {
     /** Font-size multiplier string ("0.85" / "1.0" / "1.15" / "1.3"). */
     val fontScaleFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[KEY_FONT_SCALE] ?: "1.0"
+    }
+
+    /**
+     * UI-size multiplier from the resolution picker ("1.0", "1.25", …).
+     * Separate from [fontScaleFlow]: this moves the whole layout, that moves
+     * only text.
+     */
+    val uiScaleFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_UI_SCALE] ?: "1.0"
+    }
+
+    suspend fun setUiScale(raw: String) {
+        val parsed = DisplayScale.parseScale(raw)
+        context.dataStore.edit { it[KEY_UI_SCALE] = DisplayScale.formatScale(parsed) }
     }
 
     /** App language as a BCP-47 tag; empty = follow the system. */

@@ -37,6 +37,9 @@
 ### 显示与语言  
 `基础版`
 统一入口设置字号（4 档）、界面语言（跟随系统/English/中文）、时钟制式（12/24 小时）、一周起始（跟随地区/周一/周日）、温度单位（°C/°F）与时区。日历、状态栏、屏保同步生效。
+### 界面分辨率缩放  
+`基础版`
+像操作系统一样选择界面分辨率：只列出与当前屏幕同比例的档位（16:10 只给 16:10），整套界面的 dp 一起放大，字号保持独立。
 ### 照片屏保  
 `基础版`
 无操作达到设定时长（1/3/5/10/15 分钟）后进入照片屏保：大时钟、日期、天气与最新留言。照片、间隔（30 秒到 30 分钟）与轮播顺序（顺序/随机）都在屏保开启时设置，关闭后保留、再次开启沿用。轻点屏幕可退出或进入设置。
@@ -96,6 +99,7 @@
 | 多提醒与通知 | 基础版 | `data/ReminderScheduler.kt` | `reminders_enabled` |
 | 皮肤与深浅色 | 基础版 | `ui/theme/DesignSystem.kt`, `ui/theme/Theme.kt` | `skin` |
 | 显示与语言 | 基础版 | `data/Localization.kt`, `ui/DisplaySettings.kt` | `display` |
+| 界面分辨率缩放 | 基础版 | `data/DisplayScale.kt`, `ui/DisplaySettings.kt`, `ui/theme/Theme.kt` | `ui_scale` |
 | 照片屏保 | 基础版 | `ui/ScreensaverScreen.kt`, `data/SettingsStore.kt` | `screensaver`, `screensaver_interval_s`, `screensaver_idle_min`, `screensaver_mode`, `screensaver_photos` |
 | 天气 | 基础版 | `data/WeatherStore.kt`, `ui/ExtrasSettings.kt` | — |
 | 留言板 | 基础版 | `data/SettingsStore.kt`, `ui/ExtrasSettings.kt`, `lan/ControlServer.kt` | `message` |

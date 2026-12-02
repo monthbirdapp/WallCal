@@ -92,6 +92,14 @@ class WallCalViewModel(app: Application) : AndroidViewModel(app) {
     val fontScale: StateFlow<String> = settings.fontScaleFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "1.0")
 
+    /** Whole-UI scale from the resolution picker; independent of font size. */
+    val uiScale: StateFlow<String> = settings.uiScaleFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "1.0")
+
+    fun setUiScale(raw: String) {
+        viewModelScope.launch { settings.setUiScale(raw) }
+    }
+
     /** App language tag; empty = follow system. */
     val language: StateFlow<String> = settings.languageFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")

@@ -80,6 +80,7 @@ class ControlServer(
             runCatching {
                 DisplaySettingsState(
                     fontScale = settings.fontScaleFlow.first(),
+                    uiScale = settings.uiScaleFlow.first(),
                     language = settings.languageFlow.first(),
                     timezone = settings.timezoneFlow.first(),
                     clock24 = settings.clock24Flow.first(),
@@ -104,6 +105,7 @@ class ControlServer(
                 .put("screensaver_photos", photoCount())
                 .put("display", JSONObject()
                     .put("font_scale", display.fontScale)
+                    .put("ui_scale", display.uiScale)
                     .put("language", display.language)
                     .put("timezone", display.timezone)
                     .put("clock_24", display.clock24)
@@ -127,6 +129,7 @@ class ControlServer(
 
     private data class DisplaySettingsState(
         val fontScale: String = "1.0",
+        val uiScale: String = "1.0",
         val language: String = "",
         val timezone: String = "",
         val clock24: Boolean = true,
@@ -196,6 +199,17 @@ class ControlServer(
                 return badRequest("font_scale must be one of 0.85/1.0/1.15/1.3")
             }
             runBlocking { settings.setFontScale(raw) }
+        }
+        if (d.has("ui_scale")) {
+            val parsed = d.optString("ui_scale").toFloatOrNull()
+            if (parsed == null || parsed !in 1.0f..4.0f) {
+                return badRequest("ui_scale must be a number in 1.0..4.0")
+            }
+            runBlocking {
+                settings.setUiScale(
+                    io.github.monthbirdapp.wallcal.data.DisplayScale.formatScale(parsed)
+                )
+            }
         }
         if (d.has("language")) {
             val raw = d.optString("language")

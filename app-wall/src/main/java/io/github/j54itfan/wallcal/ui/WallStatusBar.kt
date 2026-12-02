@@ -75,7 +75,7 @@ fun WallStatusBar(
     // left the date Text zero width, so it wrapped one character per line and
     // grew the bar to half the screen. Below 600dp the bar keeps only what it
     // needs: short date, clock, mode switch, icons.
-    val compact = LocalConfiguration.current.screenWidthDp < 600
+    val compact = io.github.monthbirdapp.wallcal.ui.theme.uiScreenWidthDp() < 600
 
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(

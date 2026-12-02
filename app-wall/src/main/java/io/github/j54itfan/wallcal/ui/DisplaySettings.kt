@@ -15,9 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.monthbirdapp.wallcal.R
+import io.github.monthbirdapp.wallcal.data.DisplayScale
 import io.github.monthbirdapp.wallcal.ui.theme.AppType
 import java.time.ZoneId
 import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
@@ -31,6 +33,7 @@ import io.github.monthbirdapp.wallcal.ui.icons.WallIcons
 @Composable
 fun DisplaySettings(vm: WallCalViewModel) {
     val fontScale by vm.fontScale.collectAsState()
+    val uiScale by vm.uiScale.collectAsState()
     val language by vm.language.collectAsState()
     val timezone by vm.timezone.collectAsState()
     val clock24 by vm.clock24.collectAsState()
@@ -39,7 +42,39 @@ fun DisplaySettings(vm: WallCalViewModel) {
     var tzInput by remember(timezone) { mutableStateOf(timezone) }
     var tzError by remember { mutableStateOf(false) }
 
+    // Native (pre-scale) window size: the preset list is expressed in these
+    // units, and the chosen one becomes the density multiplier.
+    val config = LocalConfiguration.current
+    val presets = remember(config.screenWidthDp, config.screenHeightDp) {
+        DisplayScale.presets(config.screenWidthDp, config.screenHeightDp)
+    }
+    val ratio = remember(config.screenWidthDp, config.screenHeightDp) {
+        DisplayScale.ratioLabel(config.screenWidthDp, config.screenHeightDp)
+    }
+    val selectedScale = DisplayScale.formatScale(DisplayScale.parseScale(uiScale))
+    // A stored scale can predate the current list (a mode later pruned, or a
+    // different panel). Show it as the active mode instead of hiding it.
+    val options = buildList {
+        presets.forEach { add(ChipOption(DisplayScale.formatScale(it.scale), it.label)) }
+        if (none { it.value == selectedScale }) {
+            val scale = DisplayScale.parseScale(uiScale)
+            val w = (config.screenWidthDp / scale).toInt()
+            val h = (config.screenHeightDp / scale).toInt()
+            add(0, ChipOption(selectedScale, "$w × $h"))
+        }
+    }
+
     SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
+        SettingLabel(stringResource(R.string.display_size))
+        SettingChipRow(
+            options = options,
+            selected = selectedScale,
+            onSelect = { vm.setUiScale(it) },
+        )
+        if (ratio != null) {
+            SectionHint(stringResource(R.string.display_size_hint, ratio))
+        }
+
         SettingLabel(stringResource(R.string.font_size))
         SettingChipRow(
             options = AppType.SCALES.map {

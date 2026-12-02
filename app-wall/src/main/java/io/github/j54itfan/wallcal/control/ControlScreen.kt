@@ -125,7 +125,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
         // Readable measure: rows stretched across a 1280dp tablet read as an
         // empty page, so the content column is capped and centred. A connected
         // wall has two columns' worth of sections, so tablets get a wider cap.
-        val wide = LocalConfiguration.current.screenWidthDp >= 960
+        val wide = io.github.monthbirdapp.wallcal.ui.theme.uiScreenWidthDp() >= 960
         androidx.compose.foundation.layout.Box(
             Modifier.weight(1f).fillMaxWidth().imePadding(),
             contentAlignment = Alignment.TopCenter,
@@ -354,7 +354,7 @@ private fun PublishedDeviceSections(
     // left is how the wall behaves (device + display), right is what it shows
     // (screensaver + subscriptions + notes). Both columns also end up close
     // to the same height, which the earlier device|screensaver split did not.
-    val wide = LocalConfiguration.current.screenWidthDp >= 960
+    val wide = io.github.monthbirdapp.wallcal.ui.theme.uiScreenWidthDp() >= 960
     if (wide) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {

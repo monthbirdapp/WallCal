@@ -37,6 +37,9 @@ Classic and Mono skins follow the system light/dark mode and restyle the calenda
 ### Display and language  
 `Free`
 One place for font size (4 steps), UI language, 12/24-hour clock, week start, temperature unit and timezone — applied consistently across the calendar, status bar and screensaver.
+### Display size  
+`Free`
+Pick a UI resolution the way an OS does: only modes matching the panel's aspect ratio are offered, and the whole layout scales together. Font size stays a separate setting.
 ### Photo screensaver  
 `Free`
 After the idle timeout (1/3/5/10/15 min) photos take over with a large clock, date, weather and the latest note. Photos, interval (30s–30min) and order (sequence/shuffle) are configured while the screensaver is on and reused when re-enabled. Tap to exit or open Settings.
@@ -96,6 +99,7 @@ Extra wall panels join as child displays of one calendar group, synced from the 
 | Reminders and notifications | Free | `data/ReminderScheduler.kt` | `reminders_enabled` |
 | Skins and light/dark | Free | `ui/theme/DesignSystem.kt`, `ui/theme/Theme.kt` | `skin` |
 | Display and language | Free | `data/Localization.kt`, `ui/DisplaySettings.kt` | `display` |
+| Display size | Free | `data/DisplayScale.kt`, `ui/DisplaySettings.kt`, `ui/theme/Theme.kt` | `ui_scale` |
 | Photo screensaver | Free | `ui/ScreensaverScreen.kt`, `data/SettingsStore.kt` | `screensaver`, `screensaver_interval_s`, `screensaver_idle_min`, `screensaver_mode`, `screensaver_photos` |
 | Weather | Free | `data/WeatherStore.kt`, `ui/ExtrasSettings.kt` | — |
 | Message board | Free | `data/SettingsStore.kt`, `ui/ExtrasSettings.kt`, `lan/ControlServer.kt` | `message` |

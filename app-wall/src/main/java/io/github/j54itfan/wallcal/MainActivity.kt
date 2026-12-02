@@ -136,8 +136,13 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 private fun WallCalScreen(vm: WallCalViewModel = viewModel()) {
     val skin by vm.skin.collectAsState()
     val role by vm.role.collectAsState()
-    val fontScale by vm.fontScale.collectAsState()
-    WallCalTheme(skin = Skin.from(skin), fontScale = AppType.normalize(fontScale)) {
+        val fontScale by vm.fontScale.collectAsState()
+        val uiScale by vm.uiScale.collectAsState()
+        WallCalTheme(
+            skin = Skin.from(skin),
+            fontScale = AppType.normalize(fontScale),
+            uiScale = io.github.monthbirdapp.wallcal.data.DisplayScale.parseScale(uiScale),
+        ) {
         when (role) {
             WallCalApp.ROLE_WALL -> {
                 val wizardDone by vm.wizardDone.collectAsState()
@@ -417,7 +422,7 @@ private fun SettingsScreen(
 ) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
-    val wide = LocalConfiguration.current.screenWidthDp >= 960
+    val wide = io.github.monthbirdapp.wallcal.ui.theme.uiScreenWidthDp() >= 960
     var page by remember { mutableStateOf(initialPage) }
     val goBack: () -> Unit = { if (page == null) onBack() else page = null }
     androidx.activity.compose.BackHandler(onBack = goBack)

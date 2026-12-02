@@ -54,6 +54,10 @@ class MonthGridView(context: Context) : View(context) {
         val events: Map<Int, List<DayEvent>> = emptyMap(),
         /** User font-size multiplier, same knob the Compose typography uses. */
         val fontScale: Float = 1.0f,
+        /** Whole-UI scale from the display-size picker. The View's own pixel
+         *  size already reflects it via Compose density; this keeps the dp
+         *  floors (minimum glyph sizes) consistent with that scaling. */
+        val uiScale: Float = 1.0f,
         /** Draw event titles (two-pane). Single-column grids show dot rows:
          *  a 114dp-wide cell fits about six characters, which is noise. */
         val showTitles: Boolean = true,
@@ -263,7 +267,7 @@ class MonthGridView(context: Context) : View(context) {
         val met = metrics() ?: return
         val daysInMonth = m.month.lengthOfMonth()
         val usedRows = met.usedRows
-        val density = resources.displayMetrics.density
+        val density = resources.displayMetrics.density * m.uiScale
         val cellW = met.cellW
         val cellH = met.cellH
         val gridTop = met.gridTop

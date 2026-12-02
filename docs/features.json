@@ -171,6 +171,20 @@
       "strings": ["display_language"]
     },
     {
+      "id": "display_size",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {"zh": "界面分辨率缩放", "en": "Display size"},
+      "desc": {
+        "zh": "像操作系统一样选择界面分辨率：只列出与当前屏幕同比例的档位（16:10 只给 16:10），整套界面的 dp 一起放大，字号保持独立。",
+        "en": "Pick a UI resolution the way an OS does: only modes matching the panel's aspect ratio are offered, and the whole layout scales together. Font size stays a separate setting."
+      },
+      "code": ["data/DisplayScale.kt", "ui/DisplaySettings.kt", "ui/theme/Theme.kt"],
+      "protocol": ["ui_scale"],
+      "strings": ["display_size", "display_size_hint", "font_size"]
+    },
+    {
       "id": "screensaver",
       "surface": "wall",
       "scope": "free",

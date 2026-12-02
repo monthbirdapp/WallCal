@@ -42,6 +42,8 @@ data class DeviceStatus(
 
 data class WallDisplay(
     val fontScale: String,
+    /** Density multiplier from the wall's display-size picker (1.0 = native). */
+    val uiScale: String,
     val language: String,
     val timezone: String,
     val clock24: Boolean,
@@ -219,6 +221,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     display = reported.optJSONObject("display")?.let { d ->
                         WallDisplay(
                             fontScale = d.optString("font_scale", "1.0"),
+                            uiScale = d.optString("ui_scale", "1.0"),
                             language = d.optString("language", ""),
                             timezone = d.optString("timezone", ""),
                             clock24 = d.optBoolean("clock_24", true),

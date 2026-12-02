@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.monthbird.app.control.ControlScreen
 import com.monthbird.app.control.ControlViewModel
 import com.monthbird.app.control.PairInfo
@@ -607,7 +608,31 @@ private fun SettingsIndex(onOpen: (String) -> Unit) {
  *  so a phone controller can bind without typing the IP. */
 @Composable
 private fun PairingCard() {
+    val context = LocalContext.current
     val address = remember { localLanAddress() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var epoch by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    val payload by androidx.compose.runtime.produceState<com.monthbird.app.pairing.PairingPayload?>(
+        initialValue = null,
+        address,
+        epoch,
+    ) {
+        value = if (address == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val settings = com.monthbird.app.data.SettingsStore.get(context)
+                val identity = settings.identity()
+                val public = identity.publicIdentity()
+                com.monthbird.app.pairing.PairingPayload(
+                    unitId = settings.unitId(),
+                    host = address,
+                    port = ControlServer.DEFAULT_PORT,
+                    wallSignKey = public.signKey,
+                    wallSealKey = public.sealKey,
+                    secret = settings.pairingSecret(),
+                )
+            }.getOrNull()
+        }
+    }
     SettingsSection(title = stringResource(R.string.pair_controller), icon = WallIcons.Pair) {
             Spacer(Modifier.height(Spacing.s))
             if (address == null) {
@@ -623,12 +648,12 @@ private fun PairingCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(Spacing.m))
-                val info = remember(address) { PairInfo(address, ControlServer.DEFAULT_PORT) }
-                val bmp = remember(info) { qrBitmap(info.encode(), 360) }
+                val qrText = payload?.encode() ?: PairInfo(address, ControlServer.DEFAULT_PORT).encode()
+                val bmp = remember(qrText) { qrBitmap(qrText, 640) }
                 androidx.compose.foundation.Image(
                     bitmap = bmp.asImageBitmap(),
                     contentDescription = stringResource(R.string.pairing_qr_cd, address),
-                    modifier = Modifier.height(180.dp),
+                    modifier = Modifier.height(200.dp),
                 )
                 Spacer(Modifier.height(Spacing.s))
                 Text(
@@ -636,6 +661,14 @@ private fun PairingCard() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = {
+                    scope.launch {
+                        com.monthbird.app.data.SettingsStore.get(context).resetPairing()
+                        epoch++
+                    }
+                }) {
+                    Text(stringResource(R.string.reset_pairing))
+                }
             }
     }
 }

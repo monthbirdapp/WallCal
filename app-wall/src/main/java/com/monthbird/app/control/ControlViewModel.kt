@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,8 +32,12 @@ data class WallDevice(
     val port: Int,
     /** Stable wall identity reported by `/status`; null until first contact. */
     val unitId: String? = null,
+    /** Pinned wall public identity; null for a legacy, unpaired wall. */
+    val wallSignKey: String? = null,
+    val wallSealKey: String? = null,
 ) {
     val baseUrl: String get() = "http://$host:$port"
+    val paired: Boolean get() = !wallSignKey.isNullOrBlank() && !wallSealKey.isNullOrBlank()
 }
 
 data class DeviceStatus(
@@ -138,6 +143,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     host = o.getString("host"),
                     port = o.getInt("port"),
                     unitId = o.optString("unit_id").takeIf { it.isNotBlank() },
+                    wallSignKey = o.optString("wall_sign").takeIf { it.isNotBlank() },
+                    wallSealKey = o.optString("wall_seal").takeIf { it.isNotBlank() },
                 )
             }
         }.getOrDefault(emptyList())
@@ -150,7 +157,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     .put("name", d.name)
                     .put("host", d.host)
                     .put("port", d.port)
-                    .put("unit_id", d.unitId ?: ""))
+                    .put("unit_id", d.unitId ?: "")
+                    .put("wall_sign", d.wallSignKey ?: "")
+                    .put("wall_seal", d.wallSealKey ?: ""))
             }
             getApplication<android.app.Application>()
                 .getSharedPreferences(BOUND_PREFS, Context.MODE_PRIVATE)
@@ -164,7 +173,72 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         if (h.isEmpty()) return
         // Rebinding the same address keeps the wall identity learned earlier.
         val known = _boundDevices.value.firstOrNull { it.host == h && it.port == p }
-        val device = WallDevice(if (name == host) h else name, h, p, known?.unitId)
+        bindDevice(
+            WallDevice(
+                name = if (name == host) h else name,
+                host = h,
+                port = p,
+                unitId = known?.unitId,
+                wallSignKey = known?.wallSignKey,
+                wallSealKey = known?.wallSealKey,
+            )
+        )
+    }
+
+    /**
+     * First contact from a scanned QR: proves the one-time secret to the wall,
+     * stores the wall's public identity, then binds it as usual.
+     */
+    fun pairAndBind(
+        payload: com.monthbird.app.pairing.PairingPayload,
+        name: String = android.os.Build.MODEL ?: "Phone",
+    ) {
+        val app = getApplication<android.app.Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val request = try {
+                val identity = com.monthbird.app.data.SettingsStore.get(app).identity()
+                com.monthbird.app.pairing.Pairing.request(payload, identity, name)
+            } catch (e: Exception) {
+                _message.value = app.getString(com.monthbird.app.R.string.pairing_failed)
+                return@launch
+            }
+            val body = JSONObject()
+                .put("unit_id", request.unitId)
+                .put("name", request.name)
+                .put("sign_key", request.phoneSignKey)
+                .put("seal_key", request.phoneSealKey)
+                .put("timestamp", request.timestamp)
+                .put("proof", request.proof)
+            val ok = runCatching {
+                val http = Request.Builder()
+                    .url("http://${payload.host}:${payload.port}/pair")
+                    .post(body.toString().toRequestBody(jsonType))
+                    .build()
+                client.newCall(http).execute().use { resp ->
+                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
+                    true
+                }
+            }.getOrDefault(false)
+            if (!ok) {
+                _message.value = app.getString(com.monthbird.app.R.string.pairing_failed)
+                return@launch
+            }
+            withContext(Dispatchers.Main) {
+                bindDevice(
+                    WallDevice(
+                        name = payload.unitId.take(8),
+                        host = payload.host,
+                        port = payload.port,
+                        unitId = payload.unitId,
+                        wallSignKey = payload.wallSignKey,
+                        wallSealKey = payload.wallSealKey,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun bindDevice(device: WallDevice) {
         val updated = listOf(device) + _boundDevices.value.filter {
             it.host != device.host || it.port != device.port
         }
@@ -252,7 +326,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             // there is none or the previous one stopped answering.
             val active = _endpoint.value
             val hit = active?.let { endpoint ->
-                runCatching { ProbeHit(endpoint, getWith(client, "${endpoint.baseUrl}/status")) }.getOrNull()
+                runCatching {
+                    ProbeHit(endpoint, JSONObject(execute(client, device, endpoint.baseUrl, "GET", "/status")))
+                }.getOrNull()
             } ?: resolve(device)
             if (hit == null) {
                 if (_selected.value == device) {
@@ -288,7 +364,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     delay(EndpointPolicy.LAN_HEAD_START_MS)
                     if (winner.isCompleted) return@launch
                 }
-                val body = runCatching { getWith(probeClient, "${endpoint.baseUrl}/status") }.getOrNull()
+                val body = runCatching {
+                    JSONObject(execute(probeClient, device, endpoint.baseUrl, "GET", "/status"))
+                }.getOrNull()
                 if (body != null) winner.complete(ProbeHit(endpoint, body))
             }
         }
@@ -435,14 +513,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             val baseUrl = (_endpoint.value
                 ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
             runCatching {
-                val request = Request.Builder()
-                    .url("$baseUrl/photo")
-                    .post(bytes.toRequestBody(mime.toMediaType()))
-                    .build()
-                client.newCall(request).execute().use { resp ->
-                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
-                    resp.body?.string() ?: "{}"
-                }
+                execute(client, device, baseUrl, "POST", "/photo", bytes, mime.toMediaType())
             }.onSuccess {
                 _online.value = true
                 _notice.value = app.getString(com.monthbird.app.R.string.photo_sent)
@@ -521,14 +592,14 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             val baseUrl = (_endpoint.value
                 ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
             runCatching {
-                val request = Request.Builder()
-                    .url("$baseUrl$path")
-                    .post(body.toString().toRequestBody(jsonType))
-                    .build()
-                client.newCall(request).execute().use { resp ->
-                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
-                    resp.body?.string() ?: "{}"
-                }
+                execute(
+                    client,
+                    device,
+                    baseUrl,
+                    "POST",
+                    path,
+                    body.toString().toByteArray(Charsets.UTF_8),
+                )
             }.onSuccess {
                 _online.value = true
                 _message.value = null
@@ -543,12 +614,67 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }
     }
 
-    private fun getWith(http: OkHttpClient, url: String): JSONObject {
-        val request = Request.Builder().url(url).build()
-        http.newCall(request).execute().use { resp ->
-            check(resp.isSuccessful) { "HTTP ${resp.code}" }
-            return JSONObject(resp.body?.string() ?: "{}")
+    /**
+     * One signed request/response round trip. When the wall is paired the
+     * request carries the controller signature and the wall's response
+     * signature must verify against the pinned identity.
+     */
+    private suspend fun execute(
+        http: OkHttpClient,
+        device: WallDevice,
+        baseUrl: String,
+        method: String,
+        path: String,
+        body: ByteArray = ByteArray(0),
+        contentType: MediaType = jsonType,
+    ): String {
+        val builder = Request.Builder().url("$baseUrl$path")
+        var nonce: String? = null
+        if (device.paired) {
+            val identity = com.monthbird.app.data.SettingsStore.get(getApplication()).identity()
+            val signed = com.monthbird.app.pairing.RequestAuth.sign(identity, method, path, body)
+            nonce = signed.nonce
+            builder.addHeader("X-MB-FP", signed.fingerprint)
+            builder.addHeader("X-MB-TS", signed.timestamp.toString())
+            builder.addHeader("X-MB-NONCE", signed.nonce)
+            builder.addHeader("X-MB-SIG", signed.signature)
         }
+        if (method == "GET") {
+            builder.get()
+        } else {
+            builder.method(method, body.toRequestBody(contentType))
+        }
+        http.newCall(builder.build()).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            check(resp.isSuccessful) { "HTTP ${resp.code}" }
+            if (device.paired && !verifyWallSignature(device, resp, text, nonce.orEmpty())) {
+                error("wall signature invalid")
+            }
+            return text
+        }
+    }
+
+    private fun verifyWallSignature(
+        device: WallDevice,
+        response: okhttp3.Response,
+        bodyText: String,
+        requestNonce: String,
+    ): Boolean {
+        val signKey = device.wallSignKey ?: return true
+        val sealKey = device.wallSealKey ?: return true
+        val timestamp = response.header("X-MB-WALL-TS")?.toLongOrNull() ?: return false
+        val signature = response.header("X-MB-WALL-SIG") ?: return false
+        val now = System.currentTimeMillis() / 1000
+        if (!com.monthbird.app.pairing.RequestAuth.isFresh(timestamp, now)) return false
+        val digest = com.monthbird.app.pairing.RequestAuth.bodyHash(bodyText.toByteArray(Charsets.UTF_8))
+        val payload = "$timestamp\n$requestNonce\n$digest".toByteArray(Charsets.UTF_8)
+        val bytes = runCatching { java.util.Base64.getUrlDecoder().decode(signature) }.getOrNull()
+            ?: return false
+        return com.monthbird.app.crypto.DeviceIdentity.verifyWith(
+            com.monthbird.app.crypto.PublicIdentity(signKey, sealKey),
+            payload,
+            bytes,
+        )
     }
 
     override fun onCleared() {

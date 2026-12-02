@@ -7,6 +7,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.monthbird.app.crypto.DeviceIdentity
+import com.monthbird.app.pairing.PairedController
+import com.monthbird.app.pairing.PairingPayload
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -51,6 +54,11 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_SS_IDLE_MIN = intPreferencesKey("ss_idle_min")
         private val KEY_LOCAL_EVENTS = stringPreferencesKey("local_events")
         private val KEY_UNIT_ID = stringPreferencesKey("unit_id")
+        private val KEY_IDENTITY_SIGN = stringPreferencesKey("identity_sign")
+        private val KEY_IDENTITY_SEAL = stringPreferencesKey("identity_seal")
+        private val KEY_PAIRED_CONTROLLERS = stringPreferencesKey("paired_controllers")
+        private val KEY_PAIRING_SECRET = stringPreferencesKey("pairing_secret")
+        private val KEY_PAIRING_SECRET_AT = longPreferencesKey("pairing_secret_at")
 
         const val MIN_BRIGHTNESS = 10
         const val MAX_BRIGHTNESS = 100
@@ -320,5 +328,130 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setViewMode(mode: ViewMode) {
         context.dataStore.edit { it[KEY_VIEW_MODE] = mode.name }
+    }
+
+    // --- Pairing / device identity -------------------------------------------
+
+    /**
+     * This device's long-lived identity, generated on first use. Stored in
+     * app-private DataStore for now; wrapping these keys with an Android
+     * Keystore key is the next hardening step.
+     */
+    suspend fun identity(): DeviceIdentity {
+        val prefs = context.dataStore.data.first()
+        val sign = prefs[KEY_IDENTITY_SIGN]
+        val seal = prefs[KEY_IDENTITY_SEAL]
+        if (!sign.isNullOrBlank() && !seal.isNullOrBlank()) {
+            return runCatching { DeviceIdentity.restore(sign, seal) }.getOrElse {
+                // A corrupt keyset must not brick pairing; rotate it.
+                DeviceIdentity.generate().also { fresh -> storeIdentity(fresh) }
+            }
+        }
+        return DeviceIdentity.generate().also { storeIdentity(it) }
+    }
+
+    private suspend fun storeIdentity(identity: DeviceIdentity) {
+        val (sign, seal) = identity.exportPrivate()
+        context.dataStore.edit {
+            it[KEY_IDENTITY_SIGN] = sign
+            it[KEY_IDENTITY_SEAL] = seal
+        }
+    }
+
+    suspend fun pairedControllers(): List<PairedController> {
+        val raw = context.dataStore.data.first()[KEY_PAIRED_CONTROLLERS] ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                PairedController(
+                    fingerprint = o.getString("fingerprint"),
+                    signKey = o.getString("sign_key"),
+                    sealKey = o.getString("seal_key"),
+                    name = o.optString("name", "Phone"),
+                    pairedAt = o.optLong("paired_at", 0L),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun addPairedController(controller: PairedController) {
+        val updated = (pairedControllers().filterNot { it.fingerprint == controller.fingerprint } +
+            controller)
+        val arr = org.json.JSONArray()
+        updated.forEach {
+            arr.put(
+                org.json.JSONObject()
+                    .put("fingerprint", it.fingerprint)
+                    .put("sign_key", it.signKey)
+                    .put("seal_key", it.sealKey)
+                    .put("name", it.name)
+                    .put("paired_at", it.pairedAt)
+            )
+        }
+        context.dataStore.edit { it[KEY_PAIRED_CONTROLLERS] = arr.toString() }
+    }
+
+    suspend fun removePairedController(fingerprint: String) {
+        val updated = pairedControllers().filterNot { it.fingerprint == fingerprint }
+        val arr = org.json.JSONArray()
+        updated.forEach {
+            arr.put(
+                org.json.JSONObject()
+                    .put("fingerprint", it.fingerprint)
+                    .put("sign_key", it.signKey)
+                    .put("seal_key", it.sealKey)
+                    .put("name", it.name)
+                    .put("paired_at", it.pairedAt)
+            )
+        }
+        context.dataStore.edit { it[KEY_PAIRED_CONTROLLERS] = arr.toString() }
+    }
+
+    suspend fun clearPairing() {
+        context.dataStore.edit {
+            it.remove(KEY_PAIRED_CONTROLLERS)
+            it.remove(KEY_PAIRING_SECRET)
+            it.remove(KEY_PAIRING_SECRET_AT)
+        }
+    }
+
+    /**
+     * Lost-phone escape hatch: forget every controller and rotate the wall
+     * identity, so old pinned keys can never come back.
+     */
+    suspend fun resetPairing() {
+        context.dataStore.edit {
+            it.remove(KEY_PAIRED_CONTROLLERS)
+            it.remove(KEY_PAIRING_SECRET)
+            it.remove(KEY_PAIRING_SECRET_AT)
+            it.remove(KEY_IDENTITY_SIGN)
+            it.remove(KEY_IDENTITY_SEAL)
+        }
+    }
+
+    /**
+     * Secret shown in the wall's QR code. Rotated when missing or older than
+     * [maxAgeSeconds] so a photographed code stops working.
+     */
+    suspend fun pairingSecret(maxAgeSeconds: Long = 600): String {
+        val prefs = context.dataStore.data.first()
+        val current = prefs[KEY_PAIRING_SECRET]
+        val createdAt = prefs[KEY_PAIRING_SECRET_AT] ?: 0L
+        val age = System.currentTimeMillis() / 1000 - createdAt
+        if (!current.isNullOrBlank() && age <= maxAgeSeconds) return current
+        return rotatePairingSecret()
+    }
+
+    suspend fun pairingSecretCreatedAt(): Long =
+        context.dataStore.data.first()[KEY_PAIRING_SECRET_AT] ?: 0L
+
+    suspend fun rotatePairingSecret(): String {
+        val fresh = PairingPayload.newSecret()
+        context.dataStore.edit {
+            it[KEY_PAIRING_SECRET] = fresh
+            it[KEY_PAIRING_SECRET_AT] = System.currentTimeMillis() / 1000
+        }
+        return fresh
     }
 }

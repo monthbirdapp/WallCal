@@ -543,11 +543,48 @@
       },
       "code": [
         "control/Pairing.kt",
-        "MainActivity.kt"
+        "control/ControlViewModel.kt",
+        "MainActivity.kt",
+        "lan/ControlServer.kt",
+        "data/SettingsStore.kt"
       ],
-      "protocol": [],
+      "protocol": [
+        "pair",
+        "status"
+      ],
       "strings": [
-        "pair_controller"
+        "pair_controller",
+        "pairing_hint",
+        "pairing_failed",
+        "reset_pairing"
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "acceptance": [
+        "The wall QR encodes monthbird://pair?v=1 with unit_id, host/port, the wall's Ed25519 and ECIES public keys, and a one-time 16-byte secret that expires after 10 minutes.",
+        "Scanning that code posts a proof bound to unit_id, both fingerprints and a timestamp; the wall accepts it only inside a 300-second window and rotates the secret afterwards.",
+        "After one phone is paired, every non-/pair route requires X-MB-FP/TS/NONCE/SIG headers and an Ed25519 signature over method, path, timestamp, nonce and the body hash; unsigned or replayed requests get 401.",
+        "A successful response carries X-MB-WALL-TS and X-MB-WALL-SIG, which the controller verifies against the pinned wall identity.",
+        "A wall with no paired controllers still accepts unsigned requests, so existing installs keep working until they pair.",
+        "Reset pairing forgets every controller, clears the pairing secret and rotates the wall identity, so lost phones cannot reconnect."
+      ],
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/pairing/PairingPayloadTest.kt",
+        "core/src/test/kotlin/com/monthbird/app/pairing/PairingSessionTest.kt",
+        "core/src/test/kotlin/com/monthbird/app/crypto/DeviceIdentityTest.kt",
+        "app-wall/src/androidTest/java/com/monthbird/app/lan/PairingAuthTest.kt"
       ]
     },
     {

@@ -97,8 +97,17 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val scanLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         com.journeyapps.barcodescanner.ScanContract()
     ) { result ->
-        val pair = result.contents?.let { PairInfo.parse(it) }
-        if (pair != null) vm.bind(pair.host, pair.port)
+        val raw = result.contents
+        if (raw != null) {
+            val secure = com.monthbird.app.pairing.PairingPayload.parse(raw)
+            if (secure != null) {
+                vm.pairAndBind(secure)
+            } else {
+                // Legacy codes carry an address but no identity; keep them
+                // working so existing installs can still connect.
+                PairInfo.parse(raw)?.let { vm.bind(it.host, it.port) }
+            }
+        }
     }
 
     // BACK from a device page returns to the device list instead of closing

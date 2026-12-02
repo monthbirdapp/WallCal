@@ -32,6 +32,8 @@
     <!-- Pairing -->
     <string name="pair_controller">配对控制端</string>
     <string name="no_wifi">未找到 Wi-Fi 网络，请先连接 Wi-Fi。</string>
+    <string name="reset_pairing">重置配对</string>
+    <string name="pairing_failed">配对失败。请确认二维码未过期，且两台设备在同一网络。</string>
     <string name="pairing_hint">在手机控制端上点按\"扫码配对\"，然后对准这里。</string>
     <string name="pairing_qr_cd">%1$s 的配对二维码</string>
 

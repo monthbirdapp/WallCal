@@ -6,6 +6,13 @@ import com.monthbird.app.data.IcsRepository
 import com.monthbird.app.data.LocalEvent
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.data.ViewMode
+import com.monthbird.app.pairing.PairedController
+import com.monthbird.app.pairing.Pairing
+import com.monthbird.app.pairing.PairingPayload
+import com.monthbird.app.pairing.PairingRequest
+import com.monthbird.app.pairing.ReplayGuard
+import com.monthbird.app.pairing.RequestAuth
+import com.monthbird.app.pairing.SignedRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -13,6 +20,8 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.security.MessageDigest
+import java.util.Base64
 
 /**
  * LAN control surface (device shadow): the phone control app drives this API.
@@ -23,7 +32,8 @@ import java.io.IOException
 class ControlServer(
     private val context: Context,
     private val appScope: CoroutineScope,
-) : NanoHTTPD(DEFAULT_PORT) {
+    port: Int = DEFAULT_PORT,
+) : NanoHTTPD(port) {
 
     companion object {
         const val DEFAULT_PORT = 8734
@@ -36,35 +46,151 @@ class ControlServer(
 
     private val bootTime: Long = System.currentTimeMillis()
 
+    /**
+     * NanoHTTPD hands handlers a live stream, but signatures cover the exact
+     * body bytes, so the body is read once here and handed to the router.
+     * [RequestContext] carries what the response signer needs.
+     */
+    private val requestBody = ThreadLocal<ByteArray?>()
+    private val requestContext = ThreadLocal<RequestContext?>()
+    private val responseBody = ThreadLocal<String?>()
+    private val replayGuard = ReplayGuard()
+
+    private data class RequestContext(val controllerName: String, val nonce: String)
+
     @Throws(IOException::class)
     fun startServing() {
         start(SOCKET_READ_TIMEOUT, false)
     }
 
     override fun serve(session: IHTTPSession): Response {
+        requestBody.remove()
+        requestContext.remove()
+        responseBody.remove()
         return try {
-            route(session)
+            val body = if (session.method == Method.POST) readRequestBytes(session) else ByteArray(0)
+            requestBody.set(body)
+            val path = session.uri.trimEnd('/')
+            val response = checkAuth(session, path, body) ?: route(session)
+            signResponse(response)
+            response
         } catch (e: Exception) {
-            json(Response.Status.INTERNAL_ERROR, JSONObject().put("error", e.message ?: "internal error"))
+            val response = json(
+                Response.Status.INTERNAL_ERROR,
+                JSONObject().put("error", e.message ?: "internal error"),
+            )
+            signResponse(response)
+            response
+        } finally {
+            requestBody.remove()
+            requestContext.remove()
+            responseBody.remove()
         }
     }
 
     private fun route(session: IHTTPSession): Response {
         val path = session.uri.trimEnd('/')
         return when {
+            session.method == Method.POST && path == "/pair" -> pair(readBody())
             session.method == Method.GET && path == "/status" -> status()
-            session.method == Method.POST && path == "/settings" -> applySettings(readBody(session))
-            session.method == Method.POST && path == "/feeds" -> applyFeeds(readBody(session))
+            session.method == Method.POST && path == "/settings" -> applySettings(readBody())
+            session.method == Method.POST && path == "/feeds" -> applyFeeds(readBody())
             session.method == Method.GET && path == "/events" -> eventsList()
-            session.method == Method.POST && path == "/events" -> applyEvents(readBody(session))
-            session.method == Method.POST && path == "/photo" -> uploadPhoto(session)
-            session.method == Method.POST && path == "/message" -> postMessage(readBody(session))
+            session.method == Method.POST && path == "/events" -> applyEvents(readBody())
+            session.method == Method.POST && path == "/photo" -> uploadPhoto()
+            session.method == Method.POST && path == "/message" -> postMessage(readBody())
             session.method == Method.POST && path == "/refresh" -> {
-                readBody(session) // drain the body; keep-alive would misparse it as the next request
+                readBody() // drain the body; keep-alive would misparse it as the next request
                 triggerRefresh()
             }
             else -> json(Response.Status.NOT_FOUND, JSONObject().put("error", "unknown route"))
         }
+    }
+
+    /**
+     * Bootstrap rule: while no controller is paired the wall stays open, so
+     * existing installs keep working. Once one phone is paired every non-pair
+     * route requires a valid signature from a known controller.
+     */
+    private fun checkAuth(session: IHTTPSession, path: String, body: ByteArray): Response? {
+        if (path.startsWith("/pair")) return null
+        val paired = runBlocking { settings.pairedControllers() }
+        if (paired.isEmpty()) return null
+
+        val fingerprint = session.headers["x-mb-fp"] ?: return unauthorized("pairing required")
+        val timestamp = session.headers["x-mb-ts"]?.toLongOrNull() ?: return unauthorized("missing timestamp")
+        val nonce = session.headers["x-mb-nonce"] ?: return unauthorized("missing nonce")
+        val signature = session.headers["x-mb-sig"] ?: return unauthorized("missing signature")
+        val controller = paired.firstOrNull { it.fingerprint == fingerprint }
+            ?: return unauthorized("unknown controller")
+
+        val signed = SignedRequest(fingerprint, timestamp, nonce, signature)
+        if (!RequestAuth.verify(controller.publicIdentity(), session.method.name, path, body, signed)) {
+            return unauthorized("bad signature")
+        }
+        val now = System.currentTimeMillis() / 1000
+        if (!replayGuard.accept(fingerprint, nonce, now)) return unauthorized("replayed request")
+        requestContext.set(RequestContext(controller.name, nonce))
+        return null
+    }
+
+    /** Signs `ts + nonce + sha256(body)` so the phone can verify the wall. */
+    private fun signResponse(response: Response) {
+        val ctx = requestContext.get() ?: return
+        val body = responseBody.get() ?: return
+        val timestamp = System.currentTimeMillis() / 1000
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(body.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val payload = "$timestamp\n${ctx.nonce}\n$digest".toByteArray(Charsets.UTF_8)
+        val signature = runCatching {
+            Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(runBlocking { settings.identity() }.sign(payload))
+        }.getOrNull() ?: return
+        response.addHeader("X-MB-WALL-TS", timestamp.toString())
+        response.addHeader("X-MB-WALL-SIG", signature)
+    }
+
+    private fun pair(body: JSONObject): Response {
+        val unitId = body.optString("unit_id").trim()
+        val signKey = body.optString("sign_key")
+        val sealKey = body.optString("seal_key")
+        val proof = body.optString("proof")
+        val timestamp = body.optLong("timestamp", 0L)
+        if (unitId.isEmpty() || signKey.isEmpty() || sealKey.isEmpty() || proof.isEmpty() || timestamp <= 0) {
+            return badRequest("incomplete pairing request")
+        }
+
+        val wallIdentity = runBlocking { settings.identity() }
+        val storedUnit = runBlocking { settings.unitId() }
+        if (unitId != storedUnit) return unauthorized("unknown unit")
+        val secret = runBlocking { settings.pairingSecret() }
+        val wall = wallIdentity.publicIdentity()
+        val payload = PairingPayload(storedUnit, "", DEFAULT_PORT, wall.signKey, wall.sealKey, secret)
+        val request = PairingRequest(
+            unitId = unitId,
+            name = body.optString("name", "Phone"),
+            phoneSignKey = signKey,
+            phoneSealKey = sealKey,
+            timestamp = timestamp,
+            proof = proof,
+        )
+        val controller = Pairing.verify(payload, wallIdentity, request)
+            ?: return unauthorized("pairing proof rejected")
+
+        runBlocking {
+            settings.addPairedController(controller)
+            // A code is single-use; the wall UI renders a fresh QR next time.
+            settings.rotatePairingSecret()
+        }
+        bumpRevision()
+        return json(
+            Response.Status.OK,
+            JSONObject()
+                .put("ok", true)
+                .put("unit_id", storedUnit)
+                .put("wall_fp", wall.fingerprint()),
+        )
     }
 
     private fun status(): Response {
@@ -297,19 +423,9 @@ class ControlServer(
      * Phone pushes one photo as a raw body with an image content type. Bytes
      * are appended to the screensaver directory; existing photos are kept.
      */
-    private fun uploadPhoto(session: IHTTPSession): Response {
-        val declared = session.headers["content-length"]?.toLongOrNull() ?: -1L
-        if (declared !in 1..MAX_PHOTO_BYTES) return badRequest("missing or invalid content-length")
-        // Read exactly Content-Length bytes: readBytes() waits for EOF, which
-        // never arrives on a keep-alive connection.
-        val bytes = ByteArray(declared.toInt())
-        var read = 0
-        while (read < bytes.size) {
-            val n = session.inputStream.read(bytes, read, bytes.size - read)
-            if (n < 0) break
-            read += n
-        }
-        if (read != bytes.size) return badRequest("incomplete photo body")
+    private fun uploadPhoto(): Response {
+        val bytes = requestBody.get() ?: ByteArray(0)
+        if (bytes.isEmpty()) return badRequest("missing photo body")
         if (bytes.size > MAX_PHOTO_BYTES) return badRequest("photo too large (max 12 MB)")
         val ext = imageExtension(bytes) ?: return badRequest("unsupported image format")
         val dir = java.io.File(context.filesDir, "screensaver")
@@ -366,17 +482,41 @@ class ControlServer(
     private fun badRequest(message: String): Response =
         json(Response.Status.BAD_REQUEST, JSONObject().put("error", message))
 
+    private fun unauthorized(message: String): Response =
+        json(Response.Status.UNAUTHORIZED, JSONObject().put("error", message))
+
     private fun json(status: Response.Status, body: JSONObject): Response {
-        val resp = newFixedLengthResponse(status, "application/json", body.toString())
+        val text = body.toString()
+        // The response signer hashes exactly these bytes.
+        responseBody.set(text)
+        val resp = newFixedLengthResponse(status, "application/json", text)
         resp.addHeader("Access-Control-Allow-Origin", "*")
         return resp
     }
 
-    private fun readBody(session: IHTTPSession): JSONObject {
-        val map = HashMap<String, String>()
-        session.parseBody(map)
-        val raw = map["postData"] ?: return JSONObject()
-        return JSONObject(raw)
+    /**
+     * Reads exactly Content-Length bytes: readBytes() waits for EOF, which
+     * never arrives on a keep-alive connection.
+     */
+    private fun readRequestBytes(session: IHTTPSession): ByteArray {
+        val declared = session.headers["content-length"]?.toLongOrNull() ?: 0L
+        if (declared <= 0L) return ByteArray(0)
+        if (declared > MAX_PHOTO_BYTES) throw IOException("body too large")
+        val bytes = ByteArray(declared.toInt())
+        var read = 0
+        while (read < bytes.size) {
+            val n = session.inputStream.read(bytes, read, bytes.size - read)
+            if (n < 0) break
+            read += n
+        }
+        if (read != bytes.size) throw IOException("incomplete body")
+        return bytes
+    }
+
+    private fun readBody(): JSONObject {
+        val raw = requestBody.get() ?: ByteArray(0)
+        if (raw.isEmpty()) return JSONObject()
+        return JSONObject(String(raw, Charsets.UTF_8))
     }
 
     private fun currentRevision(): Long =

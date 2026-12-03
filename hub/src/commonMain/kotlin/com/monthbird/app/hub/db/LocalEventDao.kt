@@ -1,4 +1,4 @@
-package com.monthbird.app.data.db
+package com.monthbird.app.hub.db
 
 import androidx.room.Dao
 import androidx.room.Insert

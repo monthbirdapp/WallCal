@@ -1,4 +1,4 @@
-package com.monthbird.app.data
+package com.monthbird.app.hub.model
 
 import org.json.JSONArray
 import org.json.JSONObject

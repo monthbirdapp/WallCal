@@ -1,12 +1,13 @@
 package com.monthbird.app.ui
 
+import com.monthbird.app.hub.model.LocalEvents
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.monthbird.app.PerfTrace
 import com.monthbird.app.data.IcsRepository
-import com.monthbird.app.data.LocalEvent
-import com.monthbird.app.data.LocalEvents
+import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.data.ViewMode
 import com.monthbird.app.ics.Occurrence
@@ -66,13 +67,13 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             urls.filter { it in onWall }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val subscriptions: StateFlow<List<com.monthbird.app.data.FeedSubscription>> =
+    val subscriptions: StateFlow<List<com.monthbird.app.hub.model.FeedSubscription>> =
         combine(repo.subscriptionsFlow, onWallUrls) { subs, onWall ->
             subs.filter { it.url in onWall }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Paired members and their per-wall appearance. */
-    val memberProfiles: StateFlow<List<com.monthbird.app.data.MemberProfile>> =
+    val memberProfiles: StateFlow<List<com.monthbird.app.hub.model.MemberProfile>> =
         settings.memberProfilesFlow
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

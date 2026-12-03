@@ -1,23 +1,24 @@
 package com.monthbird.app.lan
 
+import com.monthbird.app.hub.model.LocalEvents
+
 import android.content.Context
 import fi.iki.elonen.NanoHTTPD
 import com.monthbird.app.PerfTrace
-import com.monthbird.app.data.CalendarAccess
-import com.monthbird.app.data.CalendarGrant
-import com.monthbird.app.data.CalendarKind
-import com.monthbird.app.data.CalendarNode
-import com.monthbird.app.data.CalendarState
-import com.monthbird.app.data.FeedSubscription
+import com.monthbird.app.hub.model.CalendarAccess
+import com.monthbird.app.hub.model.CalendarGrant
+import com.monthbird.app.hub.model.CalendarKind
+import com.monthbird.app.hub.model.CalendarNode
+import com.monthbird.app.hub.model.CalendarState
+import com.monthbird.app.hub.model.FeedSubscription
 import com.monthbird.app.data.IcsRepository
-import com.monthbird.app.data.LocalEvent
-import com.monthbird.app.data.LocalEvents
-import com.monthbird.app.data.MemberProfile
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.data.RevisionJournal
 import com.monthbird.app.data.SettingsStore
-import com.monthbird.app.data.effectiveCalendarAccess
-import com.monthbird.app.data.isOnWall
-import com.monthbird.app.data.isVisibleTo
+import com.monthbird.app.hub.model.effectiveCalendarAccess
+import com.monthbird.app.hub.model.isOnWall
+import com.monthbird.app.hub.model.isVisibleTo
 import com.monthbird.app.data.ViewMode
 import com.monthbird.app.ics.Occurrence
 import com.monthbird.app.ics.OccurrenceExpander
@@ -552,7 +553,7 @@ class ControlServer(
             url?.substringAfterLast('/')?.ifBlank { "Calendar" } ?: "Calendar"
         }
         val ownerColor = runBlocking { settings.memberProfile(owner)?.colorIndex }
-            ?: (nodes.size % com.monthbird.app.data.MemberProfile.COLOR_COUNT)
+            ?: (nodes.size % com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT)
         val now = System.currentTimeMillis() / 1000
         val parentOnWall = parent?.isOnWall(nodes) ?: true
         val node = CalendarNode(

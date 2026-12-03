@@ -7,8 +7,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import com.monthbird.app.R
 import com.monthbird.app.data.DisplayPrefs
-import com.monthbird.app.data.FeedSubscription
-import com.monthbird.app.data.MemberProfile
+import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.ics.Occurrence
 import com.monthbird.app.ui.theme.LocalAppPalette
 import com.monthbird.app.ui.theme.LocalFontScale

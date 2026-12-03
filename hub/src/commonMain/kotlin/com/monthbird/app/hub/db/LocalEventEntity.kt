@@ -1,11 +1,11 @@
-package com.monthbird.app.data.db
+package com.monthbird.app.hub.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.monthbird.app.data.LocalEvent
-import com.monthbird.app.data.LocalEventKind
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.LocalEventKind
 import java.time.LocalDate
 
 /**

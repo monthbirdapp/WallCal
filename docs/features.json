@@ -885,7 +885,7 @@
         "en": "Add family events from the phone controller; they merge with subscribed calendars on the wall. All-day or timed, deletable, stored only on the wall unit."
       },
       "code": [
-        "data/LocalEvent.kt",
+        "hub/src/commonMain/kotlin/com/monthbird/app/hub/model/LocalEvent.kt",
         "data/SettingsStore.kt",
         "ui/MonthbirdViewModel.kt",
         "control/ControlScreen.kt"
@@ -997,7 +997,7 @@
         "en": "A calendar is either shown on the shared wall (the whole household sees it on the wall and their phones) or kept private to the owner (only their phone shows it). A phone's own calendar starts private; binding it into the family calendar shares it. The wall renders only on-wall calendars, and other members' private calendars are never sent."
       },
       "code": [
-        "data/CalendarNode.kt",
+        "hub/src/commonMain/kotlin/com/monthbird/app/hub/model/CalendarNode.kt",
         "lan/ControlServer.kt",
         "control/ControlScreen.kt",
         "ui/MonthbirdViewModel.kt"
@@ -1050,7 +1050,7 @@
         "en": "Birthdays and anniversaries repeat yearly; the wall shows the nearest countdown and switches to today on the day itself."
       },
       "code": [
-        "data/LocalEvent.kt",
+        "hub/src/commonMain/kotlin/com/monthbird/app/hub/model/LocalEvent.kt",
         "ui/CalendarScreen.kt",
         "ui/MonthbirdViewModel.kt"
       ],

@@ -5,8 +5,8 @@ import android.os.SystemClock
 import android.util.Log
 import com.monthbird.app.BuildConfig
 import com.monthbird.app.PerfTrace
-import com.monthbird.app.data.LocalEvent
-import com.monthbird.app.data.LocalEventKind
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.LocalEventKind
 import com.monthbird.app.data.ViewMode
 import com.monthbird.app.ui.MonthbirdViewModel
 import kotlinx.coroutines.CompletableDeferred

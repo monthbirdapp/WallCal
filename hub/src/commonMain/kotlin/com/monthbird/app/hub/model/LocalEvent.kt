@@ -1,4 +1,4 @@
-package com.monthbird.app.data
+package com.monthbird.app.hub.model
 
 import com.monthbird.app.ics.Occurrence
 import org.json.JSONArray

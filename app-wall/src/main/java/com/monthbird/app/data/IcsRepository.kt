@@ -1,5 +1,8 @@
 package com.monthbird.app.data
 
+import com.monthbird.app.hub.model.MemberProfile
+import com.monthbird.app.hub.model.FeedSubscription
+
 import android.content.Context
 import okhttp3.OkHttpClient
 import okhttp3.Request

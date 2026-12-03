@@ -8,7 +8,7 @@ import com.monthbird.app.control.ControlViewModel
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.Pairing
-import com.monthbird.app.data.MemberProfile
+import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.PairingPayload
 import com.monthbird.app.pairing.RequestAuth
 import com.monthbird.app.pairing.SealedEnvelope

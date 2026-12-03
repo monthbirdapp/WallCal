@@ -1,0 +1,80 @@
+// Hub data layer: the models and persistence the hub owns, independent of any
+// UI. A Kotlin Multiplatform module with two JVM targets so one source set
+// serves both hosts:
+//
+//   androidTarget -> the wall app (framework SQLite driver)
+//   jvm           -> a headless host on a NAS or an always-on box (bundled driver)
+//
+// The module must be KMP rather than plain JVM: a plain JVM module would drag
+// room-runtime-jvm alongside app-wall's room-runtime-android, and the duplicate
+// classes fail the build. Declaring both targets lets Gradle pick the variant
+// each consumer needs from the same source.
+//
+// Never depend on room-ktx here — it publishes no JVM variant; coroutine
+// support already ships in room-runtime.
+plugins {
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.library")
+    id("com.google.devtools.ksp")
+}
+
+kotlin {
+    jvmToolchain(17)
+
+    androidTarget()
+
+    jvm()
+
+    sourceSets {
+        val commonMain by getting {
+            dependencies {
+                api(project(":core"))
+                // api, not implementation: HubDatabase extends RoomDatabase, a
+                // type the consuming app must be able to see.
+                api("androidx.room:room-runtime:2.7.2")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+                implementation("org.json:json:20240303")
+            }
+        }
+        val commonTest by getting {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
+        val jvmMain by getting {
+            dependencies {
+                // Bundled SQLite: does not rely on the host's libsqlite. Ships
+                // linux_x64, linux_arm64, osx_x64, osx_arm64, windows_x64 only —
+                // no 32-bit x86 and no MIPS, which is why the router tier cannot
+                // use this and needs a native implementation instead.
+                implementation("androidx.sqlite:sqlite-bundled:2.5.1")
+            }
+        }
+        val jvmTest by getting {
+            dependencies {
+                implementation("junit:junit:4.13.2")
+            }
+        }
+    }
+}
+
+android {
+    namespace = "com.monthbird.app.hub"
+    compileSdk = 36
+    defaultConfig { minSdk = 23 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    add("kspAndroid", "androidx.room:room-compiler:2.7.2")
+    add("kspJvm", "androidx.room:room-compiler:2.7.2")
+}
+
+ksp {
+    // Schema history is source: it is what makes future migrations reviewable.
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.generateKotlin", "true")
+}

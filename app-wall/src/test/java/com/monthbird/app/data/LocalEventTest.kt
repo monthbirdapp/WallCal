@@ -1,5 +1,10 @@
 package com.monthbird.app.data
 
+import com.monthbird.app.hub.model.LocalEvents
+
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.LocalEventKind
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

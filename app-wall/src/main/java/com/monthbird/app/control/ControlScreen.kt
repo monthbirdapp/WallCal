@@ -55,8 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.monthbird.app.R
 import com.monthbird.app.data.CrashReporter
-import com.monthbird.app.data.LocalEvent
-import com.monthbird.app.data.LocalEventKind
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.LocalEventKind
 import com.monthbird.app.data.DisplayPrefs
 import com.monthbird.app.ui.AboutContent
 import com.monthbird.app.ui.ChipOption
@@ -617,7 +617,7 @@ private fun ProfileEditDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row {
-                    repeat(com.monthbird.app.data.MemberProfile.COLOR_COUNT) { index ->
+                    repeat(com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT) { index ->
                         // One member per colour: a taken slot stays visible but
                         // is not selectable, so two people never share a colour
                         // (and the timeline never merges their columns).
@@ -1344,7 +1344,7 @@ private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
     var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
     var timeText by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(LocalEventKind.EVENT) }
-    var calendarId by remember { mutableStateOf(com.monthbird.app.data.CalendarNode.ROOT_ID) }
+    var calendarId by remember { mutableStateOf(com.monthbird.app.hub.model.CalendarNode.ROOT_ID) }
 
     // Only local calendars the caller may write to. This is where a private
     // calendar becomes usable: the event lands on the calendar the user picks.
@@ -1354,7 +1354,7 @@ private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
     val selectedCalendar = writableCalendars.firstOrNull { it.id == calendarId }
         ?: writableCalendars.firstOrNull()
     val effectiveCalendarId = selectedCalendar?.id
-        ?: com.monthbird.app.data.CalendarNode.ROOT_ID
+        ?: com.monthbird.app.hub.model.CalendarNode.ROOT_ID
 
     val yearlyHint = stringResource(R.string.event_yearly_hint)
     val parsedDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()

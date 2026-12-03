@@ -53,10 +53,16 @@ def main():
     for f in catalog["features"]:
         fid = f["id"]
         for rel in f.get("code", []):
-            if not (JAVA / rel).exists():
-                # res/ paths live under app-wall/src/main/res/ instead.
-                if not (ROOT / "app-wall/src/main/res" / rel.replace("res/", "")).exists():
-                    errors.append(f"{fid}: missing code path {rel}")
+            # Paths are relative to the app source root by default. A feature
+            # owned by a shared module states a repo-relative path instead, so
+            # the catalog keeps pointing at the real owner rather than at a
+            # launcher file that merely calls into it.
+            if (JAVA / rel).exists() or (ROOT / rel).exists():
+                continue
+            # res/ paths live under app-wall/src/main/res/ instead.
+            if (ROOT / "app-wall/src/main/res" / rel.replace("res/", "")).exists():
+                continue
+            errors.append(f"{fid}: missing code path {rel}")
         for s in f.get("strings", []):
             if s not in en:
                 errors.append(f"{fid}: string '{s}' missing in values/strings.xml")

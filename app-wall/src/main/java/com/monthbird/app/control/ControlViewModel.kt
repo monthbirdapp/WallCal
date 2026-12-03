@@ -5,7 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.monthbird.app.data.LocalEvent
+import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.ics.Occurrence
 import com.monthbird.app.ics.OccurrenceExpander
 import com.monthbird.app.pro.ProModules
@@ -80,7 +80,7 @@ data class WallCalendar(
     val onWall: Boolean = true,
 ) {
     val isRoot: Boolean
-        get() = id == com.monthbird.app.data.CalendarNode.ROOT_ID &&
+        get() = id == com.monthbird.app.hub.model.CalendarNode.ROOT_ID &&
             parentId == null && state == "main"
     val canManage: Boolean get() = access == "owner" || access == "admin"
     val canToggleVisibility: Boolean get() = !isRoot && state == "main"
@@ -713,7 +713,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         avatar = o.optString("avatar"),
         familyRole = o.optString("family_role"),
         colorIndex = o.optInt("color_index", 0)
-            .mod(com.monthbird.app.data.MemberProfile.COLOR_COUNT),
+            .mod(com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT),
         role = o.optString("role", "viewer"),
     )
 
@@ -750,7 +750,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                         ownerFingerprint = o.optString("owner_fp").takeIf { it.isNotBlank() },
                         ownerName = o.optString("owner_name"),
                         colorIndex = o.optInt("color_index", 0)
-                            .mod(com.monthbird.app.data.MemberProfile.COLOR_COUNT),
+                            .mod(com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT),
                     )
                 }
             } ?: emptyList(),
@@ -767,7 +767,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                         parentId = o.optString("parent_id").takeIf { it.isNotBlank() },
                         ownerFingerprint = o.optString("owner_fp").takeIf { it.isNotBlank() },
                         colorIndex = o.optInt("color_index", 0)
-                            .mod(com.monthbird.app.data.MemberProfile.COLOR_COUNT),
+                            .mod(com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT),
                         access = o.optString("access", "read"),
                         onWall = o.optBoolean("on_wall", true),
                     )

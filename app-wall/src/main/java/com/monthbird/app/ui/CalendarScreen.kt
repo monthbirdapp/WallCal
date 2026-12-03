@@ -1,5 +1,7 @@
 package com.monthbird.app.ui
 
+import com.monthbird.app.hub.model.LocalEvents
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.monthbird.app.R
-import com.monthbird.app.data.LocalEvents
 import com.monthbird.app.data.ViewMode
 import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Spacing

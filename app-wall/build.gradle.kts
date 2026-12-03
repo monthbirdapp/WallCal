@@ -4,7 +4,6 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.devtools.ksp")
 }
 
 // Closed Pro code is optional: present only when the private source tree is
@@ -95,13 +94,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.1")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
-    // Local event store: row-level writes instead of rewriting one JSON blob.
-    implementation("androidx.room:room-runtime:2.7.2")
-    implementation("androidx.room:room-ktx:2.7.2")
-    ksp("androidx.room:room-compiler:2.7.2")
+    // Local event store lives in :hub; the app only supplies the driver.
     implementation("androidx.work:work-runtime-ktx:2.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(project(":core"))
+    implementation(project(":hub"))
     // Stable seam between the open app and the closed Pro module.
     implementation(project(":pro-api"))
 
@@ -172,9 +169,4 @@ tasks.register("verifyFossPurity") {
         check(smuggled.isEmpty()) { "foss sources contain EasyTier (LGPL) artifacts: $smuggled" }
         println("foss purity OK: no Pro, Billing or EasyTier modules in the foss build")
     }
-}
-
-// Room schema history is source: it is what makes future migrations reviewable.
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
 }

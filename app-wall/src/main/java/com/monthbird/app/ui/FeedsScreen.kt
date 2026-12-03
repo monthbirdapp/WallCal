@@ -36,8 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.monthbird.app.R
-import com.monthbird.app.data.FeedSubscription
-import com.monthbird.app.data.MemberProfile
+import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Skin

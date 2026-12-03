@@ -1,5 +1,14 @@
 package com.monthbird.app.data
 
+import com.monthbird.app.hub.model.CalendarNode
+import com.monthbird.app.hub.model.CalendarGrant
+import com.monthbird.app.hub.model.CalendarKind
+import com.monthbird.app.hub.model.CalendarState
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.MemberProfile
+import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.isOnWall
+
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -8,8 +17,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.monthbird.app.crypto.DeviceIdentity
-import com.monthbird.app.data.db.LocalEventEntity
-import com.monthbird.app.data.db.MonthbirdDatabase
+import com.monthbird.app.hub.db.LocalEventEntity
+import com.monthbird.app.hub.db.openHubDatabase
 import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.PairedController
 import com.monthbird.app.pairing.PairingPayload
@@ -47,7 +56,8 @@ class SettingsStore private constructor(private val context: Context) {
     private val localEventsState = MutableStateFlow<List<LocalEvent>>(emptyList())
     private val localEventsReady = CompletableDeferred<Unit>()
     private val localEventsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val localEventDao by lazy { MonthbirdDatabase.get(context).localEvents() }
+    private val hubDb by lazy { context.openHubDatabase() }
+    private val localEventDao by lazy { hubDb.localEvents() }
 
     /**
      * Persistence is a single writer queue. Memory is updated under a short

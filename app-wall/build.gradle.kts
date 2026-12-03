@@ -165,31 +165,54 @@ tasks.register<Exec>("genManual") {
 }
 
 // Mechanical guarantee that the open channel never pulls closed or LGPL code.
-tasks.register("verifyFossPurity") {
-    group = "verification"
-    description = "Fails if the foss runtime classpath contains Pro, Billing or EasyTier code"
-    doLast {
-        val classpath = configurations.findByName("fossReleaseRuntimeClasspath")
-            ?: error("fossReleaseRuntimeClasspath missing; check the channel flavors")
-        val forbidden = classpath.incoming.resolutionResult.allComponents
-            .mapNotNull { it.moduleVersion?.let { m -> "${m.group}:${m.name}" } }
-            .filter {
+//
+// The classpath has to be turned into a plain list of strings *before* the task
+// runs. Touching `project` or a configuration from inside doLast() is what the
+// configuration cache rejects, and it rejects by failing the build rather than
+// warning.
+//
+// `afterEvaluate` because AGP creates the per-flavor classpath configurations
+// only after the android block has been evaluated, so they cannot be named
+// before that.
+afterEvaluate {
+    // A lazy provider, so the classpath is resolved when the task runs rather
+    // than while the build is being configured (which would make every build
+    // pay for it and defeat configuration-cache reuse).
+    val modules: Provider<List<String>> =
+        configurations.named("fossReleaseRuntimeClasspath").map { classpath ->
+            classpath.incoming.resolutionResult.allComponents
+                .mapNotNull { component ->
+                    component.moduleVersion?.let { "${it.group}:${it.name}" }
+                }
+                .distinct()
+                .sorted()
+        }
+    // A FileTree is a Gradle model object: capturing it is fine, whereas
+    // calling project.fileTree() from inside the action is not.
+    val smuggled = fileTree("src") {
+        include("**/libeasytier*.so")
+        include("**/com/easytier/**")
+    }
+    tasks.register("verifyFossPurity") {
+        group = "verification"
+        description = "Fails if the foss runtime classpath contains Pro, Billing or EasyTier code"
+        inputs.property("fossRuntimeModules", modules)
+        inputs.files(smuggled).withPathSensitivity(PathSensitivity.RELATIVE)
+        doLast {
+            val forbidden = modules.get().filter {
                 // pro-api is the public contract and must stay on the foss
                 // classpath; only the closed implementation is forbidden.
                 (it == "com.monthbird:pro" || it.startsWith("com.monthbird:pro:")) ||
                     it.startsWith("com.android.billingclient") ||
                     it.contains("easytier", ignoreCase = true)
             }
-            .distinct()
-        check(forbidden.isEmpty()) { "foss build pulled closed or LGPL code: $forbidden" }
-        // EasyTier is LGPL-3.0 and lives only in the private Pro module; a .so
-        // dropped into app sources would not show up on the classpath, so scan
-        // the native and Java/Kotlin source trees as well.
-        val smuggled = project.fileTree("src") {
-            include("**/libeasytier*.so")
-            include("**/com/easytier/**")
-        }.files
-        check(smuggled.isEmpty()) { "foss sources contain EasyTier (LGPL) artifacts: $smuggled" }
-        println("foss purity OK: no Pro, Billing or EasyTier modules in the foss build")
+            check(forbidden.isEmpty()) { "foss build pulled closed or LGPL code: $forbidden" }
+            // EasyTier is LGPL-3.0 and lives only in the private Pro module; a
+            // .so dropped into app sources would not show up on the classpath.
+            check(smuggled.isEmpty) {
+                "foss sources contain EasyTier (LGPL) artifacts: ${smuggled.files}"
+            }
+            println("foss purity OK: no Pro, Billing or EasyTier modules in the foss build")
+        }
     }
 }

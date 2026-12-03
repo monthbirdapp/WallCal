@@ -134,6 +134,9 @@ object ReminderScheduler {
     }
 
     fun ensureChannel(context: Context) {
+        // Channels arrived in API 26. Below that the compat builder posts on
+        // the default channel and there is nothing to create.
+        if (Build.VERSION.SDK_INT < 26) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,

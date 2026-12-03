@@ -226,7 +226,12 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     val occurrencesLoading: StateFlow<Boolean> = _occurrencesLoading.asStateFlow()
     private var pageMonth: YearMonth? = null
     private var pageJob: Job? = null
-    private val pageInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // Set backed by a map rather than ConcurrentHashMap.newKeySet(): the
+    // KeySetView form is API 24, and the wall floor is 23. The semantics this
+    // needs (add returns false when present, remove, clear) are API 1.
+    private val pageInFlight: MutableSet<String> = java.util.Collections.newSetFromMap(
+        java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    )
 
     private var nsdManager: NsdManager? = null
     private val discovered = LinkedHashMap<String, WallDevice>()

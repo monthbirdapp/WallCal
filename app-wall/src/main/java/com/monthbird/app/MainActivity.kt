@@ -206,7 +206,11 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
             )
             onDispose {
                 runCatching { context.unregisterReceiver(receiver) }
-                if (window != null && frameListener != null) {
+                // The listener is only ever attached on API 24+, so the removal
+                // has to carry the same guard: on 23 the method does not exist.
+                if (window != null && frameListener != null &&
+                    android.os.Build.VERSION.SDK_INT >= 24
+                ) {
                     window.removeOnFrameMetricsAvailableListener(frameListener)
                 }
             }

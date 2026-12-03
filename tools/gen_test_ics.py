@@ -124,10 +124,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="testdata")
     ap.add_argument("--seed", type=int, default=20261017)
+    # The default window is a fixed quarter so the output is reproducible.
+    # Pass --month to centre it on the month being reviewed: the wall only
+    # renders events near "today", and a fixture three months in the past
+    # produces an empty grid that looks like a bug.
+    ap.add_argument(
+        "--month", help="YYYY-MM; generates the whole month centred on it",
+        type=lambda s: dt.datetime.strptime(s, "%Y-%m").date(),
+    )
     args = ap.parse_args()
     random.seed(args.seed)
 
-    days = [START + dt.timedelta(days=i) for i in range((END - START).days + 1)]
+    if args.month:
+        first = args.month.replace(day=1)
+        nm = (first.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+        start, end = first, nm - dt.timedelta(days=1)
+    else:
+        start, end = START, END
+
+    days = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 

@@ -28,8 +28,9 @@ object RequestAuth {
             .encodeToString(ByteArray(NONCE_BYTES).also { java.security.SecureRandom().nextBytes(it) })
 
     fun bodyHash(body: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(body)
-            .joinToString("") { "%02x".format(it) }
+        com.monthbird.app.crypto.Hex.encode(
+            MessageDigest.getInstance("SHA-256").digest(body)
+        )
 
     fun canonical(
         method: String,

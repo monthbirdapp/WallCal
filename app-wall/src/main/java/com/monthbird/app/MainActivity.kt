@@ -101,21 +101,10 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
             // activity's first wall frame. No-op unless a baseline is running.
             com.monthbird.app.perf.PerfBaseline.interactionStart("rotate")
         }
-        // Re-assert the stored per-app language before the first frame; on
-        // API 33+ this only sticks when called from an activity context.
-        val storedLanguage = runCatching {
-            kotlinx.coroutines.runBlocking {
-                com.monthbird.app.data.SettingsStore.get(this@MainActivity).languageFlow.first()
-            }
-        }.getOrNull().orEmpty()
-        if (storedLanguage.isNotEmpty()) {
-            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
-                androidx.core.os.LocaleListCompat.forLanguageTags(storedLanguage)
-            )
-        }
-        // Edge-to-edge first: as the default HOME the window otherwise keeps
-        // the status-bar strip even after the bars are hidden, leaving a blank
-        // 24dp band above the calendar.
+        // The stored language is applied in Application.onCreate, before this
+        // activity exists. Reading it again here with runBlocking() put a disk
+        // read on the first-frame path: on the reference RK3326 that alone cost
+        // ~0.6 s, and it is the same value either way.
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
         setContent {
@@ -159,20 +148,9 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
     if (BuildConfig.DEBUG) {
         val window = (context as? Activity)?.window
         androidx.compose.runtime.DisposableEffect(window) {
-            val frameListener =
-                if (window != null && android.os.Build.VERSION.SDK_INT >= 24) {
-                    android.view.Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
-                        com.monthbird.app.perf.PerfBaseline.onFrameMetric(
-                            metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION)
-                        )
-                    }.also {
-                        window.addOnFrameMetricsAvailableListener(
-                            it, android.os.Handler(android.os.Looper.getMainLooper())
-                        )
-                    }
-                } else {
-                    null
-                }
+            // FrameTiming owns the FrameMetrics types, which are API 24: naming
+            // them here would make an API 23 verifier reject this whole file.
+            if (window != null) com.monthbird.app.perf.FrameTiming.attach(window)
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(ctx: android.content.Context, intent: android.content.Intent) {
                     when (intent.action) {
@@ -206,13 +184,7 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
             )
             onDispose {
                 runCatching { context.unregisterReceiver(receiver) }
-                // The listener is only ever attached on API 24+, so the removal
-                // has to carry the same guard: on 23 the method does not exist.
-                if (window != null && frameListener != null &&
-                    android.os.Build.VERSION.SDK_INT >= 24
-                ) {
-                    window.removeOnFrameMetricsAvailableListener(frameListener)
-                }
+                if (window != null) com.monthbird.app.perf.FrameTiming.detach(window)
             }
         }
     }

@@ -134,7 +134,7 @@ class IcsRepository private constructor(private val context: Context) {
 
     private fun cacheFile(url: String): File {
         val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray())
-        val name = digest.joinToString("") { "%02x".format(it) }.take(32)
+        val name = com.monthbird.app.crypto.Hex.encode(digest).take(32)
         return File(cacheDir(), "$name.ics")
     }
 

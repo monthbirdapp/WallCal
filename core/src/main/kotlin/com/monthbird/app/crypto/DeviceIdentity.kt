@@ -24,7 +24,7 @@ data class PublicIdentity(val signKey: String, val sealKey: String) {
     fun fingerprint(): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest("$signKey\n$sealKey".toByteArray(Charsets.UTF_8))
-        return digest.take(16).joinToString("") { "%02x".format(it) }
+        return Hex.encode(digest, 16)
     }
 
     fun encode(): String = "$signKey.$sealKey"

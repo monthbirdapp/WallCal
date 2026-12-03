@@ -1,13 +1,11 @@
-package com.monthbird.app.lan
+package com.monthbird.app.hub.lan
 
-import com.monthbird.app.PerfTrace
 import com.monthbird.app.hub.model.CalendarNode
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.policy.AccessPolicy
 import com.monthbird.app.hub.policy.EventInput
 import com.monthbird.app.hub.policy.EventInputRules
 import com.monthbird.app.pairing.ControllerRole
-import fi.iki.elonen.NanoHTTPD.Response
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.time.LocalDate
@@ -23,34 +21,33 @@ import java.time.temporal.ChronoUnit
  */
 class EventRoutes(ctx: LanContext) : Routes(ctx) {
 
-    fun list(): Response {
+    fun list(): LanResponse {
         val (nodes, grants) = runBlocking {
-            ctx.settings.ensureCalendarsMigrated()
-            ctx.settings.calendars() to ctx.settings.calendarGrants()
+            ctx.store.ensureCalendarsMigrated()
+            ctx.store.calendars() to ctx.store.calendarGrants()
         }
         val actorFp = caller()?.fingerprint
         val readable = AccessPolicy.readableIds(nodes, grants, actorFp, currentRole())
-        val events = ctx.settings.localEventsSnapshot().filter { it.calendarId in readable }
+        val events = ctx.store.localEventsSnapshot().filter { it.calendarId in readable }
         return json(
-            Response.Status.OK,
+            LanResponse.OK,
             JSONObject().put("ok", true)
                 .put("revision", currentRevision())
                 .put("events", LanJson.events(events)),
         )
     }
 
-    fun apply(body: JSONObject): Response {
+    fun apply(body: JSONObject): LanResponse {
         val update = body.optJSONObject("update")
         val add = body.optJSONObject("add") ?: update
         val remove = body.optString("remove", "").trim()
         if (add == null && remove.isEmpty()) return badRequest("nothing to do")
 
         return withGate(body) { opId ->
-            PerfTrace.mark("lan-event-received")
             val actor = caller()
             val (nodes, grants) = runBlocking {
-                ctx.settings.ensureCalendarsMigrated()
-                ctx.settings.calendars() to ctx.settings.calendarGrants()
+                ctx.store.ensureCalendarsMigrated()
+                ctx.store.calendars() to ctx.store.calendarGrants()
             }
             val nodesById = nodes.filterNot { it.deleted }.associateBy { it.id }
             val role = currentRole()
@@ -75,19 +72,18 @@ class EventRoutes(ctx: LanContext) : Routes(ctx) {
                 // The member's colour wins over whatever the phone guessed:
                 // two members sharing a colour merge into one timeline column.
                 val stamped = if (actor != null) {
-                    val color = runBlocking { ctx.settings.memberProfile(actor.fingerprint)?.colorIndex }
+                    val color = runBlocking { ctx.store.memberProfile(actor.fingerprint)?.colorIndex }
                     event.copy(actorFp = actor.fingerprint, colorIndex = color ?: event.colorIndex)
                 } else event
-                runBlocking { ctx.settings.addLocalEvent(stamped) }
-                PerfTrace.mark("lan-event-persisted")
+                runBlocking { ctx.store.addLocalEvent(stamped) }
             }
 
             if (remove.isNotEmpty()) {
-                val stored = ctx.settings.localEventsSnapshot().firstOrNull { it.id == remove }
+                val stored = ctx.store.localEventsSnapshot().firstOrNull { it.id == remove }
                 if (stored != null && !mayEdit(stored.calendarId)) {
                     return@withGate forbidden("cannot delete from this calendar")
                 }
-                runBlocking { ctx.settings.removeLocalEvent(remove) }
+                runBlocking { ctx.store.removeLocalEvent(remove) }
             }
 
             ctx.bump(
@@ -100,7 +96,6 @@ class EventRoutes(ctx: LanContext) : Routes(ctx) {
                 },
                 opId = opId,
             )
-            PerfTrace.mark("lan-event-revision")
             okRevision()
         }
     }
@@ -138,16 +133,16 @@ class OccurrenceRoutes(ctx: LanContext) : Routes(ctx) {
         const val MAX_RANGE_DAYS = 62L
     }
 
-    fun page(params: Map<String, List<String>>): Response {
-        val from = parseDay(params["from"]?.firstOrNull())
+    fun page(params: Map<String, String>): LanResponse {
+        val from = parseDay(params["from"])
             ?: return badRequest("from required (YYYY-MM-DD)")
-        val to = parseDay(params["to"]?.firstOrNull())
+        val to = parseDay(params["to"])
             ?: return badRequest("to required (YYYY-MM-DD)")
         if (!to.isAfter(from)) return badRequest("to must be after from")
         if (ChronoUnit.DAYS.between(from, to) > MAX_RANGE_DAYS) {
             return badRequest("range too large")
         }
-        val zoneRaw = params["zone"]?.firstOrNull().orEmpty()
+        val zoneRaw = params["zone"].orEmpty()
             .ifBlank { ZoneId.systemDefault().id }
         val zone = runCatching { ZoneId.of(zoneRaw) }.getOrNull()
             ?: return badRequest("unknown zone")
@@ -159,7 +154,7 @@ class OccurrenceRoutes(ctx: LanContext) : Routes(ctx) {
         return when (result) {
             is com.monthbird.app.hub.page.PageResult.Rejected -> badRequest(result.reason)
             is com.monthbird.app.hub.page.PageResult.Ok -> json(
-                Response.Status.OK,
+                LanResponse.OK,
                 JSONObject()
                     .put("ok", true)
                     .put("revision", result.revision)
@@ -179,25 +174,25 @@ class OccurrenceRoutes(ctx: LanContext) : Routes(ctx) {
     private fun pageBuilder() = com.monthbird.app.hub.page.OccurrencePageBuilder(
         object : com.monthbird.app.hub.page.PageInputs {
             override suspend fun nodes(): List<CalendarNode> {
-                ctx.settings.ensureCalendarsMigrated()
-                return ctx.settings.calendars()
+                ctx.store.ensureCalendarsMigrated()
+                return ctx.store.calendars()
             }
 
             override suspend fun grants() =
-                ctx.settings.calendarGrants()
+                ctx.store.calendarGrants()
 
             override suspend fun feeds() =
-                ctx.repo.feedsWithEvents().map { snapshot ->
+                ctx.feeds.feedsWithEvents().map { snapshot ->
                     com.monthbird.app.hub.page.FeedSource(
-                        calendarId = snapshot.subscription.id,
-                        url = snapshot.subscription.url,
-                        colorIndex = snapshot.subscription.colorIndex,
+                        calendarId = snapshot.calendarId,
+                        url = snapshot.url,
+                        colorIndex = snapshot.colorIndex,
                         events = snapshot.events,
                     )
                 }
 
             override suspend fun localEvents(): List<LocalEvent> =
-                ctx.settings.localEventsSnapshot()
+                ctx.store.localEventsSnapshot()
 
             override fun revision(): Long = currentRevision()
         }

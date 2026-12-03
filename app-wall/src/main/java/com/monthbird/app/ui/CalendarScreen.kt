@@ -60,7 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.monthbird.app.R
-import com.monthbird.app.data.ViewMode
+import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Spacing
 import com.monthbird.app.ics.Occurrence

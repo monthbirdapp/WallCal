@@ -1,11 +1,9 @@
-package com.monthbird.app.lan
+package com.monthbird.app.hub.lan
 
-import com.monthbird.app.data.SettingsStore
-import com.monthbird.app.data.ViewMode
+import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.hub.model.CalendarAccess
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.hub.policy.AccessPolicy
-import fi.iki.elonen.NanoHTTPD.Response
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -24,42 +22,41 @@ import org.json.JSONObject
  */
 class StatusRoutes(ctx: LanContext) : Routes(ctx) {
 
-    fun status(): Response {
-        val settings = ctx.settings
-        val suspended = runBlocking {
+    fun status(): LanResponse {
+                val suspended = runBlocking {
             runCatching {
                 Suspended(
-                    keepScreenOn = settings.keepScreenOnFlow.first(),
-                    lastSync = settings.lastSyncFlow.first(),
-                    brightness = settings.brightnessFlow.first(),
-                    viewMode = settings.viewModeFlow.first(),
-                    skin = settings.skinFlow.first(),
-                    reminders = settings.remindersFlow.first(),
+                    keepScreenOn = ctx.store.keepScreenOnFlow.first(),
+                    lastSync = ctx.store.lastSyncFlow.first(),
+                    brightness = ctx.store.brightnessFlow.first(),
+                    viewMode = ctx.store.viewModeFlow.first(),
+                    skin = ctx.store.skinFlow.first(),
+                    reminders = ctx.store.remindersFlow.first(),
                 )
-            }.getOrDefault(Suspended())
+            }.getOrDefault(Suspended(brightness = ctx.host.defaultBrightness))
         }
         val display = runBlocking {
             runCatching {
                 Display(
-                    fontScale = settings.fontScaleFlow.first(),
-                    uiScale = settings.uiScaleFlow.first(),
-                    language = settings.languageFlow.first(),
-                    timezone = settings.timezoneFlow.first(),
-                    clock24 = settings.clock24Flow.first(),
-                    weekStart = settings.weekStartFlow.first(),
-                    tempUnit = settings.tempUnitFlow.first(),
+                    fontScale = ctx.store.fontScaleFlow.first(),
+                    uiScale = ctx.store.uiScaleFlow.first(),
+                    language = ctx.store.languageFlow.first(),
+                    timezone = ctx.store.timezoneFlow.first(),
+                    clock24 = ctx.store.clock24Flow.first(),
+                    weekStart = ctx.store.weekStartFlow.first(),
+                    tempUnit = ctx.store.tempUnitFlow.first(),
                 )
             }.getOrDefault(Display())
         }
         val (subscriptions, nodes, grants, controllers, profiles) = runBlocking {
-            settings.ensureCalendarsMigrated()
-            settings.ensureMemberProfilesMigrated()
+            ctx.store.ensureCalendarsMigrated()
+            ctx.store.ensureMemberProfilesMigrated()
             Snapshot(
-                subscriptions = settings.subscriptionsFlow.first(),
-                nodes = settings.calendars(),
-                grants = settings.calendarGrants(),
-                controllers = settings.pairedControllers(),
-                profiles = settings.memberProfiles().associateBy { it.fingerprint },
+                subscriptions = ctx.store.subscriptionsFlow.first(),
+                nodes = ctx.store.calendars(),
+                grants = ctx.store.calendarGrants(),
+                controllers = ctx.store.pairedControllers(),
+                profiles = ctx.store.memberProfiles().associateBy { it.fingerprint },
             )
         }
 
@@ -119,20 +116,20 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
         val body = JSONObject()
             .put("protocol_version", 1)
             .put("sealed", true)
-            .put("unit_id", runBlocking { settings.unitId() })
+            .put("unit_id", runBlocking { ctx.store.unitId() })
             .put("revision", currentRevision())
             .put("role", role.name.lowercase())
             .put(
                 "device_name",
-                runBlocking { settings.deviceName() }
-                    .ifBlank { android.os.Build.MODEL },
+                runBlocking { ctx.store.deviceName() }
+                    .ifBlank { "Wall" },
             )
             .put("members", members)
             .put("me", me ?: JSONObject.NULL)
             .put("subscriptions", subscriptionArr)
             .put("calendars", calendarArr)
             .put("reported", reported(suspended, display, manageableUrls, accessibleIds))
-        return json(Response.Status.OK, body)
+        return json(LanResponse.OK, body)
     }
 
     private fun accessOf(
@@ -151,18 +148,17 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
         manageableUrls: Set<String>,
         accessibleIds: Set<String>,
     ): JSONObject {
-        val settings = ctx.settings
-        return JSONObject()
+                return JSONObject()
             .put("keep_screen_on", suspended.keepScreenOn)
             .put("brightness", suspended.brightness)
             .put("view_mode", suspended.viewMode.name.lowercase())
             .put("skin", suspended.skin)
             .put("reminders_enabled", suspended.reminders)
-            .put("screensaver", runBlocking { settings.screensaverFlow.first() })
-            .put("screensaver_interval_s", runBlocking { settings.ssIntervalFlow.first() })
-            .put("screensaver_idle_min", runBlocking { settings.ssIdleMinFlow.first() })
-            .put("screensaver_mode", runBlocking { settings.ssModeFlow.first() })
-            .put("screensaver_photos", photoCount())
+            .put("screensaver", runBlocking { ctx.store.screensaverFlow.first() })
+            .put("screensaver_interval_s", runBlocking { ctx.store.ssIntervalFlow.first() })
+            .put("screensaver_idle_min", runBlocking { ctx.store.ssIdleMinFlow.first() })
+            .put("screensaver_mode", runBlocking { ctx.store.ssModeFlow.first() })
+            .put("screensaver_photos", ctx.media.photoCount())
             .put(
                 "display",
                 JSONObject()
@@ -170,37 +166,34 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
                     .put("ui_scale", display.uiScale)
                     // Native logical panel size: lets the controller build the
                     // same ratio-locked resolution list the wall offers.
-                    .put("panel_w", ctx.appContext.resources.configuration.screenWidthDp)
-                    .put("panel_h", ctx.appContext.resources.configuration.screenHeightDp)
+                    .put("panel_w", ctx.host.panelWidthDp)
+                    .put("panel_h", ctx.host.panelHeightDp)
                     .put("language", display.language)
                     .put("timezone", display.timezone)
                     .put("clock_24", display.clock24)
                     .put("week_start", display.weekStart)
                     .put("temp_unit", display.tempUnit)
                     // "" = derive from the panel's hardware tier.
-                    .put("motion", runBlocking { settings.motionModeFlow.first() })
+                    .put("motion", runBlocking { ctx.store.motionModeFlow.first() })
             )
             .put(
                 "feeds",
-                JSONArray(runBlocking { ctx.repo.feedsFlow.first() }.filter { it in manageableUrls }),
+                JSONArray(runBlocking { ctx.feeds.feedsFlow.first() }.filter { it in manageableUrls }),
             )
             .put(
                 "local_events",
                 LanJson.events(
-                    settings.localEventsSnapshot().filter { it.calendarId in accessibleIds }
+                    ctx.store.localEventsSnapshot().filter { it.calendarId in accessibleIds }
                 ),
             )
             .put("last_sync", suspended.lastSync)
-            .put("uptime_ms", System.currentTimeMillis() - ctx.bootTime)
+            .put("uptime_ms", System.currentTimeMillis() - ctx.host.bootTimeMillis)
     }
-
-    private fun photoCount(): Int =
-        java.io.File(ctx.appContext.filesDir, "screensaver").listFiles()?.size ?: 0
 
     private data class Suspended(
         val keepScreenOn: Boolean = true,
         val lastSync: Long = 0L,
-        val brightness: Int = SettingsStore.DEFAULT_BRIGHTNESS,
+        val brightness: Int = 80,
         val viewMode: ViewMode = ViewMode.MONTH,
         val skin: String = "classic",
         val reminders: Boolean = true,

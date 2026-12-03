@@ -9,7 +9,7 @@ import com.monthbird.app.PerfTrace
 import com.monthbird.app.data.IcsRepository
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.data.SettingsStore
-import com.monthbird.app.data.ViewMode
+import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.ics.Occurrence
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow

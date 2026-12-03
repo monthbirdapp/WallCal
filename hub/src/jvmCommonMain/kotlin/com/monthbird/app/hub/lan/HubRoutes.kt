@@ -1,30 +1,43 @@
-package com.monthbird.app.lan
+package com.monthbird.app.hub.lan
 
-import com.monthbird.app.data.ReminderScheduler
-import fi.iki.elonen.NanoHTTPD.IHTTPSession
-import fi.iki.elonen.NanoHTTPD.Response
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Everything that is about the hub itself rather than its content: the change
- * journal, the long poll, messages, photos and a manual refresh.
+ * Everything about the hub itself rather than its content: the change journal,
+ * the long poll, messages, photos and a manual refresh.
+ *
+ * Query parameters arrive as a plain map so the class has no HTTP type in its
+ * signature; any host can call it.
  */
 class HubRoutes(ctx: LanContext) : Routes(ctx) {
 
     companion object {
-        private const val MAX_PHOTO_BYTES = 12L * 1024 * 1024
+        private const val MAX_PHOTO_BYTES = 12 * 1024 * 1024
     }
 
     /** Delta since a revision: ids and actions only; entities come from /status. */
-    fun sync(session: IHTTPSession): Response {
-        val since = session.parameters["since"]?.firstOrNull()?.toLongOrNull() ?: 0L
+    fun sync(params: Map<String, String>): LanResponse {
+        val since = params["since"]?.toLongOrNull() ?: 0L
         val result = ctx.journal.since(since)
-        val changes = JSONArray().apply { result.changes.forEach { put(it.toJson()) } }
+        val changes = JSONArray().apply {
+            result.changes.forEach { change ->
+                put(
+                    JSONObject()
+                        .put("rev", change.rev)
+                        .put("op_id", change.opId ?: "")
+                        .put("actor_fp", change.actorFp ?: "")
+                        .put("type", change.type)
+                        .put("entity_id", change.entityId)
+                        .put("action", change.action)
+                        .put("timestamp", change.timestamp)
+                )
+            }
+        }
         return json(
-            Response.Status.OK,
+            LanResponse.OK,
             JSONObject()
                 .put("ok", true)
                 .put("revision", result.revision)
@@ -37,13 +50,12 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
      * Long poll: hold the request until the revision passes `since` or `wait`
      * seconds elapse, then let the controller re-fetch its snapshot.
      */
-    fun live(session: IHTTPSession): Response {
-        val since = session.parameters["since"]?.firstOrNull()?.toLongOrNull() ?: 0L
-        val waitSeconds = (session.parameters["wait"]?.firstOrNull()?.toLongOrNull() ?: 20L)
-            .coerceIn(1L, 25L)
+    fun live(params: Map<String, String>): LanResponse {
+        val since = params["since"]?.toLongOrNull() ?: 0L
+        val waitSeconds = (params["wait"]?.toLongOrNull() ?: 20L).coerceIn(1L, 25L)
         val changedRev = ctx.journal.waitUntil(since, waitSeconds * 1000)
         return json(
-            Response.Status.OK,
+            LanResponse.OK,
             JSONObject()
                 .put("ok", true)
                 .put("revision", currentRevision())
@@ -52,40 +64,37 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
     }
 
     /** Message board: a phone posts a note shown on the wall's screensaver. */
-    fun message(body: JSONObject): Response {
+    fun message(body: JSONObject): LanResponse {
         val text = body.optString("text", "").trim()
         if (text.isEmpty()) return badRequest("empty text")
         return withGate(body) { opId ->
-            runBlocking { ctx.settings.addMessage(text, System.currentTimeMillis()) }
+            runBlocking { ctx.store.addMessage(text, System.currentTimeMillis()) }
             ctx.bump(type = "message", action = "upsert", opId = opId)
             okRevision()
         }
     }
 
     /** Phone pushes one photo as a raw body with an image content type. */
-    fun photo(): Response {
+    fun photo(): LanResponse {
         val bytes = ctx.rawBody
         if (bytes.isEmpty()) return badRequest("missing photo body")
         if (bytes.size > MAX_PHOTO_BYTES) return badRequest("photo too large (max 12 MB)")
         val ext = imageExtension(bytes) ?: return badRequest("unsupported image format")
-        val dir = java.io.File(ctx.appContext.filesDir, "screensaver")
-        dir.mkdirs()
-        java.io.File(dir, "upload_%d.%s".format(System.currentTimeMillis(), ext))
-            .writeBytes(bytes)
+        runBlocking { ctx.media.savePhoto(bytes, ext) }
         ctx.bump()
         return json(
-            Response.Status.OK,
+            LanResponse.OK,
             JSONObject()
                 .put("ok", true)
-                .put("photos", photoCount())
+                .put("photos", ctx.media.photoCount())
                 .put("revision", currentRevision()),
         )
     }
 
-    fun refresh(): Response {
-        ctx.appScope.launch { ctx.repo.refreshAll(force = true) }
+    fun refresh(): LanResponse {
+        ctx.appScope.launch { ctx.feeds.refreshAll(force = true) }
         ctx.bump()
-        return json(Response.Status.OK, JSONObject().put("ok", true))
+        return json(LanResponse.OK, JSONObject().put("ok", true))
     }
 
     /** Content sniffing only: a phone may not send a MIME type we trust. */
@@ -105,7 +114,4 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
         ) return "gif"
         return null
     }
-
-    private fun photoCount(): Int =
-        java.io.File(ctx.appContext.filesDir, "screensaver").listFiles()?.size ?: 0
 }

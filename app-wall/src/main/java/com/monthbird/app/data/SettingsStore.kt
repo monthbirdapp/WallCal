@@ -1,5 +1,6 @@
 package com.monthbird.app.data
 
+import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.hub.model.CalendarNode
 import com.monthbird.app.hub.model.CalendarGrant
 import com.monthbird.app.hub.model.CalendarKind
@@ -35,15 +36,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
 private val Context.dataStore by preferencesDataStore(name = "monthbird")
-
-/** Wall display view mode; every value here is also settable over the LAN protocol. */
-enum class ViewMode { MONTH, WEEK, TIMELINE;
-
-    companion object {
-        fun from(raw: String?): ViewMode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MONTH
-    }
-}
 
 class SettingsStore private constructor(private val context: Context) {
 

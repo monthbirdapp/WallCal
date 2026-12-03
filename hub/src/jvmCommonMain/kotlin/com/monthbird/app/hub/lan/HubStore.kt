@@ -1,0 +1,162 @@
+package com.monthbird.app.hub.lan
+
+import com.monthbird.app.hub.model.CalendarGrant
+import com.monthbird.app.hub.model.CalendarNode
+import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.MemberProfile
+import com.monthbird.app.pairing.ControllerRole
+import com.monthbird.app.pairing.PairedController
+import kotlinx.coroutines.flow.Flow
+
+/** Wall display view mode; every value here is also settable over the LAN protocol. */
+enum class ViewMode {
+    MONTH, WEEK, TIMELINE;
+
+    companion object {
+        fun from(raw: String?): ViewMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MONTH
+    }
+}
+
+/**
+ * What the routes need from the hub's storage.
+ *
+ * Deliberately narrow: it lists exactly the members the endpoints call, not
+ * every setting the app has. A port that mirrors a whole store becomes a second
+ * copy of it, and then every new setting has to be added in three places.
+ *
+ * The Android app implements this with its DataStore/Room store; a headless
+ * host implements it however it likes. The routes above never learn which.
+ */
+interface HubStore {
+
+    // ---- calendar tree ------------------------------------------------------
+    suspend fun ensureCalendarsMigrated()
+    suspend fun calendars(): List<CalendarNode>
+    suspend fun upsertCalendar(node: CalendarNode)
+    suspend fun deleteCalendar(id: String)
+    suspend fun calendarGrants(): List<CalendarGrant>
+    suspend fun upsertCalendarGrant(grant: CalendarGrant)
+    suspend fun removeCalendarGrant(calendarId: String, granteeFp: String)
+
+    // ---- local events -------------------------------------------------------
+    fun localEventsSnapshot(): List<LocalEvent>
+    suspend fun addLocalEvent(event: LocalEvent)
+    suspend fun removeLocalEvent(id: String)
+
+    // ---- subscriptions ------------------------------------------------------
+    val subscriptionsFlow: Flow<List<FeedSubscription>>
+    suspend fun setSubscriptions(feeds: List<FeedSubscription>)
+
+    // ---- members and controllers -------------------------------------------
+    suspend fun ensureMemberProfilesMigrated()
+    suspend fun memberProfiles(): List<MemberProfile>
+    suspend fun memberProfile(fingerprint: String): MemberProfile?
+    suspend fun upsertMemberProfile(profile: MemberProfile)
+    suspend fun pairedControllers(): List<PairedController>
+    suspend fun addPairedController(controller: PairedController)
+    suspend fun removePairedController(fingerprint: String)
+    suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean
+
+    // ---- device identity ----------------------------------------------------
+    /**
+     * The hub's own key material. Used to verify a pairing proof and to unseal
+     * requests, so it belongs to the store rather than to a transport.
+     */
+    suspend fun identity(): com.monthbird.app.crypto.DeviceIdentity
+
+    suspend fun unitId(): String
+    suspend fun deviceName(): String
+    suspend fun setDeviceName(name: String)
+    suspend fun pairingSecret(maxAgeSeconds: Long = 600): String
+    suspend fun rotatePairingSecret(): String
+
+    // ---- wall settings ------------------------------------------------------
+    val keepScreenOnFlow: Flow<Boolean>
+    val brightnessFlow: Flow<Int>
+    val viewModeFlow: Flow<ViewMode>
+    val skinFlow: Flow<String>
+    val remindersFlow: Flow<Boolean>
+    val screensaverFlow: Flow<Boolean>
+    val ssIntervalFlow: Flow<Int>
+    val ssIdleMinFlow: Flow<Int>
+    val ssModeFlow: Flow<String>
+    val lastSyncFlow: Flow<Long>
+
+    suspend fun setKeepScreenOn(on: Boolean)
+    suspend fun setBrightness(value: Int)
+    suspend fun setViewMode(mode: ViewMode)
+    suspend fun setSkin(name: String)
+    suspend fun setReminders(on: Boolean)
+    suspend fun setScreensaver(on: Boolean)
+    suspend fun setSsInterval(seconds: Int)
+    suspend fun setSsIdleMin(minutes: Int)
+    suspend fun setSsMode(mode: String)
+
+    // ---- display and localisation ------------------------------------------
+    val fontScaleFlow: Flow<String>
+    val uiScaleFlow: Flow<String>
+    val languageFlow: Flow<String>
+    val timezoneFlow: Flow<String>
+    val clock24Flow: Flow<Boolean>
+    val weekStartFlow: Flow<String>
+    val tempUnitFlow: Flow<String>
+    val motionModeFlow: Flow<String>
+
+    suspend fun setFontScale(scale: String)
+    suspend fun setUiScale(scale: String)
+    suspend fun setLanguage(tag: String)
+    suspend fun setTimezone(zoneId: String)
+    suspend fun setClock24(on: Boolean)
+    suspend fun setWeekStart(day: String)
+    suspend fun setTempUnit(unit: String)
+    suspend fun setMotionMode(mode: String)
+
+    // ---- message board ------------------------------------------------------
+    suspend fun addMessage(text: String, at: Long)
+}
+
+/**
+ * What the routes need from ICS feeds. Separate from [HubStore] because it is a
+ * different capability: fetching and caching remote data, not owning state.
+ */
+interface FeedSource {
+    val feedsFlow: Flow<List<String>>
+    suspend fun feedsWithEvents(): List<FeedSnapshot>
+    suspend fun addFeed(url: String, ownerFingerprint: String? = null, name: String = "")
+    suspend fun removeFeed(idOrUrl: String)
+    suspend fun refreshAll(force: Boolean)
+}
+
+/** One parsed feed and the colour it draws with. */
+data class FeedSnapshot(
+    val calendarId: String,
+    val url: String,
+    val colorIndex: Int,
+    val events: List<com.monthbird.app.ics.IcsEvent>,
+)
+
+/**
+ * Where uploaded screensaver photos and other host-local files live.
+ *
+ * Kept as a capability rather than a path so a headless host can put them
+ * anywhere and the routes never touch the filesystem.
+ */
+interface MediaStore {
+    fun photoCount(): Int
+    suspend fun savePhoto(bytes: ByteArray, extension: String)
+}
+
+/**
+ * Facts about the host panel that a controller needs but cannot guess: the
+ * native logical size (so it can offer the same ratio-locked resolution list)
+ * and the default brightness for a device with no stored value.
+ */
+interface HostInfo {
+    val panelWidthDp: Int
+    val panelHeightDp: Int
+    val defaultBrightness: Int
+    /** Process start, so the phone can show uptime instead of guessing. */
+    val bootTimeMillis: Long
+}

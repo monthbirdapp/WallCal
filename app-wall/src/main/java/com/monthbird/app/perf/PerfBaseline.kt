@@ -7,7 +7,7 @@ import com.monthbird.app.BuildConfig
 import com.monthbird.app.PerfTrace
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.model.LocalEventKind
-import com.monthbird.app.data.ViewMode
+import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.ui.MonthbirdViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay

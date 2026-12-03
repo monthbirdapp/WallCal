@@ -1,8 +1,7 @@
-package com.monthbird.app.lan
+package com.monthbird.app.hub.lan
 
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
-import fi.iki.elonen.NanoHTTPD.Response
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -21,23 +20,23 @@ import org.json.JSONObject
  */
 class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
 
-    fun list(): Response {
-        val controllers = runBlocking { ctx.settings.pairedControllers() }
+    fun list(): LanResponse {
+        val controllers = runBlocking { ctx.store.pairedControllers() }
         val profiles = runBlocking {
-            ctx.settings.ensureMemberProfilesMigrated()
-            ctx.settings.memberProfiles()
+            ctx.store.ensureMemberProfilesMigrated()
+            ctx.store.memberProfiles()
         }.associateBy { it.fingerprint }
         val arr = JSONArray()
         controllers.forEach { c ->
             arr.put(LanJson.member(profiles[c.fingerprint] ?: LanJson.fallbackProfile(c), c.role))
         }
-        return json(Response.Status.OK, JSONObject().put("ok", true).put("controllers", arr))
+        return json(LanResponse.OK, JSONObject().put("ok", true).put("controllers", arr))
     }
 
-    fun updateProfile(body: JSONObject): Response {
+    fun updateProfile(body: JSONObject): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
         return withGate(body) { opId ->
-            val current = runBlocking { ctx.settings.memberProfile(actor.fingerprint) }
+            val current = runBlocking { ctx.store.memberProfile(actor.fingerprint) }
                 ?: MemberProfile(
                     fingerprint = actor.fingerprint,
                     displayName = actor.controllerName.ifBlank { "Member" },
@@ -63,7 +62,7 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
             } else current.colorIndex
 
             if (color != current.colorIndex) {
-                val others = runBlocking { ctx.settings.memberProfiles() }
+                val others = runBlocking { ctx.store.memberProfiles() }
                 if (MemberProfile.isColorTaken(others, color, actor.fingerprint)) {
                     return@withGate badRequest("color_index already used by another member")
                 }
@@ -77,12 +76,12 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
                 updatedAt = System.currentTimeMillis() / 1000,
             )
             runBlocking {
-                ctx.settings.upsertMemberProfile(profile)
+                ctx.store.upsertMemberProfile(profile)
                 if (color != current.colorIndex) recolorSubscriptions(actor.fingerprint, color)
             }
             ctx.bump(type = "profile", entityId = actor.fingerprint, opId = opId)
             json(
-                Response.Status.OK,
+                LanResponse.OK,
                 JSONObject().put("ok", true).put("profile", profile.toJson()),
             )
         }
@@ -90,29 +89,29 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
 
     /** A member owns one colour; their subscriptions follow them when it changes. */
     private suspend fun recolorSubscriptions(fingerprint: String, colorIndex: Int) {
-        val subs = ctx.settings.subscriptionsFlow.first()
+        val subs = ctx.store.subscriptionsFlow.first()
         if (subs.none { it.ownerFingerprint == fingerprint }) return
-        ctx.settings.setSubscriptions(
+        ctx.store.setSubscriptions(
             subs.map {
                 if (it.ownerFingerprint == fingerprint) it.copy(colorIndex = colorIndex) else it
             }
         )
     }
 
-    fun renameDevice(body: JSONObject): Response {
+    fun renameDevice(body: JSONObject): LanResponse {
         val name = body.optString("name").trim().take(32)
         if (name.isEmpty()) return badRequest("name required")
         return withGate(body) { opId ->
-            runBlocking { ctx.settings.setDeviceName(name) }
+            runBlocking { ctx.store.setDeviceName(name) }
             ctx.bump(type = "device", entityId = "name", opId = opId)
             json(
-                Response.Status.OK,
+                LanResponse.OK,
                 JSONObject().put("ok", true).put("device_name", name),
             )
         }
     }
 
-    fun setRole(body: JSONObject): Response {
+    fun setRole(body: JSONObject): LanResponse {
         return withGate(body) { opId ->
             val fingerprint = body.optString("fingerprint").trim()
             val raw = body.optString("role").trim()
@@ -125,7 +124,7 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
 
             val actor = caller()
             val actorRole = currentRole()
-            val target = runBlocking { ctx.settings.pairedControllers() }
+            val target = runBlocking { ctx.store.pairedControllers() }
                 .firstOrNull { it.fingerprint == fingerprint }
                 ?: return@withGate notFound("unknown controller")
             if (actor?.fingerprint == fingerprint) {
@@ -140,27 +139,27 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
                     return@withGate forbidden("only the owner can transfer ownership")
                 }
                 runBlocking {
-                    ctx.settings.setControllerRole(actor.fingerprint, ControllerRole.ADMIN)
-                    ctx.settings.setControllerRole(fingerprint, ControllerRole.OWNER)
+                    ctx.store.setControllerRole(actor.fingerprint, ControllerRole.ADMIN)
+                    ctx.store.setControllerRole(fingerprint, ControllerRole.OWNER)
                 }
             } else {
                 if (actorRole != ControllerRole.OWNER && target.role == ControllerRole.OWNER) {
                     return@withGate forbidden("only the owner can change the owner's role")
                 }
-                runBlocking { ctx.settings.setControllerRole(fingerprint, role) }
+                runBlocking { ctx.store.setControllerRole(fingerprint, role) }
             }
             ctx.bump(type = "controller", entityId = fingerprint, action = "role", opId = opId)
             okRevision()
         }
     }
 
-    fun remove(body: JSONObject): Response {
+    fun remove(body: JSONObject): LanResponse {
         return withGate(body) { opId ->
             val fingerprint = body.optString("fingerprint").trim()
             if (fingerprint.isEmpty()) return@withGate badRequest("fingerprint required")
             val actor = caller()
             val actorRole = currentRole()
-            val target = runBlocking { ctx.settings.pairedControllers() }
+            val target = runBlocking { ctx.store.pairedControllers() }
                 .firstOrNull { it.fingerprint == fingerprint }
                 ?: return@withGate notFound("unknown controller")
             if (actor?.fingerprint == fingerprint) {
@@ -169,7 +168,7 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
             if (actorRole == ControllerRole.ADMIN && target.role.atLeast(ControllerRole.ADMIN)) {
                 return@withGate forbidden("admins cannot remove admins or the owner")
             }
-            runBlocking { ctx.settings.removePairedController(fingerprint) }
+            runBlocking { ctx.store.removePairedController(fingerprint) }
             ctx.bump(
                 type = "controller", entityId = fingerprint, action = "remove", opId = opId,
             )

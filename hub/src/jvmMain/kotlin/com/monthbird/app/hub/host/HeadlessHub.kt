@@ -1,0 +1,153 @@
+package com.monthbird.app.hub.host
+
+import com.monthbird.app.hub.lan.HandledResponse
+import com.monthbird.app.hub.lan.HubRequestHandler
+import com.monthbird.app.hub.lan.LanContext
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import java.io.File
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+
+/**
+ * A hub with no UI: the same routes, the same wire format, no Android.
+ *
+ * This is what makes "the wall is a role, not a device" true in code. Run it on
+ * a NAS or an always-on box, pair phones through the identical `/pair`
+ * handshake, and the wall (or any display) is just another caller reading
+ * `/occurrences`.
+ *
+ * Uses only the JDK's own HTTP server, so the headless binary has no dependency
+ * the app does not already carry.
+ */
+class HeadlessHub(
+    private val dir: File,
+    private val port: Int = 8734,
+    private val hostInfo: HostInfoDefaults = HostInfoDefaults(),
+) {
+    private val scope = SupervisorJob() + Dispatchers.Default
+    private val appScope = CoroutineScope(scope)
+
+    val store: FileHubStore = FileHubStore(dir)
+    val journal: FileJournalStore = FileJournalStore(dir)
+    private val handler: HubRequestHandler
+
+    private var server: HttpServer? = null
+
+    /** The port actually bound; differs from [port] only when 0 was asked. */
+    var boundPort: Int = port
+        private set
+
+    init {
+        val context = LanContext(
+            store = store,
+            feeds = EmptyFeedSource(),
+            media = FileMediaStore(File(dir, "screensaver")),
+            host = hostInfo,
+            journal = journal,
+            appScope = appScope,
+        )
+        handler = HubRequestHandler(context, port)
+    }
+
+    /** Binds and starts accepting requests; call [stop] to release the port. */
+    fun start(): HeadlessHub {
+        val http = HttpServer.create(InetSocketAddress(port), 0)
+        http.executor = Executors.newFixedThreadPool(4)
+        http.createContext("/") { exchange -> exchange.handleWith(handler) }
+        http.start()
+        server = http
+        boundPort = http.address.port
+        return this
+    }
+
+    fun stop() {
+        server?.stop(0)
+        server = null
+        appScope.cancel()
+    }
+
+    /** Opaque handles in one object so `main` can construct the whole hub. */
+    companion object {
+        @JvmStatic
+        fun main(args: Array<String>) {
+            val dir = File(args.firstOrNull { !it.startsWith("-") } ?: "hub-data")
+            val port = args.getOrNull(1)?.toIntOrNull() ?: 8734
+            dir.mkdirs()
+            val hub = HeadlessHub(dir, port).start()
+            println("monthbird hub on http://0.0.0.0:$port, data in ${dir.absolutePath}")
+            Runtime.getRuntime().addShutdownHook(Thread { hub.stop() })
+        }
+    }
+}
+
+/**
+ * Reads the body as declared by Content-Length.
+ *
+ * Same rule as the Android transport: read the whole body or a keep-alive
+ * connection mis-parses the next request.
+ */
+private fun HttpExchange.handleWith(handler: HubRequestHandler) {
+    try {
+        val declared = requestHeaders.getFirst("Content-Length")?.toLongOrNull() ?: 0L
+        val body = if (declared > 0L) {
+            if (declared > HubRequestHandler.MAX_BODY_BYTES) {
+                respond(HandledResponse(413, """{"error":"body too large"}""", emptyMap()))
+                return
+            }
+            requestBody.readNBytes(declared.toInt())
+        } else {
+            ByteArray(0)
+        }
+        val headers = requestHeaders.entries.associate { (k, v) -> k.lowercase() to v.first() }
+        val path = requestURI.path.ifEmpty { "/" }
+        val params = requestURI.rawQuery
+            ?.split('&')
+            ?.mapNotNull { pair ->
+                val idx = pair.indexOf('=')
+                if (idx <= 0) null
+                else pair.substring(0, idx).decode() to pair.substring(idx + 1).decode()
+            }
+            ?.toMap()
+            ?: emptyMap()
+        val result = handler.handle(requestMethod, path, headers, body, params)
+        respond(result)
+    } catch (e: Exception) {
+        respond(
+            HandledResponse(500, """{"error":${quote(e.message ?: "internal error")}}""", emptyMap())
+        )
+    } finally {
+        close()
+    }
+}
+
+private fun HttpExchange.respond(result: HandledResponse) {
+    val bytes = result.body.toByteArray(Charsets.UTF_8)
+    responseHeaders.set("Content-Type", "application/json")
+    result.headers.forEach { (k, v) -> responseHeaders.set(k, v) }
+    if (requestMethod == "HEAD") {
+        sendResponseHeaders(result.status, -1)
+        return
+    }
+    sendResponseHeaders(result.status, bytes.size.toLong())
+    responseBody.write(bytes)
+}
+
+private fun String.decode(): String =
+    java.net.URLDecoder.decode(this, Charsets.UTF_8)
+
+private fun quote(raw: String): String =
+    org.json.JSONObject.quote(raw)
+
+/** A headless box has no panel; these are the defaults the wall reports. */
+class HostInfoDefaults(
+    override val panelWidthDp: Int = 1280,
+    override val panelHeightDp: Int = 800,
+    override val defaultBrightness: Int = 80,
+) : com.monthbird.app.hub.lan.HostInfo {
+    override val bootTimeMillis: Long = System.currentTimeMillis()
+}

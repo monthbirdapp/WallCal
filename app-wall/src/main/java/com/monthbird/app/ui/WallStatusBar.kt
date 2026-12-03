@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.monthbird.app.R
-import com.monthbird.app.data.ViewMode
+import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.data.WeatherStore
 import com.monthbird.app.ui.theme.AppType
 import com.monthbird.app.ui.theme.LocalFontScale

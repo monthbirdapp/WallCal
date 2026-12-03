@@ -4,7 +4,8 @@
 Checks, per feature:
   * every path in `code` exists under app-wall/src/main/java/... or res/
   * every name in `strings` exists in res/values/strings.xml (and zh)
-  * every key in `protocol` appears in lan/ControlServer.kt
+  * every key in `protocol` appears in the LAN layer (app-wall's adapter plus
+    the :hub route package, where the handlers now live)
   * if any of acceptance/platforms/tests is present, all three are valid
     (tests are existing paths or `manual: ...` anchors)
 Additionally: no duplicate ids, and Pro/live consistency is reported.
@@ -25,10 +26,13 @@ JAVA = ROOT / "app-wall/src/main/java/com/monthbird/app"
 CATALOG = ROOT / "docs/features.json"
 STRINGS_EN = ROOT / "app-wall/src/main/res/values/strings.xml"
 STRINGS_ZH = ROOT / "app-wall/src/main/res/values-zh/strings.xml"
-SERVER = JAVA / "lan/ControlServer.kt"
-# Protocol keys live in the route classes, not the transport. Concatenate the
-# whole lan package so a key is found wherever its handler actually sits.
-LAN_DIR = JAVA / "lan"
+# Protocol keys live in the route classes, not the transport. Those classes moved
+# to :hub so a headless host can serve the same wire format; the app keeps only
+# the NanoHTTPD adapter. Scan both, so a key is found wherever its handler sits.
+LAN_DIRS = [
+    JAVA / "lan",
+    ROOT / "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan",
+]
 
 SURFACES = {"wall", "controller"}
 INPUTS = {"touch", "dpad", "remote"}
@@ -44,7 +48,9 @@ def main():
     en = string_names(STRINGS_EN)
     zh = string_names(STRINGS_ZH)
     server_src = "\n".join(
-        p.read_text(encoding="utf-8") for p in sorted(LAN_DIR.glob("*.kt"))
+        p.read_text(encoding="utf-8")
+        for d in LAN_DIRS
+        for p in sorted(d.glob("*.kt"))
     )
 
     errors = []
@@ -77,7 +83,7 @@ def main():
             # Protocol keys appear as .put("key" / desired.has("key"), or as
             # a route path ("/settings", "/refresh", "/message").
             if f'"{key}"' not in server_src and f'"/{key}"' not in server_src:
-                errors.append(f"{fid}: protocol key '{key}' not found in ControlServer.kt")
+                errors.append(f"{fid}: protocol key '{key}' not found in the LAN layer")
 
         has_spec = any(k in f for k in ("acceptance", "platforms", "tests"))
         if has_spec:

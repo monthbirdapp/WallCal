@@ -1,0 +1,192 @@
+package com.monthbird.app.hub.lan
+
+import com.monthbird.app.crypto.PublicIdentity
+import com.monthbird.app.pairing.ReplayGuard
+import com.monthbird.app.pairing.RequestAuth
+import com.monthbird.app.pairing.SealedEnvelope
+import com.monthbird.app.pairing.SignedRequest
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.Base64
+
+/** One finished exchange, still in hub shape rather than any engine's. */
+data class HandledResponse(
+    val status: Int,
+    val body: String,
+    val headers: Map<String, String>,
+)
+
+/**
+ * The transport-neutral half of serving a hub.
+ *
+ * Everything security-relevant is here and only here: unsealing, signature
+ * verification, replay rejection, sealing and signing the reply. A host is then
+ * free to be NanoHTTPD, the JDK's HttpServer, or anything else — it supplies
+ * bytes and headers in, and writes bytes and headers out.
+ */
+class HubRequestHandler(
+    private val ctx: LanContext,
+    private val port: Int = 8734,
+) {
+    private val replay = ReplayGuard()
+    private val router = LanRouter(ctx, port)
+
+    companion object {
+        const val MAX_BODY_BYTES = 12 * 1024 * 1024
+    }
+
+    fun handle(
+        method: String,
+        pathRaw: String,
+        headers: Map<String, String>,
+        rawBody: ByteArray,
+        params: Map<String, String> = emptyMap(),
+    ): HandledResponse {
+        val path = pathRaw.trimEnd('/')
+        ctx.caller = null
+        ctx.body = ""
+        ctx.rawBody = ByteArray(0)
+        try {
+            if (rawBody.size > MAX_BODY_BYTES) {
+                return fail(LanResponse.BAD_REQUEST, "body too large")
+            }
+            val text = String(rawBody, Charsets.UTF_8)
+            val sealedRequest = text.isNotEmpty() && SealedEnvelope.isEnvelope(text)
+            var body = text
+            if (sealedRequest) {
+                val fingerprint = headers["x-mb-fp"]
+                if (fingerprint.isNullOrBlank()) {
+                    return fail(LanResponse.UNAUTHORIZED, "pairing required")
+                }
+                val cipher = SealedEnvelope.ciphertext(text)
+                    ?: return fail(LanResponse.BAD_REQUEST, "malformed sealed body")
+                val identity = runBlocking { ctx.store.identity() }
+                val plain = identity.open(
+                    cipher,
+                    SealedEnvelope.requestContext(method, path, fingerprint),
+                ) ?: return fail(LanResponse.BAD_REQUEST, "cannot unseal request")
+                body = String(plain, Charsets.UTF_8)
+            }
+            val wantsSealed = sealedRequest || headers[SealedEnvelope.HEADER] == "1"
+            ctx.rawBody = if (sealedRequest) body.toByteArray(Charsets.UTF_8) else rawBody
+
+            val authFailure = checkAuth(method, path, rawBody, wantsSealed, headers)
+            ctx.body = body
+            val result = authFailure ?: router.route(
+                method = method,
+                pathRaw = path,
+                params = params,
+                body = body,
+            )
+            return render(result)
+        } catch (e: Exception) {
+            return render(
+                LanResponse(
+                    LanResponse.INTERNAL_ERROR,
+                    JSONObject().put("error", e.message ?: "internal error").toString(),
+                )
+            )
+        } finally {
+            ctx.caller = null
+            ctx.body = ""
+            ctx.rawBody = ByteArray(0)
+        }
+    }
+
+    /**
+     * Bootstrap rule: while no controller is paired the hub stays open, so an
+     * install that predates pairing keeps working. Once one phone is paired,
+     * every non-pair route requires a valid signature from a known controller.
+     */
+    private fun checkAuth(
+        method: String,
+        path: String,
+        rawBody: ByteArray,
+        wantsSealed: Boolean,
+        headers: Map<String, String>,
+    ): LanResponse? {
+        if (router.isOpen(path)) return null
+        val paired = runBlocking { ctx.store.pairedControllers() }
+        if (!router.requiresAuth(path, paired.size)) return null
+
+        val fingerprint = headers["x-mb-fp"] ?: return unauthorized("pairing required")
+        val timestamp = headers["x-mb-ts"]?.toLongOrNull()
+            ?: return unauthorized("missing timestamp")
+        val nonce = headers["x-mb-nonce"] ?: return unauthorized("missing nonce")
+        val signature = headers["x-mb-sig"] ?: return unauthorized("missing signature")
+        val controller = paired.firstOrNull { it.fingerprint == fingerprint }
+            ?: return unauthorized("unknown controller")
+
+        val signed = SignedRequest(fingerprint, timestamp, nonce, signature)
+        // Verify first, then consume the nonce: an unauthenticated caller must
+        // not be able to fill the replay table with junk nonces.
+        if (!RequestAuth.verify(
+                controller.publicIdentity(), method, path, rawBody, signed,
+            )
+        ) return unauthorized("bad signature")
+
+        val now = System.currentTimeMillis() / 1000
+        if (!replay.accept(fingerprint, nonce, now)) return unauthorized("replayed request")
+        val identity = controller.publicIdentity()
+        ctx.caller = Caller(
+            fingerprint = controller.fingerprint,
+            controllerName = controller.name,
+            role = controller.role,
+            nonce = nonce,
+            sealed = wantsSealed,
+            method = method,
+            path = path,
+            signKey = identity.signKey,
+            sealKey = identity.sealKey,
+        )
+        return null
+    }
+
+    private fun render(result: LanResponse): HandledResponse {
+        val caller = ctx.caller
+        val signKey = caller?.signKey
+        val sealKey = caller?.sealKey
+        if (caller != null && caller.sealed &&
+            !signKey.isNullOrBlank() && !sealKey.isNullOrBlank()
+        ) {
+            val cipher = runBlocking { ctx.store.identity() }.seal(
+                PublicIdentity(signKey, sealKey),
+                result.body.toByteArray(Charsets.UTF_8),
+                SealedEnvelope.responseContext(caller.method, caller.path, caller.fingerprint),
+            )
+            val headers = linkedMapOf(
+                "Access-Control-Allow-Origin" to "*",
+                SealedEnvelope.HEADER to "1",
+            )
+            // The signature covers the plaintext, so the phone verifies the
+            // content it actually parses.
+            headers.putAll(signature(caller.nonce, result.body))
+            return HandledResponse(result.status, SealedEnvelope.wrap(cipher), headers)
+        }
+        val headers = linkedMapOf("Access-Control-Allow-Origin" to "*")
+        headers.putAll(result.headers)
+        if (caller != null) headers.putAll(signature(caller.nonce, result.body))
+        return HandledResponse(result.status, result.body, headers)
+    }
+
+    /** Signs `ts + nonce + sha256(body)` so the phone can verify the hub. */
+    private fun signature(nonce: String, body: String): Map<String, String> {
+        val timestamp = System.currentTimeMillis() / 1000
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(body.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val payload = "$timestamp\n$nonce\n$digest".toByteArray(Charsets.UTF_8)
+        val signature = runCatching {
+            Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(runBlocking { ctx.store.identity() }.sign(payload))
+        }.getOrNull() ?: return emptyMap()
+        return mapOf("X-MB-WALL-TS" to timestamp.toString(), "X-MB-WALL-SIG" to signature)
+    }
+
+    private fun fail(status: Int, message: String): HandledResponse =
+        render(LanResponse(status, JSONObject().put("error", message).toString()))
+
+    private fun unauthorized(message: String): LanResponse =
+        LanResponse(LanResponse.UNAUTHORIZED, JSONObject().put("error", message).toString())
+}

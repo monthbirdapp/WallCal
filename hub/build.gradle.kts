@@ -26,6 +26,22 @@ kotlin {
     jvm()
 
     sourceSets {
+        // JVM-only shared source set: the LAN routes and the JSON they speak.
+        // They cannot live in commonMain because org.json is a JVM API, and
+        // they must not live in app-wall because a headless host serves the
+        // same routes. jvmCommonMain is the intersection of the two hosts.
+        val jvmCommonMain by creating {
+            dependsOn(commonMain.get())
+            dependencies {
+                api(project(":core"))
+                api("androidx.room:room-runtime:2.7.2")
+                implementation("org.json:json:20240303")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+            }
+        }
+
+        val androidMain by getting { dependsOn(jvmCommonMain) }
+
         val commonMain by getting {
             dependencies {
                 api(project(":core"))
@@ -42,6 +58,7 @@ kotlin {
             }
         }
         val jvmMain by getting {
+            dependsOn(jvmCommonMain)
             dependencies {
                 // Bundled SQLite: does not rely on the host's libsqlite. Ships
                 // linux_x64, linux_arm64, osx_x64, osx_arm64, windows_x64 only —

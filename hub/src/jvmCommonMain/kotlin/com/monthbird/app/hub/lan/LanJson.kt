@@ -1,4 +1,4 @@
-package com.monthbird.app.lan
+package com.monthbird.app.hub.lan
 
 import com.monthbird.app.hub.model.CalendarAccess
 import com.monthbird.app.hub.model.CalendarNode

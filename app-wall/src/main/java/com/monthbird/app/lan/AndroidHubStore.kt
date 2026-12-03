@@ -1,0 +1,171 @@
+package com.monthbird.app.lan
+
+import android.content.Context
+import com.monthbird.app.data.IcsRepository
+import com.monthbird.app.data.SettingsStore
+import com.monthbird.app.hub.lan.FeedSnapshot
+import com.monthbird.app.hub.lan.FeedSource
+import com.monthbird.app.hub.lan.HubStore
+import com.monthbird.app.hub.lan.MediaStore
+import com.monthbird.app.hub.model.CalendarGrant
+import com.monthbird.app.hub.model.CalendarNode
+import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.MemberProfile
+import com.monthbird.app.pairing.ControllerRole
+import com.monthbird.app.pairing.PairedController
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.runBlocking
+import java.io.File
+
+/**
+ * The Android implementation of the hub's ports.
+ *
+ * Everything here is a one-line delegation: the rules moved to :hub, but the
+ * storage did not, because DataStore and Keystore are Android facilities. This
+ * class is the seam — a headless host replaces it and nothing above changes.
+ */
+class AndroidHubStore(
+    private val context: Context,
+    private val settings: SettingsStore = SettingsStore.get(context),
+) : HubStore {
+
+    // ---- calendar tree ------------------------------------------------------
+    override suspend fun ensureCalendarsMigrated() = settings.ensureCalendarsMigrated()
+    override suspend fun calendars(): List<CalendarNode> = settings.calendars()
+    override suspend fun upsertCalendar(node: CalendarNode) = settings.upsertCalendar(node)
+    override suspend fun deleteCalendar(id: String) = settings.deleteCalendar(id)
+    override suspend fun calendarGrants(): List<CalendarGrant> = settings.calendarGrants()
+    override suspend fun upsertCalendarGrant(grant: CalendarGrant) =
+        settings.upsertCalendarGrant(grant)
+    override suspend fun removeCalendarGrant(calendarId: String, granteeFp: String) =
+        settings.removeCalendarGrant(calendarId, granteeFp)
+
+    // ---- local events -------------------------------------------------------
+    override fun localEventsSnapshot(): List<LocalEvent> = settings.localEventsSnapshot()
+    override suspend fun addLocalEvent(event: LocalEvent) = settings.addLocalEvent(event)
+    override suspend fun removeLocalEvent(id: String) = settings.removeLocalEvent(id)
+
+    // ---- subscriptions ------------------------------------------------------
+    override val subscriptionsFlow: Flow<List<FeedSubscription>> get() = settings.subscriptionsFlow
+    override suspend fun setSubscriptions(feeds: List<FeedSubscription>) =
+        settings.setSubscriptions(feeds)
+
+    // ---- members and controllers -------------------------------------------
+    override suspend fun ensureMemberProfilesMigrated() = settings.ensureMemberProfilesMigrated()
+    override suspend fun memberProfiles(): List<MemberProfile> = settings.memberProfiles()
+    override suspend fun memberProfile(fingerprint: String): MemberProfile? =
+        settings.memberProfile(fingerprint)
+    override suspend fun upsertMemberProfile(profile: MemberProfile) =
+        settings.upsertMemberProfile(profile)
+    override suspend fun pairedControllers(): List<PairedController> = settings.pairedControllers()
+    override suspend fun addPairedController(controller: PairedController) =
+        settings.addPairedController(controller)
+    override suspend fun removePairedController(fingerprint: String) =
+        settings.removePairedController(fingerprint)
+    override suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean =
+        settings.setControllerRole(fingerprint, role)
+
+    // ---- device identity ----------------------------------------------------
+    override suspend fun unitId(): String = settings.unitId()
+    override suspend fun deviceName(): String = settings.deviceName()
+    override suspend fun setDeviceName(name: String) = settings.setDeviceName(name)
+    override suspend fun pairingSecret(maxAgeSeconds: Long): String =
+        settings.pairingSecret(maxAgeSeconds)
+    override suspend fun rotatePairingSecret(): String = settings.rotatePairingSecret()
+
+    // ---- wall settings ------------------------------------------------------
+    override val keepScreenOnFlow: Flow<Boolean> get() = settings.keepScreenOnFlow
+    override val brightnessFlow: Flow<Int> get() = settings.brightnessFlow
+    override val viewModeFlow: Flow<com.monthbird.app.hub.lan.ViewMode>
+        get() = settings.viewModeFlow
+    override val skinFlow: Flow<String> get() = settings.skinFlow
+    override val remindersFlow: Flow<Boolean> get() = settings.remindersFlow
+    override val screensaverFlow: Flow<Boolean> get() = settings.screensaverFlow
+    override val ssIntervalFlow: Flow<Int> get() = settings.ssIntervalFlow
+    override val ssIdleMinFlow: Flow<Int> get() = settings.ssIdleMinFlow
+    override val ssModeFlow: Flow<String> get() = settings.ssModeFlow
+    override val lastSyncFlow: Flow<Long> get() = settings.lastSyncFlow
+
+    override suspend fun setKeepScreenOn(on: Boolean) = settings.setKeepScreenOn(on)
+    override suspend fun setBrightness(value: Int) = settings.setBrightness(value)
+    override suspend fun setViewMode(mode: com.monthbird.app.hub.lan.ViewMode) =
+        settings.setViewMode(mode)
+    override suspend fun setSkin(name: String) = settings.setSkin(name)
+    override suspend fun setReminders(on: Boolean) = settings.setReminders(on)
+    override suspend fun setScreensaver(on: Boolean) = settings.setScreensaver(on)
+    override suspend fun setSsInterval(seconds: Int) = settings.setSsInterval(seconds)
+    override suspend fun setSsIdleMin(minutes: Int) = settings.setSsIdleMin(minutes)
+    override suspend fun setSsMode(mode: String) = settings.setSsMode(mode)
+
+    // ---- display and localisation ------------------------------------------
+    override val fontScaleFlow: Flow<String> get() = settings.fontScaleFlow
+    override val uiScaleFlow: Flow<String> get() = settings.uiScaleFlow
+    override val languageFlow: Flow<String> get() = settings.languageFlow
+    override val timezoneFlow: Flow<String> get() = settings.timezoneFlow
+    override val clock24Flow: Flow<Boolean> get() = settings.clock24Flow
+    override val weekStartFlow: Flow<String> get() = settings.weekStartFlow
+    override val tempUnitFlow: Flow<String> get() = settings.tempUnitFlow
+    override val motionModeFlow: Flow<String> get() = settings.motionModeFlow
+
+    override suspend fun setFontScale(scale: String) = settings.setFontScale(scale)
+    override suspend fun setUiScale(scale: String) = settings.setUiScale(scale)
+    override suspend fun setLanguage(tag: String) = settings.setLanguage(tag)
+    override suspend fun setTimezone(zoneId: String) = settings.setTimezone(zoneId)
+    override suspend fun setClock24(on: Boolean) = settings.setClock24(on)
+    override suspend fun setWeekStart(day: String) = settings.setWeekStart(day)
+    override suspend fun setTempUnit(unit: String) = settings.setTempUnit(unit)
+    override suspend fun setMotionMode(mode: String) = settings.setMotionMode(mode)
+
+    // ---- message board ------------------------------------------------------
+    override suspend fun addMessage(text: String, at: Long) = settings.addMessage(text, at)
+
+    // ---- identity for sealing ----------------------------------------------
+    override suspend fun identity(): com.monthbird.app.crypto.DeviceIdentity = settings.identity()
+}
+
+/** Android feed data, delegating parsing and caching to [IcsRepository]. */
+class AndroidFeedSource(context: Context) : FeedSource {
+
+    private val repo = IcsRepository.get(context)
+
+    override val feedsFlow: Flow<List<String>> get() = repo.feedsFlow
+
+    override suspend fun feedsWithEvents(): List<FeedSnapshot> =
+        repo.feedsWithEvents().map { snapshot ->
+            FeedSnapshot(
+                calendarId = snapshot.subscription.id,
+                url = snapshot.subscription.url,
+                colorIndex = snapshot.subscription.colorIndex,
+                events = snapshot.events,
+            )
+        }
+
+    override suspend fun addFeed(url: String, ownerFingerprint: String?, name: String) =
+        repo.addFeed(url, ownerFingerprint, name)
+
+    override suspend fun removeFeed(idOrUrl: String) = repo.removeFeed(idOrUrl)
+
+    override suspend fun refreshAll(force: Boolean) {
+        repo.refreshAll(force = force)
+    }
+}
+
+/** Screensaver photos, stored under the app's private files directory. */
+class AndroidHostInfo(private val context: Context) : com.monthbird.app.hub.lan.HostInfo {
+    override val panelWidthDp: Int get() = context.resources.configuration.screenWidthDp
+    override val panelHeightDp: Int get() = context.resources.configuration.screenHeightDp
+    override val defaultBrightness: Int = SettingsStore.DEFAULT_BRIGHTNESS
+    override val bootTimeMillis: Long = System.currentTimeMillis()
+}
+
+class AndroidMediaStore(private val context: Context) : MediaStore {
+
+    private val dir: File get() = File(context.filesDir, "screensaver").apply { mkdirs() }
+
+    override fun photoCount(): Int = dir.listFiles()?.size ?: 0
+
+    override suspend fun savePhoto(bytes: ByteArray, extension: String) {
+        File(dir, "upload_%d.%s".format(System.currentTimeMillis(), extension)).writeBytes(bytes)
+    }
+}

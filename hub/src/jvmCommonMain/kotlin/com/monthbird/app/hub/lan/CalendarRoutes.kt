@@ -1,6 +1,5 @@
-package com.monthbird.app.lan
+package com.monthbird.app.hub.lan
 
-import com.monthbird.app.data.ReminderScheduler
 import com.monthbird.app.hub.model.CalendarAccess
 import com.monthbird.app.hub.model.CalendarGrant
 import com.monthbird.app.hub.model.CalendarKind
@@ -13,7 +12,6 @@ import com.monthbird.app.hub.model.isOnWall
 import com.monthbird.app.hub.model.isVisibleTo
 import com.monthbird.app.hub.policy.AccessPolicy
 import com.monthbird.app.pairing.ControllerRole
-import fi.iki.elonen.NanoHTTPD.Response
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -31,10 +29,10 @@ import org.json.JSONObject
  */
 class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
 
-    fun list(): Response {
+    fun list(): LanResponse {
         val (nodes, grants) = runBlocking {
-            ctx.settings.ensureCalendarsMigrated()
-            ctx.settings.calendars() to ctx.settings.calendarGrants()
+            ctx.store.ensureCalendarsMigrated()
+            ctx.store.calendars() to ctx.store.calendarGrants()
         }
         val actorFp = caller()?.fingerprint
         val role = currentRole()
@@ -51,10 +49,10 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
                 )
             )
         }
-        return json(Response.Status.OK, JSONObject().put("ok", true).put("calendars", arr))
+        return json(LanResponse.OK, JSONObject().put("ok", true).put("calendars", arr))
     }
 
-    fun bind(body: JSONObject): Response {
+    fun bind(body: JSONObject): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
         if (!currentRole().atLeast(ControllerRole.EDITOR)) {
             return forbidden("editor role required to bind a calendar")
@@ -64,7 +62,7 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
         }
     }
 
-    private fun bindGated(body: JSONObject, actorFp: String, opId: String?): Response {
+    private fun bindGated(body: JSONObject, actorFp: String, opId: String?): LanResponse {
         val kind = CalendarKind.parse(body.optString("kind", "ics"))
         val url = body.optString("url").trim().takeIf { it.isNotEmpty() }
         if (kind == CalendarKind.ICS && url == null) {
@@ -75,7 +73,7 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
         val requestedOwner = body.optString("owner_fp").trim().takeIf { it.isNotEmpty() }
         val owner = if (role.atLeast(ControllerRole.ADMIN)) requestedOwner ?: actorFp else actorFp
         if (owner != actorFp &&
-            runBlocking { ctx.settings.pairedControllers() }.none { it.fingerprint == owner }
+            runBlocking { ctx.store.pairedControllers() }.none { it.fingerprint == owner }
         ) return badRequest("unknown owner")
 
         val sourceKey = body.optString("source_key").trim().ifEmpty {
@@ -83,8 +81,8 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             else "cal-" + java.util.UUID.randomUUID().toString().take(12)
         }
         val nodes = runBlocking {
-            ctx.settings.ensureCalendarsMigrated()
-            ctx.settings.calendars()
+            ctx.store.ensureCalendarsMigrated()
+            ctx.store.calendars()
         }
         if (nodes.any { !it.deleted && (it.sourceKey == sourceKey || it.id == sourceKey) }) {
             return conflict("calendar already bound")
@@ -96,7 +94,7 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             return badRequest("a child calendar cannot contain other calendars")
         }
         if (parent != null) {
-            val grants = runBlocking { ctx.settings.calendarGrants() }
+            val grants = runBlocking { ctx.store.calendarGrants() }
             val parentAccess = effectiveCalendarAccess(parent, actorFp, role, grants)
             val mayBindOwn = parent.isRoot && actorFp == owner
             if (!mayBindOwn && (parentAccess == null || !parentAccess.atLeast(CalendarAccess.ADMIN))) {
@@ -107,7 +105,7 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
         val name = body.optString("name").trim().take(CalendarNode.MAX_NAME).ifEmpty {
             url?.substringAfterLast('/')?.ifBlank { "Calendar" } ?: "Calendar"
         }
-        val ownerColor = runBlocking { ctx.settings.memberProfile(owner)?.colorIndex }
+        val ownerColor = runBlocking { ctx.store.memberProfile(owner)?.colorIndex }
             ?: (nodes.size % MemberProfile.COLOR_COUNT)
         val now = System.currentTimeMillis() / 1000
         val node = CalendarNode(
@@ -127,29 +125,29 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             createdAt = now,
             updatedAt = now,
         )
-        runBlocking { ctx.settings.upsertCalendar(node) }
-        val grantsNow = runBlocking { ctx.settings.calendarGrants() }
+        runBlocking { ctx.store.upsertCalendar(node) }
+        val grantsNow = runBlocking { ctx.store.calendarGrants() }
         val accessNow = effectiveCalendarAccess(node, actorFp, role, grantsNow)
             ?: CalendarAccess.OWNER
         ctx.bump(type = "calendar", entityId = node.id, action = "bind", opId = opId)
         // A newly bound child inherits its parent's visibility, so the set of
         // calendars that may ring on the wall just changed.
-        ctx.appScope.launch { ReminderScheduler.reschedule(ctx.appContext) }
+        ctx.appScope.launch { ctx.onRemindersChanged?.invoke() }
         return json(
-            Response.Status.OK,
+            LanResponse.OK,
             JSONObject().put("ok", true)
                 .put("calendar", LanJson.calendar(node, accessNow, nodes + node, showUrl = true)),
         )
     }
 
-    fun unbind(body: JSONObject): Response {
+    fun unbind(body: JSONObject): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
         return withGate(body) { opId ->
             val id = body.optString("id").trim()
             if (id.isEmpty()) return@withGate badRequest("id required")
             val (nodes, grants) = runBlocking {
-                ctx.settings.ensureCalendarsMigrated()
-                ctx.settings.calendars() to ctx.settings.calendarGrants()
+                ctx.store.ensureCalendarsMigrated()
+                ctx.store.calendars() to ctx.store.calendarGrants()
             }
             val node = nodes.firstOrNull { it.id == id && !it.deleted }
                 ?: return@withGate notFound("unknown calendar")
@@ -160,15 +158,15 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             if (!ownsIt && (access == null || !access.atLeast(CalendarAccess.ADMIN))) {
                 return@withGate forbidden("admin access required")
             }
-            runBlocking { ctx.settings.deleteCalendar(id) }
+            runBlocking { ctx.store.deleteCalendar(id) }
             ctx.bump(type = "calendar", entityId = id, action = "delete", opId = opId)
             // Deleting a calendar removes a whole subtree of feeds; cancel alarms.
-            ctx.appScope.launch { ReminderScheduler.reschedule(ctx.appContext) }
+            ctx.appScope.launch { ctx.onRemindersChanged?.invoke() }
             okRevision()
         }
     }
 
-    fun share(body: JSONObject): Response {
+    fun share(body: JSONObject): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
         return withGate(body) { opId ->
             val id = body.optString("id").trim()
@@ -181,8 +179,8 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
                 return@withGate badRequest("access must be read or edit")
             }
             val (nodes, grants) = runBlocking {
-                ctx.settings.ensureCalendarsMigrated()
-                ctx.settings.calendars() to ctx.settings.calendarGrants()
+                ctx.store.ensureCalendarsMigrated()
+                ctx.store.calendars() to ctx.store.calendarGrants()
             }
             val node = nodes.firstOrNull { it.id == id && !it.deleted }
                 ?: return@withGate notFound("unknown calendar")
@@ -191,11 +189,11 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
                 return@withGate forbidden("admin access required to share")
             }
             if (grantee == actor.fingerprint) return@withGate badRequest("cannot share with yourself")
-            if (runBlocking { ctx.settings.pairedControllers() }.none { it.fingerprint == grantee }) {
+            if (runBlocking { ctx.store.pairedControllers() }.none { it.fingerprint == grantee }) {
                 return@withGate badRequest("unknown member")
             }
             runBlocking {
-                ctx.settings.upsertCalendarGrant(
+                ctx.store.upsertCalendarGrant(
                     CalendarGrant(
                         calendarId = id,
                         granteeFp = grantee,
@@ -210,15 +208,15 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
         }
     }
 
-    fun revoke(body: JSONObject): Response {
+    fun revoke(body: JSONObject): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
         return withGate(body) { opId ->
             val id = body.optString("id").trim()
             val grantee = body.optString("grantee_fp").trim()
             if (id.isEmpty() || grantee.isEmpty()) return@withGate badRequest("id and grantee_fp required")
             val (nodes, grants) = runBlocking {
-                ctx.settings.ensureCalendarsMigrated()
-                ctx.settings.calendars() to ctx.settings.calendarGrants()
+                ctx.store.ensureCalendarsMigrated()
+                ctx.store.calendars() to ctx.store.calendarGrants()
             }
             val node = nodes.firstOrNull { it.id == id && !it.deleted }
                 ?: return@withGate notFound("unknown calendar")
@@ -226,7 +224,7 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             if (mine == null || !mine.atLeast(CalendarAccess.ADMIN)) {
                 return@withGate forbidden("admin access required")
             }
-            runBlocking { ctx.settings.removeCalendarGrant(id, grantee) }
+            runBlocking { ctx.store.removeCalendarGrant(id, grantee) }
             ctx.bump(type = "calendar", entityId = id, action = "revoke", opId = opId)
             okRevision()
         }
@@ -241,15 +239,15 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
      * [AccessPolicy.mayToggleVisibility]; this method owns the wording and the
      * side effects.
      */
-    fun visibility(body: JSONObject): Response {
+    fun visibility(body: JSONObject): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
         return withGate(body) { opId ->
             val id = body.optString("id").trim()
             if (id.isEmpty()) return@withGate badRequest("id required")
             val onWall = body.optBoolean("on_wall", true)
             val nodes = runBlocking {
-                ctx.settings.ensureCalendarsMigrated()
-                ctx.settings.calendars()
+                ctx.store.ensureCalendarsMigrated()
+                ctx.store.calendars()
             }
             val node = nodes.firstOrNull { it.id == id && !it.deleted }
                 ?: return@withGate notFound("unknown calendar")
@@ -259,26 +257,26 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             if (node.state != CalendarState.MAIN) {
                 return@withGate badRequest("child calendars follow their parent")
             }
-            val grants = runBlocking { ctx.settings.calendarGrants() }
+            val grants = runBlocking { ctx.store.calendarGrants() }
             if (!AccessPolicy.mayToggleVisibility(node, grants, actor.fingerprint, currentRole())) {
                 return@withGate forbidden("only the calendar owner can change visibility")
             }
             runBlocking {
-                ctx.settings.upsertCalendar(
+                ctx.store.upsertCalendar(
                     node.copy(onWall = onWall, updatedAt = System.currentTimeMillis() / 1000)
                 )
             }
             ctx.bump(type = "calendar", entityId = id, action = "visibility", opId = opId)
             // Hiding a calendar must also cancel its pending alarms, otherwise
             // the next reminder still rings and leaks a private title.
-            ctx.appScope.launch { ReminderScheduler.reschedule(ctx.appContext) }
+            ctx.appScope.launch { ctx.onRemindersChanged?.invoke() }
 
             val updated = nodes.map { if (it.id == id) it.copy(onWall = onWall) else it }
             val access = effectiveCalendarAccess(
                 updated.first { it.id == id }, actor.fingerprint, currentRole(), grants,
             ) ?: CalendarAccess.OWNER
             return@withGate json(
-                Response.Status.OK,
+                LanResponse.OK,
                 JSONObject().put("ok", true)
                     .put("revision", currentRevision())
                     .put(

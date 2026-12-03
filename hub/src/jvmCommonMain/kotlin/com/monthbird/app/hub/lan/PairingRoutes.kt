@@ -1,11 +1,10 @@
-package com.monthbird.app.lan
+package com.monthbird.app.hub.lan
 
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.Pairing
 import com.monthbird.app.pairing.PairingPayload
 import com.monthbird.app.pairing.PairingRequest
-import fi.iki.elonen.NanoHTTPD.Response
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
@@ -23,7 +22,7 @@ import org.json.JSONObject
  */
 class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
 
-    fun pair(body: JSONObject): Response {
+    fun pair(body: JSONObject): LanResponse {
         val unitId = body.optString("unit_id").trim()
         val signKey = body.optString("sign_key")
         val sealKey = body.optString("seal_key")
@@ -33,12 +32,11 @@ class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
             proof.isEmpty() || timestamp <= 0
         ) return badRequest("incomplete pairing request")
 
-        val settings = ctx.settings
-        val wallIdentity = runBlocking { settings.identity() }
-        val storedUnit = runBlocking { settings.unitId() }
+                val wallIdentity = runBlocking { ctx.store.identity() }
+        val storedUnit = runBlocking { ctx.store.unitId() }
         if (unitId != storedUnit) return unauthorized("unknown unit")
 
-        val secret = runBlocking { settings.pairingSecret() }
+        val secret = runBlocking { ctx.store.pairingSecret() }
         val wall = wallIdentity.publicIdentity()
         val payload = PairingPayload(
             storedUnit, "", port, wall.signKey, wall.sealKey, secret,
@@ -51,7 +49,7 @@ class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
             timestamp = timestamp,
             proof = proof,
         )
-        val existing = runBlocking { settings.pairedControllers() }
+        val existing = runBlocking { ctx.store.pairedControllers() }
         val phoneFp = request.phoneIdentity().fingerprint()
         val role = existing.firstOrNull { it.fingerprint == phoneFp }?.role
             ?: if (existing.isEmpty()) ControllerRole.OWNER else ControllerRole.EDITOR
@@ -59,10 +57,10 @@ class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
             ?: return unauthorized("pairing proof rejected")
 
         runBlocking {
-            settings.addPairedController(controller)
-            val profiles = settings.memberProfiles()
+            ctx.store.addPairedController(controller)
+            val profiles = ctx.store.memberProfiles()
             if (profiles.none { it.fingerprint == controller.fingerprint }) {
-                settings.upsertMemberProfile(
+                ctx.store.upsertMemberProfile(
                     MemberProfile(
                         fingerprint = controller.fingerprint,
                         displayName = controller.name.ifBlank { "Member" },
@@ -72,11 +70,11 @@ class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
                 )
             }
             // A code is single-use; the wall UI renders a fresh one next time.
-            settings.rotatePairingSecret()
+            ctx.store.rotatePairingSecret()
         }
         ctx.bump()
         return json(
-            Response.Status.OK,
+            LanResponse.OK,
             JSONObject()
                 .put("ok", true)
                 .put("unit_id", storedUnit)

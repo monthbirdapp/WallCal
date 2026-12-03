@@ -27,6 +27,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Monthbird"
+include(":contract")
 include(":core")
 include(":hub")
 include(":pro-api")

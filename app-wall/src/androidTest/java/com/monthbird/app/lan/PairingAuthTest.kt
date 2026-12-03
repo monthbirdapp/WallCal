@@ -529,39 +529,42 @@ class PairingAuthTest {
         assertEquals(1, stored.size)
         assertEquals("Page update", stored.first().getString("title"))
 
-        // The range page returns the expanded row with provenance.
-        val page = JSONObject(
-            signedRequest(
-                owner,
-                "GET",
-                "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC",
-                "",
-            ).second,
+        // The range page returns the expanded row with provenance. Asked for in
+        // protobuf, because that is what the controller asks for: the test
+        // should exercise the product's encoding, not a compatibility path.
+        val (pageStatus, pageBytes) = signedRequestBytes(
+            owner,
+            "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC",
+            "application/x-protobuf",
         )
-        assertEquals(com.monthbird.app.ics.OccurrenceExpander.VERSION, page.getInt("algo"))
-        val occurrences = page.getJSONArray("occurrences")
-            .let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } }
-            .filter { it.getString("local_id") == id }
+        assertEquals(200, pageStatus)
+        val page = dcc.v0.HubApi.OccurrencePage.parseFrom(pageBytes)
+        assertEquals(com.monthbird.app.ics.OccurrenceExpander.VERSION, page.algo)
+        val occurrences = page.occurrencesList.filter { it.localId == id }
         assertEquals(1, occurrences.size)
-        assertEquals("2026-12-10", occurrences.first().getString("day"))
-        assertEquals("Page update", occurrences.first().getString("title"))
+        assertEquals(
+            java.time.LocalDate.of(2026, 12, 10),
+            java.time.LocalDate.of(
+                occurrences.first().day.year,
+                occurrences.first().day.month,
+                occurrences.first().day.day,
+            ),
+        )
+        assertEquals("Page update", occurrences.first().title)
 
         // Delete removes it from both the store and the page.
         val removeBody = JSONObject()
             .put("remove", id)
             .put("op_id", "op-page-remove-$suffix")
         assertEquals(200, signedRequest(owner, "POST", "/events", removeBody.toString()).first)
-        val afterDelete = JSONObject(
-            signedRequest(
-                owner,
-                "GET",
-                "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC",
-                "",
-            ).second,
-        ).getJSONArray("occurrences")
-        assertTrue((0 until afterDelete.length()).none {
-            afterDelete.getJSONObject(it).optString("local_id") == id
-        })
+        val (afterStatus, afterBytes) = signedRequestBytes(
+            owner,
+            "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC",
+            "application/x-protobuf",
+        )
+        assertEquals(200, afterStatus)
+        val afterDelete = dcc.v0.HubApi.OccurrencePage.parseFrom(afterBytes)
+        assertTrue(afterDelete.occurrencesList.none { it.localId == id })
     }
 
     private fun calendarById(body: String, id: String): JSONObject? {
@@ -589,6 +592,7 @@ class PairingAuthTest {
         method: String,
         path: String,
         body: String,
+        accept: String = "application/json",
     ): Pair<Int, String> {
         val bytes = body.toByteArray(Charsets.UTF_8)
         val signed = RequestAuth.sign(phone, method, path.substringBefore('?'), bytes)
@@ -602,8 +606,33 @@ class PairingAuthTest {
             .addHeader("X-MB-TS", signed.timestamp.toString())
             .addHeader("X-MB-NONCE", signed.nonce)
             .addHeader("X-MB-SIG", signed.signature)
+            .addHeader("Accept", accept)
         return client.newCall(builder.build()).execute().use { resp ->
             resp.code to (resp.body?.string() ?: "")
+        }
+    }
+
+    /**
+     * Same request, but returns raw bytes.
+     *
+     * A protobuf page does not survive a String round trip, so the page tests
+     * use this instead of [signedRequest] and decode with the generated class.
+     */
+    private fun signedRequestBytes(
+        phone: DeviceIdentity,
+        path: String,
+        accept: String,
+    ): Pair<Int, ByteArray> {
+        val signed = RequestAuth.sign(phone, "GET", path.substringBefore('?'), ByteArray(0))
+        val builder = Request.Builder().url("$baseUrl$path")
+            .get()
+            .addHeader("X-MB-FP", signed.fingerprint)
+            .addHeader("X-MB-TS", signed.timestamp.toString())
+            .addHeader("X-MB-NONCE", signed.nonce)
+            .addHeader("X-MB-SIG", signed.signature)
+            .addHeader("Accept", accept)
+        return client.newCall(builder.build()).execute().use { resp ->
+            resp.code to (resp.body?.bytes() ?: ByteArray(0))
         }
     }
 

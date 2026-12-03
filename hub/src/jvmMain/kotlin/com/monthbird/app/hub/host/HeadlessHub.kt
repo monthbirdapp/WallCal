@@ -96,7 +96,14 @@ private fun HttpExchange.handleWith(handler: HubRequestHandler) {
         val declared = requestHeaders.getFirst("Content-Length")?.toLongOrNull() ?: 0L
         val body = if (declared > 0L) {
             if (declared > HubRequestHandler.MAX_BODY_BYTES) {
-                respond(HandledResponse(413, """{"error":"body too large"}""", emptyMap()))
+                respond(
+                    HandledResponse(
+                        413,
+                        """{"error":"body too large"}""".toByteArray(Charsets.UTF_8),
+                        "application/json",
+                        emptyMap(),
+                    )
+                )
                 return
             }
             requestBody.readNBytes(declared.toInt())
@@ -118,7 +125,12 @@ private fun HttpExchange.handleWith(handler: HubRequestHandler) {
         respond(result)
     } catch (e: Exception) {
         respond(
-            HandledResponse(500, """{"error":${quote(e.message ?: "internal error")}}""", emptyMap())
+            HandledResponse(
+                500,
+                """{"error":${quote(e.message ?: "internal error")}}""".toByteArray(Charsets.UTF_8),
+                "application/json",
+                emptyMap(),
+            )
         )
     } finally {
         close()
@@ -126,8 +138,9 @@ private fun HttpExchange.handleWith(handler: HubRequestHandler) {
 }
 
 private fun HttpExchange.respond(result: HandledResponse) {
-    val bytes = result.body.toByteArray(Charsets.UTF_8)
-    responseHeaders.set("Content-Type", "application/json")
+    val bytes = result.body
+    // The handler already set Content-Type in result.headers; setting it twice
+    // would make JDK HttpServer throw on duplicate keys.
     result.headers.forEach { (k, v) -> responseHeaders.set(k, v) }
     if (requestMethod == "HEAD") {
         sendResponseHeaders(result.status, -1)

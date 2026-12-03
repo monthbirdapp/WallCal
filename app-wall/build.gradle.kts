@@ -64,6 +64,15 @@ android {
         }
     }
 
+    packaging {
+        resources {
+            // .proto sources are build-time inputs. The compiled classes do not
+            // need them (no reflection, no dynamic messages), and shipping them
+            // costs ~37 KB of APK for nothing a user can use.
+            excludes += "**/*.proto"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -99,6 +108,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(project(":core"))
     implementation(project(":hub"))
+    implementation(project(":contract"))
     // Stable seam between the open app and the closed Pro module.
     implementation(project(":pro-api"))
 
@@ -116,6 +126,9 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("junit:junit:4.13.2")
+    // Instrumentation tests decode pages with the generated wire types, the
+    // same classes the controller uses.
+    androidTestImplementation(project(":contract"))
 
     // Only the store channel can ever see the closed artifact, and only when
     // the private build is actually wired in.
@@ -131,6 +144,16 @@ tasks.register<Exec>("verifyFeatures") {
     description = "Checks docs/features.json against the codebase"
     workingDir = rootDir
     commandLine("python", "-I", "tools/verify_features.py")
+}
+
+// The vendored .proto must match the published contract when both repos are
+// checked out, so the copy cannot drift in silence. Skips cleanly in a public
+// clone, which has no sibling repository.
+tasks.register<Exec>("verifyContract") {
+    group = "verification"
+    description = "Checks the vendored .proto against DeviceCalendarCore when present"
+    workingDir = rootDir
+    commandLine("python", "-I", "tools/check_vendored_contract.py")
 }
 
 // Regenerate the product manual + FeatureTiers.kt from the catalog.

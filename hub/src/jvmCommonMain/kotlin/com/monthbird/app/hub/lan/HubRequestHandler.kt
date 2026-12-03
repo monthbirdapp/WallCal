@@ -13,7 +13,8 @@ import java.util.Base64
 /** One finished exchange, still in hub shape rather than any engine's. */
 data class HandledResponse(
     val status: Int,
-    val body: String,
+    val body: ByteArray,
+    val contentType: String,
     val headers: Map<String, String>,
 )
 
@@ -139,6 +140,7 @@ class HubRequestHandler(
             path = path,
             signKey = identity.signKey,
             sealKey = identity.sealKey,
+            accept = headers["accept"].orEmpty(),
         )
         return null
     }
@@ -152,7 +154,7 @@ class HubRequestHandler(
         ) {
             val cipher = runBlocking { ctx.store.identity() }.seal(
                 PublicIdentity(signKey, sealKey),
-                result.body.toByteArray(Charsets.UTF_8),
+                result.body,
                 SealedEnvelope.responseContext(caller.method, caller.path, caller.fingerprint),
             )
             val headers = linkedMapOf(
@@ -160,21 +162,36 @@ class HubRequestHandler(
                 SealedEnvelope.HEADER to "1",
             )
             // The signature covers the plaintext, so the phone verifies the
-            // content it actually parses.
+            // content it actually parses — before opening the envelope.
             headers.putAll(signature(caller.nonce, result.body))
-            return HandledResponse(result.status, SealedEnvelope.wrap(cipher), headers)
+            // An envelope is JSON whatever the plaintext was: the phone learns
+            // the real type from the sealed payload, not from the header.
+            return HandledResponse(
+                result.status,
+                SealedEnvelope.wrap(cipher).toByteArray(Charsets.UTF_8),
+                LanResponse.JSON,
+                headers,
+            )
         }
-        val headers = linkedMapOf("Access-Control-Allow-Origin" to "*")
+        val headers = linkedMapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Content-Type" to result.contentType,
+        )
         headers.putAll(result.headers)
         if (caller != null) headers.putAll(signature(caller.nonce, result.body))
-        return HandledResponse(result.status, result.body, headers)
+        return HandledResponse(result.status, result.body, result.contentType, headers)
     }
 
-    /** Signs `ts + nonce + sha256(body)` so the phone can verify the hub. */
-    private fun signature(nonce: String, body: String): Map<String, String> {
+    /**
+     * Signs `ts + nonce + sha256(body)` so the phone can verify the hub.
+     *
+     * The digest is over the bytes that go on the wire, so it covers a protobuf
+     * page as readily as a JSON document.
+     */
+    private fun signature(nonce: String, body: ByteArray): Map<String, String> {
         val timestamp = System.currentTimeMillis() / 1000
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(body.toByteArray(Charsets.UTF_8))
+            .digest(body)
             .joinToString("") { "%02x".format(it) }
         val payload = "$timestamp\n$nonce\n$digest".toByteArray(Charsets.UTF_8)
         val signature = runCatching {

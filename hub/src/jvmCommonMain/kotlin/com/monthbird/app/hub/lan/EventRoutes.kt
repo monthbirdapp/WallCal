@@ -153,16 +153,14 @@ class OccurrenceRoutes(ctx: LanContext) : Routes(ctx) {
         }
         return when (result) {
             is com.monthbird.app.hub.page.PageResult.Rejected -> badRequest(result.reason)
-            is com.monthbird.app.hub.page.PageResult.Ok -> json(
-                LanResponse.OK,
-                JSONObject()
-                    .put("ok", true)
-                    .put("revision", result.revision)
-                    .put("algo", result.algo)
-                    .put("zone", result.zone.id)
-                    .put("from", result.from.toString())
-                    .put("to", result.to.toString())
-                    .put("occurrences", LanJson.occurrences(result.occurrences)),
+            is com.monthbird.app.hub.page.PageResult.Ok -> OccurrencePageCodec.encode(
+                revision = result.revision,
+                algo = result.algo,
+                zone = result.zone,
+                from = result.from,
+                to = result.to,
+                occurrences = result.occurrences,
+                protobuf = OccurrencePageCodec.wantsProtobuf(caller()?.accept.orEmpty()),
             )
         }
     }

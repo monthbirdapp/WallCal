@@ -34,6 +34,9 @@ kotlin {
             dependsOn(commonMain.get())
             dependencies {
                 api(project(":core"))
+                // Generated wire types: the same class serialises on the hub and
+                // parses on the controller, so field drift is a compile error.
+                api(project(":contract"))
                 api("androidx.room:room-runtime:2.7.2")
                 implementation("org.json:json:20240303")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
@@ -45,6 +48,7 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 api(project(":core"))
+                api(project(":contract"))
                 // api, not implementation: HubDatabase extends RoomDatabase, a
                 // type the consuming app must be able to see.
                 api("androidx.room:room-runtime:2.7.2")
@@ -70,6 +74,9 @@ kotlin {
         val jvmTest by getting {
             dependencies {
                 implementation("junit:junit:4.13.2")
+                // JsonFormat reprojection: the JSON path is tested against the
+                // schema rather than against a hand-written expectation.
+                implementation("com.google.protobuf:protobuf-java-util:4.28.3")
             }
         }
     }

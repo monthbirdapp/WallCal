@@ -113,10 +113,8 @@ class CalendarVisibilityTest {
         assertFalse(calendarIds(otherStatus).contains(calId))
         assertFalse(eventIds(otherStatus).contains("evt-$runId"))
         assertFalse(eventIds(JSONObject(signed(other, "GET", "/events", "").second)).contains("evt-$runId"))
-        val occ = JSONObject(
-            signed(other, "GET", "/occurrences?from=2026-12-01&to=2026-12-31", "").second
-        ).getJSONArray("occurrences")
-        assertTrue((0 until occ.length()).none { occ.getJSONObject(it).optString("local_id") == "evt-$runId" })
+        val occ = decodePage(signedBytes(other, "/occurrences?from=2026-12-01&to=2026-12-31"))
+        assertTrue(occ.occurrencesList.none { it.localId == "evt-$runId" })
 
         // Toggling it on the wall shares it with everyone.
         assertEquals(
@@ -272,4 +270,22 @@ class CalendarVisibilityTest {
             resp.code to (resp.body?.string() ?: "")
         }
     }
+
+    /** The page as the controller fetches it: protobuf in, generated class out. */
+    private fun signedBytes(phone: DeviceIdentity, path: String): ByteArray {
+        val signed = RequestAuth.sign(phone, "GET", path.substringBefore('?'), ByteArray(0))
+        val builder = Request.Builder().url("$baseUrl$path")
+            .get()
+            .addHeader("X-MB-FP", signed.fingerprint)
+            .addHeader("X-MB-TS", signed.timestamp.toString())
+            .addHeader("X-MB-NONCE", signed.nonce)
+            .addHeader("X-MB-SIG", signed.signature)
+            .addHeader("Accept", "application/x-protobuf")
+        return client.newCall(builder.build()).execute().use { resp ->
+            resp.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
+    private fun decodePage(bytes: ByteArray): dcc.v0.HubApi.OccurrencePage =
+        dcc.v0.HubApi.OccurrencePage.parseFrom(bytes)
 }

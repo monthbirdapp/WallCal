@@ -1,0 +1,199 @@
+// Device Calendar Core — wire contract, v0.
+//
+// This file defines SHAPES ONLY. Behaviour lives in the chapters under docs/ and in the
+// conformance vectors under vectors/v0/. A contract that compiles proves nothing about
+// correctness; identical results from every implementation is the actual requirement.
+//
+// Conventions:
+//   - Time zones are IANA identifiers ("Asia/Shanghai"), never offsets.
+//   - Instants are UTC. Calendar dates are zone-less. They are different types.
+//   - Recurrence rules are carried as the original RFC 5545 RRULE string, not re-modelled.
+//   - Every mutable aggregate carries a monotonically increasing `revision`.
+//   - Every write carries `actor_id`. Reads do not.
+
+syntax = "proto3";
+
+package dcc.v0;
+
+import "google/protobuf/timestamp.proto";
+
+// ---------------------------------------------------------------------------
+// Protocol negotiation
+// ---------------------------------------------------------------------------
+
+// Sent by every request. Unknown majors are rejected; unknown minors are ignored.
+message ProtocolVersion {
+  uint32 major = 1;
+  uint32 minor = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Time
+// ---------------------------------------------------------------------------
+
+// A zone-less calendar date. "2026-12-31" is 2026-12-31 in every timezone.
+// Maps to iCalendar DATE. Never convert this to an instant.
+message CalendarDate {
+  int32 year = 1;
+  int32 month = 2;  // 1-12
+  int32 day = 3;    // 1-31
+}
+
+// What policy to apply when a recurring local time does not exist (spring gap)
+// or exists twice (autumn overlap).
+enum DstPolicy {
+  DST_POLICY_UNSPECIFIED = 0;
+  DST_POLICY_SKIP = 1;             // drop the occurrence for that cycle
+  DST_POLICY_SHIFT_FORWARD = 2;    // move forward by the size of the gap
+  DST_POLICY_FIRST_OCCURRENCE = 3; // for overlaps: use the earlier instant
+  DST_POLICY_LAST_OCCURRENCE = 4;  // for overlaps: use the later instant
+}
+
+// Either a UTC instant (timed event) or a calendar date (all-day event).
+// Exactly one is set. The oneof exists so that the invalid state cannot be expressed.
+message EventTime {
+  oneof kind {
+    google.protobuf.Timestamp instant = 1;  // timed events
+    CalendarDate date = 2;                  // all-day events
+  }
+  // IANA identifier of the zone the event's wall-clock time belongs to.
+  // Empty only when kind is `date`.
+  string tz_id = 3;
+}
+
+// Carried verbatim from RFC 5545. The rule string is opaque to this contract.
+message Recurrence {
+  string rrule = 1;            // e.g. "FREQ=WEEKLY;BYDAY=TU;COUNT=10"
+  string tz_id = 2;            // zone used to expand the set
+  DstPolicy dst_policy = 3;
+}
+
+// A fixed instant reported by a server clock. Clients store the offset, not the time:
+// a normal application cannot change the system clock.
+message TimeSyncResult {
+  google.protobuf.Timestamp server_now = 1;
+  int64 round_trip_ms = 2;
+  string tzdb_version = 3;     // lets the client detect rule divergence
+}
+
+// ---------------------------------------------------------------------------
+// Environment / device shadow
+// ---------------------------------------------------------------------------
+
+enum ThemeMode {
+  THEME_MODE_UNSPECIFIED = 0;
+  THEME_MODE_LIGHT = 1;
+  THEME_MODE_DARK = 2;
+  THEME_MODE_SYSTEM = 3;
+}
+
+enum UnitSystem {
+  UNIT_SYSTEM_UNSPECIFIED = 0;
+  UNIT_SYSTEM_METRIC = 1;
+  UNIT_SYSTEM_IMPERIAL = 2;
+}
+
+// Where the current reported value came from.
+enum StateSource {
+  STATE_SOURCE_UNSPECIFIED = 0;
+  STATE_SOURCE_USER_COMMAND = 1;  // a person asked for this; wins over auto-detection
+  STATE_SOURCE_DEVICE_AUTO = 2;   // detected on the device (e.g. OS zone changed)
+}
+
+// What the device can actually do. The phone renders options from this list;
+// it never invents a value the device cannot honour.
+message DeviceCapabilities {
+  ProtocolVersion protocol = 1;
+  repeated string locales = 2;
+  repeated string themes = 3;
+  repeated uint32 font_scale_steps = 4;   // discrete steps, not a continuous range
+  bool supports_rotation = 5;
+  uint32 min_window_dp = 6;
+  string tzdb_version = 7;
+  // Which scopes the device can apply. See chapter 01.
+  bool can_apply_system_zone = 8;
+  bool can_apply_system_locale = 9;
+  bool can_reboot = 10;
+}
+
+// Desired state, written by the user (via the phone). Not the truth about the device.
+message DeviceSettings {
+  uint64 revision = 1;
+  string tz_id = 2;
+  string locale = 3;
+  ThemeMode theme = 4;
+  uint32 font_scale_step = 5;
+  UnitSystem units = 6;
+  bool is_24h = 7;
+  string actor_id = 8;
+}
+
+// Reported state, written by the device. This is the truth.
+message DeviceState {
+  uint64 applied_revision = 1;
+  string tz_id = 2;          // app-level zone in effect
+  string system_tz_id = 3;   // what the OS currently says (may be changed by hand)
+  string locale = 4;
+  ThemeMode theme = 5;
+  uint32 font_scale_step = 6;
+  int64 reported_at_ms = 7;
+  StateSource source = 8;
+  string tzdb_version = 9;
+}
+
+enum ResultCode {
+  RESULT_CODE_UNSPECIFIED = 0;
+  RESULT_CODE_OK = 1;
+  RESULT_CODE_CONFLICT = 2;       // base_revision did not match; re-read and retry
+  RESULT_CODE_STALE = 3;          // desired revision is not newer than applied
+  RESULT_CODE_UNSUPPORTED = 4;    // device cannot honour the requested value or scope
+  RESULT_CODE_REJECTED = 5;       // policy or permission forbids it
+}
+
+// Optimistic concurrency. The device applies only when base_revision matches its
+// current applied_revision; otherwise the phone must re-read and re-apply.
+message SetSettings {
+  ProtocolVersion protocol = 1;
+  DeviceSettings desired = 2;
+  uint64 base_revision = 3;
+  string idempotency_key = 4;
+}
+
+message SettingsAck {
+  uint64 applied_revision = 1;
+  ResultCode code = 2;
+  string detail = 3;             // human-readable reason when not OK
+  DeviceState state = 4;         // state after the attempt, so the phone need not re-read
+}
+
+// ---------------------------------------------------------------------------
+// Units
+// ---------------------------------------------------------------------------
+
+enum Unit {
+  UNIT_UNSPECIFIED = 0;
+  UNIT_CELSIUS = 1;
+  UNIT_FAHRENHEIT = 2;
+  UNIT_CENTIMETER = 3;
+  UNIT_INCH = 4;
+  UNIT_KILOMETER = 5;
+  UNIT_MILE = 6;
+}
+
+// A quantity that is never allowed to travel as a bare number.
+message UnitValue {
+  double value = 1;
+  Unit unit = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Rules that are deliberately NOT modelled here
+// ---------------------------------------------------------------------------
+//
+// - RRULE internals. BYSETPOS, BYDAY, month-end rules and DST interaction are not
+//   expressible as a small message without changing their meaning. Keep the string.
+// - Calendar-relative durations ("P1M"). google.protobuf.Duration is a fixed number
+//   of seconds and will be wrong for months. If needed, define a separate message.
+// - Theme, font scale and orientation as cross-layer concepts. They are device-local
+//   rendering concerns; only the user-controlled subset belongs in DeviceSettings.
+// - Permission grants and audit records. They are v1 additions; see chapter 05.

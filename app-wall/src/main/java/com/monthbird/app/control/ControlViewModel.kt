@@ -578,10 +578,13 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             _occurrencesLoading.value = true
             try {
                 val path = occurrencesPath(from, to, zone)
-                val text = runCatching {
-                    execute(client, device, endpoint.baseUrl, "GET", path)
+                val bytes = runCatching {
+                    execute(
+                        client, device, endpoint.baseUrl, "GET", path,
+                        accept = OccurrencePage.PROTOBUF,
+                    )
                 }.getOrNull() ?: return@launch
-                val page = OccurrencePage.parse(text) ?: return@launch
+                val page = OccurrencePage.parse(bytes) ?: return@launch
                 pageCache.put(
                     OccurrencePageKey(
                         wallKey, page.revision, page.algo, page.zone, page.from, page.to,
@@ -617,13 +620,14 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             if (!pageInFlight.add(flight)) continue
             viewModelScope.launch(Dispatchers.IO) {
                 try {
-                    val text = runCatching {
+                    val bytes = runCatching {
                         execute(
                             client, device, endpoint.baseUrl, "GET",
                             occurrencesPath(from, to, zone),
+                            accept = OccurrencePage.PROTOBUF,
                         )
                     }.getOrNull() ?: return@launch
-                    val page = OccurrencePage.parse(text) ?: return@launch
+                    val page = OccurrencePage.parse(bytes) ?: return@launch
                     pageCache.put(
                         OccurrencePageKey(
                             wallKey, page.revision, page.algo, page.zone, page.from, page.to,
@@ -657,7 +661,12 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             val active = _endpoint.value
             val hit = active?.let { endpoint ->
                 runCatching {
-                    ProbeHit(endpoint, JSONObject(execute(client, device, endpoint.baseUrl, "GET", "/status")))
+                    ProbeHit(
+                        endpoint,
+                        JSONObject(
+                            executeText(client, device, endpoint.baseUrl, "GET", "/status")
+                        ),
+                    )
                 }.getOrNull()
             } ?: resolve(device)
             if (hit == null) {
@@ -695,7 +704,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     if (winner.isCompleted) return@launch
                 }
                 val body = runCatching {
-                    JSONObject(execute(probeClient, device, endpoint.baseUrl, "GET", "/status"))
+                    JSONObject(
+                        executeText(probeClient, device, endpoint.baseUrl, "GET", "/status")
+                    )
                 }.getOrNull()
                 if (body != null) winner.complete(ProbeHit(endpoint, body))
             }
@@ -924,7 +935,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 if (_selected.value?.host != device.host || _selected.value?.port != device.port) break
                 val rev = _status.value?.revision ?: break
                 val text = runCatching {
-                    execute(client, device, endpoint.baseUrl, "GET", "/live?since=$rev&wait=8")
+                    executeText(
+                        client, device, endpoint.baseUrl, "GET", "/live?since=$rev&wait=8",
+                    )
                 }.getOrNull()
                 if (text == null) {
                     delay(2_500)
@@ -1225,7 +1238,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         path: String,
         body: ByteArray = ByteArray(0),
         contentType: MediaType = jsonType,
-    ): String {
+        accept: String = "application/json",
+    ): ByteArray {
         val builder = Request.Builder().url("$baseUrl$path")
         // Query params (since/wait) are pagination hints; sign/seal the path.
         val signedPath = path.substringBefore('?')
@@ -1266,39 +1280,60 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             builder.addHeader("X-MB-SIG", signed.signature)
             if (sealable) builder.addHeader(com.monthbird.app.pairing.SealedEnvelope.HEADER, "1")
         }
+        builder.header("Accept", accept)
         if (method == "GET") {
             builder.get()
         } else {
             builder.method(method, wireBody.toRequestBody(contentType))
         }
         http.newCall(builder.build()).execute().use { resp ->
-            val rawText = resp.body?.string() ?: ""
+            // Read bytes, not text: a page may be protobuf, and decoding a
+            // binary body to a String corrupts it irreversibly.
+            val raw = resp.body?.bytes() ?: ByteArray(0)
             // Error bodies are sealed and signed too, so open and verify them
             // before deciding: a 409 carries the revision the caller must see.
-            val text = if (
+            val plain = if (
                 identity != null && fingerprint != null &&
                 resp.header(com.monthbird.app.pairing.SealedEnvelope.HEADER) == "1"
             ) {
-                val cipher = com.monthbird.app.pairing.SealedEnvelope.ciphertext(rawText)
+                val cipher = com.monthbird.app.pairing.SealedEnvelope
+                    .ciphertext(String(raw, Charsets.UTF_8))
                     ?: error("sealed response malformed")
                 identity.open(
                     cipher,
                     com.monthbird.app.pairing.SealedEnvelope
                         .responseContext(method, signedPath, fingerprint),
-                )?.toString(Charsets.UTF_8) ?: error("cannot open sealed response")
-            } else rawText
-            if (device.paired && !verifyWallSignature(device, resp, text, nonce.orEmpty())) {
+                ) ?: error("cannot open sealed response")
+            } else raw
+            if (device.paired && !verifyWallSignature(device, resp, plain, nonce.orEmpty())) {
                 error("wall signature invalid")
             }
-            if (!resp.isSuccessful) throw HttpFailure(resp.code, text)
-            return text
+            if (!resp.isSuccessful) {
+                throw HttpFailure(resp.code, String(plain, Charsets.UTF_8))
+            }
+            return plain
         }
     }
+
+    /** Text response for the many endpoints that are still JSON documents. */
+    private suspend fun executeText(
+        http: OkHttpClient,
+        device: WallDevice,
+        baseUrl: String,
+        method: String,
+        path: String,
+        body: ByteArray = ByteArray(0),
+        contentType: MediaType = jsonType,
+        accept: String = "application/json",
+    ): String = String(
+        execute(http, device, baseUrl, method, path, body, contentType, accept),
+        Charsets.UTF_8,
+    )
 
     private fun verifyWallSignature(
         device: WallDevice,
         response: okhttp3.Response,
-        bodyText: String,
+        body: ByteArray,
         requestNonce: String,
     ): Boolean {
         val signKey = device.wallSignKey ?: return true
@@ -1307,7 +1342,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         val signature = response.header("X-MB-WALL-SIG") ?: return false
         val now = System.currentTimeMillis() / 1000
         if (!com.monthbird.app.pairing.RequestAuth.isFresh(timestamp, now)) return false
-        val digest = com.monthbird.app.pairing.RequestAuth.bodyHash(bodyText.toByteArray(Charsets.UTF_8))
+        val digest = com.monthbird.app.pairing.RequestAuth.bodyHash(body)
         val payload = "$timestamp\n$requestNonce\n$digest".toByteArray(Charsets.UTF_8)
         val bytes = runCatching { java.util.Base64.getUrlDecoder().decode(signature) }.getOrNull()
             ?: return false

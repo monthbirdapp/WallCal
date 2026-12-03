@@ -1,0 +1,250 @@
+// Device Calendar Core — hub API contract, v0.
+//
+// Shapes for the HTTP surface a hub exposes to displays and controllers:
+// occurrence pages, the calendar tree, grants, sync deltas and write acks.
+//
+// Same conventions as device_calendar_core.proto:
+//   - Zones are IANA identifiers, never offsets.
+//   - Instants are UTC; calendar dates are zone-less. Different types.
+//   - Every mutable aggregate carries a monotonically increasing `revision`.
+//   - Every write carries `actor_id` and an `op_id` for idempotency.
+//
+// Encoding: this schema is the contract. The hub serves binary protobuf by
+// default and derives the JSON form with the standard protobuf JSON mapping
+// (JsonFormat) — it never hand-writes a parallel JSON schema. One request uses
+// one encoding: a client that asks for protobuf gets protobuf back.
+
+syntax = "proto3";
+
+package dcc.v0;
+
+import "google/protobuf/timestamp.proto";
+import "contract/v0/device_calendar_core.proto";
+
+// ---------------------------------------------------------------------------
+// Occurrence pages
+// ---------------------------------------------------------------------------
+
+// One already-expanded occurrence. Expansion is a pure function of
+// (events, zone, window, algorithm version), so a page is cacheable by
+// revision and never recomputed by a display that already holds it.
+//
+// `day` and the instants are both carried on purpose. The instants are the
+// resolved truth (an autumn fall-back hour occurs twice and a wall-clock
+// offset cannot distinguish the two); `day` is what the renderer groups by and
+// saves every client from re-deriving it.
+message Occurrence {
+  string uid = 1;            // stable per event; occurrence identity = uid + day + start
+  string title = 2;
+  CalendarDate day = 3;      // display-zone calendar date
+  bool all_day = 4;
+
+  // Absolute UTC instants. Unset for all-day events.
+  google.protobuf.Timestamp start = 5;
+  google.protobuf.Timestamp end = 6;
+
+  // Zone the wall-clock time was authored in. Empty for all-day events.
+  string zone = 7;
+
+  // Colour/source index on this wall. Assigned at construction, never parsed
+  // from text; two members sharing an index would merge into one column.
+  int32 feed = 8;
+
+  // Set when the occurrence came from a locally-created event rather than ICS.
+  string local_id = 9;
+  string local_kind = 10;    // EVENT | BIRTHDAY | ANNIVERSARY
+
+  string description = 11;
+  string location = 12;
+}
+
+// A window of occurrences with the revision it was expanded from.
+message OccurrencePage {
+  int64 revision = 1;        // hub revision this page reflects
+  int32 algo = 2;            // expansion algorithm version; a mismatch invalidates the page
+  string zone = 3;           // display zone the page was expanded in
+  CalendarDate from = 4;     // inclusive
+  CalendarDate to = 5;       // inclusive
+  repeated Occurrence occurrences = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Calendar tree and grants
+// ---------------------------------------------------------------------------
+
+enum CalendarKind {
+  CALENDAR_KIND_UNSPECIFIED = 0;
+  CALENDAR_KIND_LOCAL = 1;
+  CALENDAR_KIND_ICS = 2;
+  // CALENDAR_KIND_CALDAV = 3;  reserved
+}
+
+enum CalendarState {
+  CALENDAR_STATE_UNSPECIFIED = 0;
+  CALENDAR_STATE_ISOLATED = 1;  // created but not bound to a tree
+  CALENDAR_STATE_MAIN = 2;      // owned by a user
+  CALENDAR_STATE_CHILD = 3;     // bound into a MAIN calendar, read-only
+}
+
+enum CalendarAccess {
+  CALENDAR_ACCESS_UNSPECIFIED = 0;
+  CALENDAR_ACCESS_READ = 1;
+  CALENDAR_ACCESS_EDIT = 2;
+  CALENDAR_ACCESS_ADMIN = 3;
+  CALENDAR_ACCESS_OWNER = 4;
+}
+
+// One node of the calendar tree. Depth is at most 2: a CHILD calendar cannot
+// itself have children.
+message CalendarNode {
+  string id = 1;
+  string name = 2;
+  CalendarKind kind = 3;
+  CalendarState state = 4;
+  string parent_id = 5;      // set only for CHILD
+  string source_key = 6;     // stable source identity; unique per hub
+  string url = 7;            // ICS only; a bearer secret, see `url_redacted`
+  string owner_fp = 8;       // empty for the family root
+
+  // Whether this calendar is published to displays. The family root is always
+  // true; a CHILD follows its parent; only a MAIN node's own flag matters.
+  // Visibility is not a grant: it answers "may the room see this", while a
+  // grant answers "may this principal change it".
+  bool on_wall = 9;
+
+  int32 color_index = 10;
+  int64 created_at = 11;
+  int64 updated_at = 12;
+  bool deleted = 13;
+
+  // Effective access for the calling principal, after capping by wall role.
+  CalendarAccess access = 14;
+
+  // True when `url` was withheld because the caller is neither owner nor
+  // admin. An empty url with this false means the calendar simply has none.
+  bool url_redacted = 15;
+}
+
+message CalendarGrant {
+  string calendar_id = 1;
+  string grantee_fp = 2;
+  CalendarAccess access = 3;
+  string granted_by = 4;
+  int64 created_at = 5;
+}
+
+message CalendarList {
+  int64 revision = 1;
+  repeated CalendarNode calendars = 2;
+  repeated CalendarGrant grants = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Sync
+// ---------------------------------------------------------------------------
+
+// A journal entry: what changed, not the changed entity. Clients fetch the
+// entity by id, which keeps the delta small and the journal fixed-size.
+message JournalChange {
+  int64 rev = 1;
+  string op_id = 2;
+  string actor_fp = 3;
+  string type = 4;          // event | calendar | settings | controller | message
+  string entity_id = 5;
+  string action = 6;        // add | update | delete | bind | visibility | role
+  int64 timestamp = 7;
+}
+
+message SyncDelta {
+  int64 revision = 1;
+  // The caller's `since` predates the retained journal; it must fetch a full
+  // snapshot instead of trying to replay.
+  bool snapshot_required = 2;
+  repeated JournalChange changes = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
+
+// Every mutation carries these. `op_id` makes a retry idempotent: a repeat
+// returns the revision the first attempt produced and applies nothing.
+// `base_rev` is optional optimistic concurrency: when non-zero and stale the
+// hub refuses with a conflict and the current revision.
+message WriteContext {
+  string op_id = 1;
+  int64 base_rev = 2;
+  string actor_fp = 3;
+}
+
+message WriteAck {
+  bool ok = 1;
+  int64 revision = 2;
+  string error = 3;          // empty on success
+  string op_id = 4;          // echo so a client can retire a queued op
+}
+
+// Locally-created event. Times are wall-clock minutes in the display zone on
+// purpose: a birthday must stay on its date when the zone changes, which an
+// instant alone cannot express.
+message LocalEventWrite {
+  WriteContext context = 1;
+  string id = 2;             // empty means create
+  string title = 3;
+  string kind = 4;           // EVENT | BIRTHDAY | ANNIVERSARY
+  CalendarDate date = 5;
+  bool all_day = 6;
+  int32 start_minute = 7;    // 0..1439, ignored when all_day
+  int32 duration_minutes = 8;
+  bool yearly = 9;
+  int32 color_index = 10;
+  string note = 11;
+  string calendar_id = 12;
+}
+
+message EventRemove {
+  WriteContext context = 1;
+  string id = 2;
+}
+
+// Toggle a calendar between "on the wall" and "owner only". The root calendar
+// is always on the wall and rejects this; a CHILD follows its parent.
+message CalendarVisibilityWrite {
+  WriteContext context = 1;
+  string id = 2;
+  bool on_wall = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+// Returned with a non-2xx status. Codes are stable; messages are for humans.
+enum HubErrorCode {
+  HUB_ERROR_UNSPECIFIED = 0;
+  HUB_ERROR_BAD_REQUEST = 1;
+  HUB_ERROR_UNAUTHORIZED = 2;
+  HUB_ERROR_FORBIDDEN = 3;
+  HUB_ERROR_NOT_FOUND = 4;
+  HUB_ERROR_CONFLICT = 5;          // stale base_rev; `revision` carries current
+  HUB_ERROR_UNSUPPORTED_ENCODING = 6;
+  HUB_ERROR_DECODE_FAILED = 7;     // never silently fall back to another encoding
+}
+
+message HubError {
+  HubErrorCode code = 1;
+  string message = 2;
+  int64 revision = 3;   // set on conflict
+}
+
+// ---------------------------------------------------------------------------
+// Not modelled here, on purpose
+// ---------------------------------------------------------------------------
+//
+// - Transport framing: sealing, compression and signatures live below this
+//   schema. A page is encrypted and gzipped as bytes; it is never re-encoded
+//   to JSON for the wire just because the payload is compressible.
+// - The full /status snapshot: displays get occurrence pages and the calendar
+//   list, controllers get what they render. A monolithic snapshot message
+//   would freeze every screen's needs into one contract.
+// - Photo and avatar uploads: binary blobs, not messages.

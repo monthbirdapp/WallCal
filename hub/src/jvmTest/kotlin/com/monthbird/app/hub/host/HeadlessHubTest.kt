@@ -61,7 +61,12 @@ class HeadlessHubTest {
     fun servesOccurrencePageForAMonth() {
         val (code, body) = get("/occurrences?from=2026-12-01&to=2026-12-31")
         assertEquals(200, code, "occurrence page answered: $body")
-        assertTrue(body.has("revision"), "every page carries the revision it was built at")
+        // An empty hub is at revision 0, and proto3 omits zero-valued scalars,
+        // so `revision` is absent exactly until the first write. What must be
+        // present is the window the page was built for.
+        assertTrue(body.has("from") && body.has("to"), "page states its window: $body")
+        // CalendarDate is an object in the standard JSON mapping, not a string.
+        assertEquals(2026, body.getJSONObject("from").getInt("year"))
     }
 
     @Test

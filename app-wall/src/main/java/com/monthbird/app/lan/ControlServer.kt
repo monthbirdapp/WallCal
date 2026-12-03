@@ -66,8 +66,9 @@ class ControlServer(
         )
         val response = newFixedLengthResponse(
             statusOf(result.status),
-            "application/json",
-            result.body,
+            result.contentType,
+            result.body.inputStream(),
+            result.body.size.toLong(),
         )
         result.headers.forEach { (k, v) -> response.addHeader(k, v) }
         return response

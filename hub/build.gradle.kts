@@ -64,10 +64,13 @@ kotlin {
         val jvmMain by getting {
             dependsOn(jvmCommonMain)
             dependencies {
-                // Bundled SQLite: does not rely on the host's libsqlite. Ships
-                // linux_x64, linux_arm64, osx_x64, osx_arm64, windows_x64 only —
-                // no 32-bit x86 and no MIPS, which is why the router tier cannot
-                // use this and needs a native implementation instead.
+                // Bundled SQLite for the desktop JVM host: does not rely on the
+                // host's libsqlite. Ships linux_x64, linux_arm64, osx_x64,
+                // osx_arm64, windows_x64 only — no 32-bit x86, no 32-bit ARM, no
+                // MIPS. That is a limit on *JVM hosts*, not on Android: Android
+                // uses sqlite-framework (the system libsqlite.so) and has no
+                // native library in the APK at all, so 32-bit Android devices
+                // run the hub fine (measured on RK3326 / armeabi-v7a).
                 implementation("androidx.sqlite:sqlite-bundled:2.5.1")
             }
         }

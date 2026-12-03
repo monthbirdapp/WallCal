@@ -102,3 +102,24 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.generateKotlin", "true")
 }
+
+/**
+ * Runs the headless hub on this machine.
+ *
+ * This is the replacement for the old `testdata/serve_status.sh` fixture: a
+ * hand-written status document could only ever describe the protocol, so it
+ * drifted the moment a field changed. The real hub speaks the same schema the
+ * app does, so a controller pointed at it exercises the actual code.
+ *
+ *   ./gradlew :hub:hubRun -PhubArgs="build/hub-data 8734"
+ */
+tasks.register<JavaExec>("hubRun") {
+    group = "application"
+    description = "Serve the LAN protocol without Android (default: build/hub-data 8734)"
+    mainClass.set("com.monthbird.app.hub.host.HeadlessHub")
+    val jvmMain = kotlin.jvm().compilations.getByName("main")
+    classpath(jvmMain.output.allOutputs, jvmMain.runtimeDependencyFiles)
+    args = (project.findProperty("hubArgs") as String?)
+        ?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }
+        ?: emptyList()
+}

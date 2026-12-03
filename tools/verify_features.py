@@ -33,6 +33,11 @@ LAN_DIRS = [
     JAVA / "lan",
     ROOT / "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan",
 ]
+# Since the protobuf migration a setting is no longer a string literal in a
+# route: it is a field of the published contract, and the routes only build and
+# read those messages. A protocol key is therefore satisfied by the schema OR by
+# the route layer (paths, and anything the schema cannot express).
+CONTRACT = ROOT / "contract/proto/contract/v0/hub_api.proto"
 
 SURFACES = {"wall", "controller"}
 INPUTS = {"touch", "dpad", "remote"}
@@ -52,6 +57,7 @@ def main():
         for d in LAN_DIRS
         for p in sorted(d.glob("*.kt"))
     )
+    contract_src = CONTRACT.read_text(encoding="utf-8")
 
     errors = []
     warnings = []
@@ -80,10 +86,15 @@ def main():
             if s not in zh:
                 errors.append(f"{fid}: string '{s}' missing in values-zh/strings.xml")
         for key in f.get("protocol", []):
-            # Protocol keys appear as .put("key" / desired.has("key"), or as
-            # a route path ("/settings", "/refresh", "/message").
-            if f'"{key}"' not in server_src and f'"/{key}"' not in server_src:
-                errors.append(f"{fid}: protocol key '{key}' not found in the LAN layer")
+            # A protocol key is a route path ("/settings") or a field of the
+            # contract. Anything else would be a key the hub cannot read.
+            if f'"/{key}"' in server_src:
+                continue
+            if re.search(rf"\b{re.escape(key)}\s*=\s*\d+\s*;", contract_src):
+                continue
+            errors.append(
+                f"{fid}: protocol key '{key}' is neither a route nor a contract field"
+            )
 
         has_spec = any(k in f for k in ("acceptance", "platforms", "tests"))
         if has_spec:

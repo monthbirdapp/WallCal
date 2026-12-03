@@ -2,10 +2,9 @@ package com.monthbird.app.hub.lan
 
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
+import dcc.v0.HubApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * The people paired with this hub: their profiles, roles and removal.
@@ -26,33 +25,35 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
             ctx.store.ensureMemberProfilesMigrated()
             ctx.store.memberProfiles()
         }.associateBy { it.fingerprint }
-        val arr = JSONArray()
+        val list = HubApi.ControllerListResponse.newBuilder().setOk(true)
         controllers.forEach { c ->
-            arr.put(LanJson.member(profiles[c.fingerprint] ?: LanJson.fallbackProfile(c), c.role))
+            list.addControllers(
+                WireMap.member(profiles[c.fingerprint] ?: WireMap.fallbackProfile(c), c.role)
+            )
         }
-        return json(LanResponse.OK, JSONObject().put("ok", true).put("controllers", arr))
+        return respond(list.build())
     }
 
-    fun updateProfile(body: JSONObject): LanResponse {
+    fun updateProfile(request: HubApi.ProfileWrite): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
-        return withGate(body) { opId ->
+        return withGate(request.context) { opId ->
             val current = runBlocking { ctx.store.memberProfile(actor.fingerprint) }
                 ?: MemberProfile(
                     fingerprint = actor.fingerprint,
                     displayName = actor.controllerName.ifBlank { "Member" },
                 )
-            val name = if (body.has("display_name")) {
-                body.optString("display_name").trim().take(MemberProfile.MAX_NAME)
+            val name = if (request.hasDisplayName()) {
+                request.displayName.trim().take(MemberProfile.MAX_NAME)
                     .ifEmpty { current.displayName }
             } else current.displayName
-            val avatar = if (body.has("avatar")) {
-                body.optString("avatar").trim().take(MemberProfile.MAX_AVATAR)
+            val avatar = if (request.hasAvatar()) {
+                request.avatar.trim().take(MemberProfile.MAX_AVATAR)
             } else current.avatar
-            val familyRole = if (body.has("family_role")) {
-                body.optString("family_role").trim().take(MemberProfile.MAX_ROLE)
+            val familyRole = if (request.hasFamilyRole()) {
+                request.familyRole.trim().take(MemberProfile.MAX_ROLE)
             } else current.familyRole
-            val color = if (body.has("color_index")) {
-                val raw = body.optInt("color_index", -1)
+            val color = if (request.hasColorIndex()) {
+                val raw = request.colorIndex
                 if (raw !in 0 until MemberProfile.COLOR_COUNT) {
                     return@withGate badRequest(
                         "color_index must be 0..${MemberProfile.COLOR_COUNT - 1}"
@@ -80,9 +81,11 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
                 if (color != current.colorIndex) recolorSubscriptions(actor.fingerprint, color)
             }
             ctx.bump(type = "profile", entityId = actor.fingerprint, opId = opId)
-            json(
-                LanResponse.OK,
-                JSONObject().put("ok", true).put("profile", profile.toJson()),
+            respond(
+                HubApi.ProfileResponse.newBuilder()
+                    .setOk(true)
+                    .setProfile(WireMap.member(profile, currentRole()))
+                    .build(),
             )
         }
     }
@@ -98,29 +101,31 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
         )
     }
 
-    fun renameDevice(body: JSONObject): LanResponse {
-        val name = body.optString("name").trim().take(32)
+    fun renameDevice(request: HubApi.DeviceRenameRequest): LanResponse {
+        val name = request.name.trim().take(32)
         if (name.isEmpty()) return badRequest("name required")
-        return withGate(body) { opId ->
+        return withGate(request.context) { opId ->
             runBlocking { ctx.store.setDeviceName(name) }
             ctx.bump(type = "device", entityId = "name", opId = opId)
-            json(
-                LanResponse.OK,
-                JSONObject().put("ok", true).put("device_name", name),
+            respond(
+                HubApi.DeviceNameResponse.newBuilder()
+                    .setOk(true)
+                    .setDeviceName(name)
+                    .build(),
             )
         }
     }
 
-    fun setRole(body: JSONObject): LanResponse {
-        return withGate(body) { opId ->
-            val fingerprint = body.optString("fingerprint").trim()
-            val raw = body.optString("role").trim()
-            if (fingerprint.isEmpty() || raw.isEmpty()) {
+    fun setRole(request: HubApi.RoleWrite): LanResponse {
+        return withGate(request.context) { opId ->
+            val fingerprint = request.fingerprint.trim()
+            if (fingerprint.isEmpty()) {
                 return@withGate badRequest("fingerprint and role required")
             }
-            val role = ControllerRole.entries
-                .firstOrNull { it.name.equals(raw, ignoreCase = true) }
-                ?: return@withGate badRequest("unknown role")
+            if (request.role == HubApi.ControllerRole.CONTROLLER_ROLE_UNSPECIFIED) {
+                return@withGate badRequest("fingerprint and role required")
+            }
+            val role = WireMap.roleOf(request.role)
 
             val actor = caller()
             val actorRole = currentRole()
@@ -149,13 +154,13 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
                 runBlocking { ctx.store.setControllerRole(fingerprint, role) }
             }
             ctx.bump(type = "controller", entityId = fingerprint, action = "role", opId = opId)
-            okRevision()
+            ack()
         }
     }
 
-    fun remove(body: JSONObject): LanResponse {
-        return withGate(body) { opId ->
-            val fingerprint = body.optString("fingerprint").trim()
+    fun remove(request: HubApi.ControllerRemoveRequest): LanResponse {
+        return withGate(request.context) { opId ->
+            val fingerprint = request.fingerprint.trim()
             if (fingerprint.isEmpty()) return@withGate badRequest("fingerprint required")
             val actor = caller()
             val actorRole = currentRole()
@@ -172,7 +177,7 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
             ctx.bump(
                 type = "controller", entityId = fingerprint, action = "remove", opId = opId,
             )
-            okRevision()
+            ack()
         }
     }
 }

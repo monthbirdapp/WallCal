@@ -32,6 +32,143 @@ object ProtoJson {
     fun print(message: Message, emitDefaults: Boolean = false): String =
         encode(message, emitDefaults).toString()
 
+    /**
+     * The name a field carries on the wire.
+     *
+     * The proto field name (`display_name`), not protobuf's camelCase JSON
+     * alias. The hub's JSON has always been snake_case, and the published
+     * contract's own examples use it; switching would break every existing
+     * reader to gain nothing. The alias is still accepted on input, so a
+     * document written by a generic protobuf JSON tool also parses.
+     */
+    private fun jsonKey(field: Descriptors.FieldDescriptor): String = field.name
+
+    /**
+     * The wire spelling of an enum value.
+     *
+     * `CALENDAR_KIND_LOCAL` becomes `local`: strip the type prefix the proto
+     * style requires, keep the rest. The JSON this replaces used exactly these
+     * lowercase names, and they are part of the deployed wire format.
+     */
+    private fun enumWireName(value: Descriptors.EnumValueDescriptor): String {
+        val name = value.name
+        if (name.endsWith("_UNSPECIFIED")) return ""
+        val typePrefix = value.type.name
+            .replace(Regex("([a-z0-9])([A-Z])"), "$1_$2")
+            .uppercase()
+        val stripped = if (name.startsWith(typePrefix + "_")) {
+            name.removePrefix(typePrefix + "_")
+        } else {
+            // Enum without a type prefix (e.g. ViewMode -> VIEW_MODE_MONTH
+            // still has one; this is the fallback for hand-written enums).
+            name
+        }
+        return stripped.lowercase()
+    }
+
+    /**
+     * Parses a JSON document into [builder], the inverse of [print].
+     *
+     * Also descriptor-driven, so accepting JSON does not reintroduce a
+     * hand-written shape: a field the schema does not declare is ignored the
+     * same way a protobuf decoder ignores an unknown field.
+     */
+    fun merge(json: String, builder: Message.Builder) {
+        applyObject(JSONObject(json), builder, "")
+    }
+
+    private fun applyObject(source: JSONObject, builder: Message.Builder, path: String) {
+        val descriptor = builder.descriptorForType
+        for (field in descriptor.fields) {
+            val key = jsonKey(field)
+            val present = if (source.has(key)) key else field.jsonName
+            if (!source.has(present)) continue
+            val raw = source.get(present)
+            if (raw == JSONObject.NULL) continue
+            try {
+                if (field.isRepeated) {
+                    val array = source.getJSONArray(present)
+                    for (i in 0 until array.length()) {
+                        builder.addRepeatedField(field, scalar(field, array.get(i), path))
+                    }
+                } else {
+                    builder.setField(field, scalar(field, raw, path))
+                }
+            } catch (e: Exception) {
+                throw IllegalArgumentException(
+                    "field $path$key: ${e.message ?: "cannot parse"}", e,
+                )
+            }
+        }
+    }
+
+    private fun scalar(
+        field: Descriptors.FieldDescriptor,
+        raw: Any,
+        path: String,
+    ): Any = when (field.javaType) {
+        Descriptors.FieldDescriptor.JavaType.INT -> when (raw) {
+            is Number -> raw.toInt()
+            is String -> raw.toInt()
+            else -> error("expected a number")
+        }
+        Descriptors.FieldDescriptor.JavaType.LONG -> when (raw) {
+            is Number -> raw.toLong()
+            // int64 arrives as a string, per the mapping's precision rule.
+            is String -> raw.toLong()
+            else -> error("expected a number or numeric string")
+        }
+        Descriptors.FieldDescriptor.JavaType.FLOAT -> when (raw) {
+            is Number -> raw.toFloat()
+            is String -> raw.toFloat()
+            else -> error("expected a number")
+        }
+        Descriptors.FieldDescriptor.JavaType.DOUBLE -> when (raw) {
+            is Number -> raw.toDouble()
+            is String -> raw.toDouble()
+            else -> error("expected a number")
+        }
+        Descriptors.FieldDescriptor.JavaType.BOOLEAN -> when (raw) {
+            is Boolean -> raw
+            is String -> raw.equals("true", ignoreCase = true)
+            else -> error("expected a boolean")
+        }
+        Descriptors.FieldDescriptor.JavaType.STRING -> raw.toString()
+        Descriptors.FieldDescriptor.JavaType.BYTE_STRING ->
+            ByteString.copyFrom(java.util.Base64.getDecoder().decode(raw.toString()))
+        Descriptors.FieldDescriptor.JavaType.ENUM -> {
+            val text = raw.toString()
+            // Accept the wire spelling (local), the schema spelling
+            // (CALENDAR_KIND_LOCAL) and the bare name (LOCAL).
+            val value = field.enumType.findValueByName(text.uppercase())
+                ?: field.enumType.values.firstOrNull {
+                    enumWireName(it) == text.lowercase()
+                }
+                ?: field.enumType.findValueByNumber(
+                    runCatching { text.toInt() }.getOrElse { -1 },
+                )
+                ?: error("unknown enum value $text")
+            value
+        }
+        Descriptors.FieldDescriptor.JavaType.MESSAGE -> {
+            val nested = com.google.protobuf.DynamicMessage.newBuilder(field.messageType)
+            when (field.messageType.fullName) {
+                "google.protobuf.Timestamp" -> {
+                    val text = raw.toString()
+                    val instant = java.time.Instant.parse(text)
+                    nested.setField(
+                        field.messageType.findFieldByName("seconds"), instant.epochSecond,
+                    )
+                    nested.setField(
+                        field.messageType.findFieldByName("nanos"), instant.nano,
+                    )
+                }
+                else -> applyObject(raw as JSONObject, nested, "$path${jsonKey(field)}.")
+            }
+            nested.build()
+        }
+    }
+
     private fun encode(message: Message, emitDefaults: Boolean): JSONObject {
         val out = JSONObject()
         for (field in message.descriptorForType.fields) {
@@ -42,11 +179,11 @@ object ProtoJson {
                 for (i in 0 until count) {
                     array.put(value(field, message.getRepeatedField(field, i)))
                 }
-                out.put(field.jsonName, array)
+                out.put(jsonKey(field), array)
                 continue
             }
             if (!message.hasField(field)) continue
-            out.put(field.jsonName, value(field, message.getField(field)))
+            out.put(jsonKey(field), value(field, message.getField(field)))
         }
         return out
     }
@@ -63,7 +200,8 @@ object ProtoJson {
         Descriptors.FieldDescriptor.JavaType.STRING -> raw
         Descriptors.FieldDescriptor.JavaType.BYTE_STRING ->
             java.util.Base64.getEncoder().encodeToString((raw as ByteString).toByteArray())
-        Descriptors.FieldDescriptor.JavaType.ENUM -> (raw as Descriptors.EnumValueDescriptor).name
+        Descriptors.FieldDescriptor.JavaType.ENUM ->
+            enumWireName((raw as Descriptors.EnumValueDescriptor))
         Descriptors.FieldDescriptor.JavaType.MESSAGE -> {
             val message = raw as Message
             when (message.descriptorForType.fullName) {

@@ -6,7 +6,6 @@ import com.monthbird.app.pairing.RequestAuth
 import com.monthbird.app.pairing.SealedEnvelope
 import com.monthbird.app.pairing.SignedRequest
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -45,16 +44,26 @@ class HubRequestHandler(
         params: Map<String, String> = emptyMap(),
     ): HandledResponse {
         val path = pathRaw.trimEnd('/')
-        ctx.caller = null
-        ctx.body = ""
-        ctx.rawBody = ByteArray(0)
+        // One state per request, scoped to this thread: a long poll must not be
+        // able to have its caller or encoding replaced by another request.
+        ctx.beginRequest(
+            caller = null,
+            // Recorded before authentication: an unpaired caller's encoding
+            // preference is as real as a paired one's, and a refused request
+            // must still answer in a shape the caller can read.
+            accept = headers["accept"].orEmpty(),
+            rawBody = ByteArray(0),
+        )
         try {
             if (rawBody.size > MAX_BODY_BYTES) {
                 return fail(LanResponse.BAD_REQUEST, "body too large")
             }
             val text = String(rawBody, Charsets.UTF_8)
             val sealedRequest = text.isNotEmpty() && SealedEnvelope.isEnvelope(text)
-            var body = text
+            // The plaintext is bytes, not text: a sealed body is a protobuf
+            // message as often as it is JSON, and decoding it to a String first
+            // would mangle every byte above 0x7F.
+            var body = rawBody
             if (sealedRequest) {
                 val fingerprint = headers["x-mb-fp"]
                 if (fingerprint.isNullOrBlank()) {
@@ -63,17 +72,15 @@ class HubRequestHandler(
                 val cipher = SealedEnvelope.ciphertext(text)
                     ?: return fail(LanResponse.BAD_REQUEST, "malformed sealed body")
                 val identity = runBlocking { ctx.store.identity() }
-                val plain = identity.open(
+                body = identity.open(
                     cipher,
                     SealedEnvelope.requestContext(method, path, fingerprint),
                 ) ?: return fail(LanResponse.BAD_REQUEST, "cannot unseal request")
-                body = String(plain, Charsets.UTF_8)
             }
             val wantsSealed = sealedRequest || headers[SealedEnvelope.HEADER] == "1"
-            ctx.rawBody = if (sealedRequest) body.toByteArray(Charsets.UTF_8) else rawBody
+            ctx.setRawBody(body)
 
             val authFailure = checkAuth(method, path, rawBody, wantsSealed, headers)
-            ctx.body = body
             val result = authFailure ?: router.route(
                 method = method,
                 pathRaw = path,
@@ -83,15 +90,14 @@ class HubRequestHandler(
             return render(result)
         } catch (e: Exception) {
             return render(
-                LanResponse(
+                Wire.error(
                     LanResponse.INTERNAL_ERROR,
-                    JSONObject().put("error", e.message ?: "internal error").toString(),
+                    e.message ?: "internal error",
+                    protobuf = ctx.wantsProtobuf(),
                 )
             )
         } finally {
-            ctx.caller = null
-            ctx.body = ""
-            ctx.rawBody = ByteArray(0)
+            ctx.endRequest()
         }
     }
 
@@ -202,8 +208,8 @@ class HubRequestHandler(
     }
 
     private fun fail(status: Int, message: String): HandledResponse =
-        render(LanResponse(status, JSONObject().put("error", message).toString()))
+        render(Wire.error(status, message, protobuf = ctx.wantsProtobuf()))
 
     private fun unauthorized(message: String): LanResponse =
-        LanResponse(LanResponse.UNAUTHORIZED, JSONObject().put("error", message).toString())
+        Wire.error(LanResponse.UNAUTHORIZED, message, protobuf = ctx.wantsProtobuf())
 }

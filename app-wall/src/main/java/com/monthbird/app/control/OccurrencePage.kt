@@ -1,7 +1,6 @@
 package com.monthbird.app.control
 
 import com.monthbird.app.ics.Occurrence
-import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,29 +30,14 @@ data class OccurrencePage(
         /**
          * Decodes a page from the wire.
          *
-         * Protobuf when the body starts like a protobuf message, JSON otherwise.
-         * The fallback is compatibility, not redundancy: a hub built before
-         * protobuf existed still answers the old snake_case JSON, and a
-         * controller must not fail to draw a month because the peer is older.
-         * It reads that legacy shape specifically — a *current* hub's JSON is
-         * the schema projection, which the tests pin, not this parser.
+         * Protobuf only. There is one schema and one encoding for pages: a
+         * second reader for an old JSON shape would be exactly the kind of
+         * parallel definition this migration removed, and any hub new enough
+         * to answer a page is new enough to answer it as protobuf.
          */
         fun parse(bytes: ByteArray): OccurrencePage? = runCatching {
-            if (looksLikeProtobuf(bytes)) parseProtobuf(bytes) else parseLegacyJson(bytes)
+            parseProtobuf(bytes)
         }.getOrNull()
-
-        fun parse(text: String): OccurrencePage? =
-            runCatching { parseLegacyJson(text.toByteArray(Charsets.UTF_8)) }.getOrNull()
-
-        /**
-         * A protobuf message starts with a field header byte; a JSON document
-         * starts with an opening brace or bracket. Whitespace is skipped because
-         * a JSON body may be pretty-printed.
-         */
-        private fun looksLikeProtobuf(bytes: ByteArray): Boolean {
-            val first = bytes.firstOrNull { !it.toInt().toChar().isWhitespace() } ?: return false
-            return first != '{'.code.toByte() && first != '['.code.toByte()
-        }
 
         private fun parseProtobuf(bytes: ByteArray): OccurrencePage {
             val page = dcc.v0.HubApi.OccurrencePage.parseFrom(bytes)
@@ -87,44 +71,6 @@ data class OccurrencePage(
 
         private fun date(d: dcc.v0.DeviceCalendarCore.CalendarDate): LocalDate =
             LocalDate.of(d.year, d.month, d.day)
-
-        /** Reads the pre-protobuf page shape. See [parse]. */
-        private fun parseLegacyJson(bytes: ByteArray): OccurrencePage {
-            val o = JSONObject(String(bytes, Charsets.UTF_8))
-            val arr = o.getJSONArray("occurrences")
-            val occurrences = ArrayList<Occurrence>(arr.length())
-            for (i in 0 until arr.length()) {
-                val j = arr.optJSONObject(i) ?: continue
-                val day = LocalDate.parse(j.getString("day"))
-                val zone = j.optString("zone").takeIf { it.isNotBlank() }?.let {
-                    runCatching { ZoneId.of(it) }.getOrNull()
-                }
-                occurrences += Occurrence(
-                    uid = j.optString("uid"),
-                    title = j.optString("title"),
-                    day = day,
-                    allDay = j.optBoolean("all_day"),
-                    startInstant = j.optString("start").takeIf { it.isNotBlank() }
-                        ?.let { runCatching { Instant.parse(it) }.getOrNull() },
-                    endInstant = j.optString("end").takeIf { it.isNotBlank() }
-                        ?.let { runCatching { Instant.parse(it) }.getOrNull() },
-                    zone = zone,
-                    description = j.optString("desc"),
-                    location = j.optString("loc"),
-                    feedIndex = j.optInt("feed", 0),
-                    localId = j.optString("local_id").takeIf { it.isNotBlank() },
-                    localKind = j.optString("local_kind").takeIf { it.isNotBlank() },
-                )
-            }
-            return OccurrencePage(
-                revision = o.optLong("revision"),
-                algo = o.optInt("algo", 0),
-                zone = o.optString("zone"),
-                from = LocalDate.parse(o.getString("from")),
-                to = LocalDate.parse(o.getString("to")),
-                occurrences = occurrences,
-            )
-        }
     }
 }
 

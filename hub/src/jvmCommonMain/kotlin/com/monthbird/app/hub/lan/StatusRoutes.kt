@@ -1,13 +1,10 @@
 package com.monthbird.app.hub.lan
 
-import com.monthbird.app.hub.lan.ViewMode
-import com.monthbird.app.hub.model.CalendarAccess
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.hub.policy.AccessPolicy
+import dcc.v0.HubApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * The device shadow: `GET /status` reports what the wall currently is.
@@ -23,7 +20,7 @@ import org.json.JSONObject
 class StatusRoutes(ctx: LanContext) : Routes(ctx) {
 
     fun status(): LanResponse {
-                val suspended = runBlocking {
+        val suspended = runBlocking {
             runCatching {
                 Suspended(
                     keepScreenOn = ctx.store.keepScreenOnFlow.first(),
@@ -67,45 +64,56 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
         val accessibleIds = visible.map { it.node.id }.toSet()
         val visibleUrls = visible.mapNotNull { it.node.url }.toSet()
 
-        val calendarArr = JSONArray().apply {
-            visible.forEach { v ->
-                put(
-                    LanJson.calendar(
-                        v.node, v.access, nodes,
-                        showUrl = AccessPolicy.canSeeFeedUrl(v.node, actorFp, v.access),
+        fun memberOf(controller: com.monthbird.app.pairing.PairedController) = WireMap.member(
+            profiles[controller.fingerprint] ?: WireMap.fallbackProfile(controller),
+            controller.role,
+        )
+
+        val snapshot = HubApi.StatusSnapshot.newBuilder()
+            .setProtocolVersion(1)
+            .setSealed(true)
+            .setUnitId(runBlocking { ctx.store.unitId() })
+            .setRevision(currentRevision())
+            .setRole(WireMap.roleOf(role))
+            .setDeviceName(runBlocking { ctx.store.deviceName() }.ifBlank { "Wall" })
+
+        visible.forEach { v ->
+            snapshot.addCalendars(
+                WireMap.calendar(
+                    v.node, v.access, nodes,
+                    showUrl = AccessPolicy.canSeeFeedUrl(v.node, actorFp, v.access),
+                )
+            )
+        }
+        controllers.forEach { snapshot.addMembers(memberOf(it)) }
+
+        actor?.let { a ->
+            controllers.firstOrNull { it.fingerprint == a.fingerprint }
+                ?.let { snapshot.setMe(memberOf(it)) }
+        }
+
+        subscriptions.forEach { sub ->
+            // A subscription is visible when its calendar is, or when it
+            // already belongs to a visible feed URL.
+            if (sub.id !in accessibleIds && sub.url !in visibleUrls) return@forEach
+            val node = nodes.firstOrNull { it.id == sub.id && !it.deleted }
+            val showUrl = node?.let {
+                AccessPolicy.canSeeFeedUrl(
+                    it, actorFp, accessOf(it, nodes, grants, actorFp, role),
+                )
+            } == true
+            snapshot.addSubscriptions(
+                HubApi.SubscriptionView.newBuilder()
+                    .setId(sub.id)
+                    .setUrl(if (showUrl) sub.url else "")
+                    .setName(sub.name)
+                    .setOwnerFp(sub.ownerFingerprint.orEmpty())
+                    .setOwnerName(
+                        sub.ownerFingerprint?.let { profiles[it]?.displayName }.orEmpty()
                     )
-                )
-            }
-        }
-
-        val members = JSONArray().apply {
-            controllers.forEach { c ->
-                put(LanJson.member(profiles[c.fingerprint] ?: LanJson.fallbackProfile(c), c.role))
-            }
-        }
-        val me = actor?.let { a ->
-            controllers.firstOrNull { it.fingerprint == a.fingerprint }?.let { c ->
-                LanJson.member(profiles[c.fingerprint] ?: LanJson.fallbackProfile(c), c.role)
-            }
-        }
-
-        val subscriptionArr = JSONArray().apply {
-            subscriptions.forEach { sub ->
-                // A subscription is visible when its calendar is, or when it
-                // already belongs to a visible feed URL.
-                if (sub.id !in accessibleIds && sub.url !in visibleUrls) return@forEach
-                val node = nodes.firstOrNull { it.id == sub.id && !it.deleted }
-                val access = node?.let { AccessPolicy.canSeeFeedUrl(it, actorFp, accessOf(it, nodes, grants, actorFp, role)) }
-                put(
-                    JSONObject()
-                        .put("id", sub.id)
-                        .put("url", if (access == true) sub.url else "")
-                        .put("name", sub.name)
-                        .put("owner_fp", sub.ownerFingerprint ?: "")
-                        .put("owner_name", sub.ownerFingerprint?.let { profiles[it]?.displayName } ?: "")
-                        .put("color_index", sub.colorIndex)
-                )
-            }
+                    .setColorIndex(sub.colorIndex)
+                    .build()
+            )
         }
 
         val manageableUrls = visible
@@ -113,23 +121,8 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
             .mapNotNull { it.node.url }
             .toSet()
 
-        val body = JSONObject()
-            .put("protocol_version", 1)
-            .put("sealed", true)
-            .put("unit_id", runBlocking { ctx.store.unitId() })
-            .put("revision", currentRevision())
-            .put("role", role.name.lowercase())
-            .put(
-                "device_name",
-                runBlocking { ctx.store.deviceName() }
-                    .ifBlank { "Wall" },
-            )
-            .put("members", members)
-            .put("me", me ?: JSONObject.NULL)
-            .put("subscriptions", subscriptionArr)
-            .put("calendars", calendarArr)
-            .put("reported", reported(suspended, display, manageableUrls, accessibleIds))
-        return json(LanResponse.OK, body)
+        snapshot.setReported(reported(suspended, display, manageableUrls, accessibleIds))
+        return respond(snapshot.build())
     }
 
     private fun accessOf(
@@ -138,7 +131,7 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
         grants: List<com.monthbird.app.hub.model.CalendarGrant>,
         actorFp: String?,
         role: com.monthbird.app.pairing.ControllerRole,
-    ): CalendarAccess? = AccessPolicy.visibleCalendars(
+    ): com.monthbird.app.hub.model.CalendarAccess? = AccessPolicy.visibleCalendars(
         nodes.filter { it.id == node.id }, grants, actorFp, role,
     ).firstOrNull()?.access
 
@@ -147,47 +140,47 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
         display: Display,
         manageableUrls: Set<String>,
         accessibleIds: Set<String>,
-    ): JSONObject {
-                return JSONObject()
-            .put("keep_screen_on", suspended.keepScreenOn)
-            .put("brightness", suspended.brightness)
-            .put("view_mode", suspended.viewMode.name.lowercase())
-            .put("skin", suspended.skin)
-            .put("reminders_enabled", suspended.reminders)
-            .put("screensaver", runBlocking { ctx.store.screensaverFlow.first() })
-            .put("screensaver_interval_s", runBlocking { ctx.store.ssIntervalFlow.first() })
-            .put("screensaver_idle_min", runBlocking { ctx.store.ssIdleMinFlow.first() })
-            .put("screensaver_mode", runBlocking { ctx.store.ssModeFlow.first() })
-            .put("screensaver_photos", ctx.media.photoCount())
-            .put(
-                "display",
-                JSONObject()
-                    .put("font_scale", display.fontScale)
-                    .put("ui_scale", display.uiScale)
+    ): HubApi.ReportedState {
+        val feeds = HubApi.ReportedState.newBuilder()
+            .setKeepScreenOn(suspended.keepScreenOn)
+            .setBrightness(suspended.brightness)
+            .setViewMode(WireMap.viewMode(suspended.viewMode))
+            .setSkin(suspended.skin)
+            .setRemindersEnabled(suspended.reminders)
+            .setScreensaver(runBlocking { ctx.store.screensaverFlow.first() })
+            .setScreensaverIntervalS(runBlocking { ctx.store.ssIntervalFlow.first() })
+            .setScreensaverIdleMin(runBlocking { ctx.store.ssIdleMinFlow.first() })
+            .setScreensaverMode(
+                WireMap.screensaverMode(runBlocking { ctx.store.ssModeFlow.first() })
+            )
+            .setScreensaverPhotos(ctx.media.photoCount())
+            .setDisplay(
+                HubApi.DisplayState.newBuilder()
+                    .setFontScale(display.fontScale)
+                    .setUiScale(display.uiScale)
                     // Native logical panel size: lets the controller build the
                     // same ratio-locked resolution list the wall offers.
-                    .put("panel_w", ctx.host.panelWidthDp)
-                    .put("panel_h", ctx.host.panelHeightDp)
-                    .put("language", display.language)
-                    .put("timezone", display.timezone)
-                    .put("clock_24", display.clock24)
-                    .put("week_start", display.weekStart)
-                    .put("temp_unit", display.tempUnit)
+                    .setPanelW(ctx.host.panelWidthDp)
+                    .setPanelH(ctx.host.panelHeightDp)
+                    .setLanguage(display.language)
+                    .setTimezone(display.timezone)
+                    .setClock24(display.clock24)
+                    .setWeekStart(display.weekStart)
+                    .setTempUnit(display.tempUnit)
                     // "" = derive from the panel's hardware tier.
-                    .put("motion", runBlocking { ctx.store.motionModeFlow.first() })
+                    .setMotion(runBlocking { ctx.store.motionModeFlow.first() })
+                    .build()
             )
-            .put(
-                "feeds",
-                JSONArray(runBlocking { ctx.feeds.feedsFlow.first() }.filter { it in manageableUrls }),
-            )
-            .put(
-                "local_events",
-                LanJson.events(
-                    ctx.store.localEventsSnapshot().filter { it.calendarId in accessibleIds }
-                ),
-            )
-            .put("last_sync", suspended.lastSync)
-            .put("uptime_ms", System.currentTimeMillis() - ctx.host.bootTimeMillis)
+            .setLastSync(suspended.lastSync)
+            .setUptimeMs(System.currentTimeMillis() - ctx.host.bootTimeMillis)
+
+        runBlocking { ctx.feeds.feedsFlow.first() }
+            .filter { it in manageableUrls }
+            .forEach { feeds.addFeeds(it) }
+        ctx.store.localEventsSnapshot()
+            .filter { it.calendarId in accessibleIds }
+            .forEach { feeds.addLocalEvents(WireMap.event(it)) }
+        return feeds.build()
     }
 
     private data class Suspended(

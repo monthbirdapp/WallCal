@@ -23,7 +23,8 @@ class PendingOps(context: Context) {
         val host: String,
         val port: Int,
         val path: String,
-        val body: String,
+        /** The exact request bytes, replayed verbatim on reconnect. */
+        val body: ByteArray,
         val createdAt: Long,
     ) {
         fun toJson(): JSONObject = JSONObject()
@@ -31,7 +32,7 @@ class PendingOps(context: Context) {
             .put("host", host)
             .put("port", port)
             .put("path", path)
-            .put("body", body)
+            .put("body", java.util.Base64.getEncoder().encodeToString(body))
             .put("created_at", createdAt)
 
         companion object {
@@ -43,7 +44,10 @@ class PendingOps(context: Context) {
                     host = host,
                     port = o.optInt("port", 8734),
                     path = o.optString("path").takeIf { it.isNotBlank() } ?: return null,
-                    body = o.optString("body"),
+                    body = o.optString("body").let {
+                        runCatching { java.util.Base64.getDecoder().decode(it) }
+                            .getOrDefault(ByteArray(0))
+                    },
                     createdAt = o.optLong("created_at", 0L),
                 )
             }.getOrNull()

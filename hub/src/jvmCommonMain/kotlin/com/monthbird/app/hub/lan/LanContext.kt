@@ -24,10 +24,63 @@ class LanContext(
     /** Re-schedule reminders; null when the host has no alarm capability. */
     val onRemindersChanged: (suspend () -> Unit)? = null,
 ) {
-    /** Filled by the host for the duration of one request. */
-    var caller: Caller? = null
-    var body: String = ""
-    var rawBody: ByteArray = ByteArray(0)
+    /**
+     * The authenticated caller for the request being served.
+     *
+     * Per-thread, not per-hub. A hub handles requests concurrently, and one of
+     * them (`/live`) deliberately blocks for up to 25 seconds; a single shared
+     * slot meant that a long poll started by phone A could have its caller and
+     * `Accept` overwritten by phone B's request, and the reply would then be
+     * encoded for the wrong client. Both transports serve each request on one
+     * thread, so a thread-local is exactly the right scope.
+     */
+    private val request = ThreadLocal<RequestState>()
+
+    /** Opens the state for one request; the host calls this before routing. */
+    fun beginRequest(caller: Caller?, accept: String, rawBody: ByteArray) {
+        request.set(RequestState(caller, accept, rawBody))
+    }
+
+    /** Closes it again. Must run even when the route throws. */
+    fun endRequest() {
+        request.remove()
+    }
+
+    private fun state(): RequestState? = request.get()
+
+    var caller: Caller?
+        get() = state()?.caller
+        set(value) {
+            val current = state() ?: RequestState(null, "", ByteArray(0))
+            request.set(current.copy(caller = value))
+        }
+
+    /** The request body as raw bytes: the only form a message can be decoded from. */
+    val rawBody: ByteArray get() = state()?.rawBody ?: ByteArray(0)
+
+    /** Records the unsealed body once the host has it. */
+    fun setRawBody(body: ByteArray) {
+        val current = state() ?: RequestState(null, "", ByteArray(0))
+        request.set(current.copy(rawBody = body))
+    }
+
+    /**
+     * The request's `Accept`, whether or not the caller is paired.
+     *
+     * Kept apart from [Caller] because the bootstrap window (no controller
+     * paired yet) must honour it too: an unpaired display asking for protobuf
+     * is a normal client, not an anonymous special case.
+     */
+    val accept: String get() = state()?.accept.orEmpty()
+
+    /** True when this request asked for protobuf. */
+    fun wantsProtobuf(): Boolean = OccurrencePageCodec.wantsProtobuf(accept)
+
+    private data class RequestState(
+        val caller: Caller?,
+        val accept: String,
+        val rawBody: ByteArray,
+    )
 
     fun revision(): Long = journal.current()
 

@@ -1,15 +1,17 @@
 package com.monthbird.app.hub.lan
 
 import com.monthbird.app.pairing.ControllerRole
-import org.json.JSONObject
+import dcc.v0.HubApi
 
 /**
  * The route table, with the authorisation requirement stated next to each
  * entry. This is the whole API surface in one place: a reader can see every
- * endpoint and the minimum role it needs without opening seven files.
+ * endpoint, the message it accepts, and the minimum role it needs without
+ * opening seven files.
  *
- * It returns [LanResponse], so no transport type appears here. The Android app
- * wraps this in NanoHTTPD; a headless host wraps it in whatever it uses.
+ * The body arrives as bytes and leaves this class as a [LanResponse]; the only
+ * place bytes become a message is [Wire.decode], and the only place a message
+ * becomes bytes is [Wire.respond]. That is why there is exactly one schema.
  */
 class LanRouter(private val ctx: LanContext, private val port: Int) {
 
@@ -32,55 +34,79 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
         method: String,
         pathRaw: String,
         params: Map<String, String>,
-        body: String,
+        body: ByteArray,
     ): LanResponse {
         val path = pathRaw.trimEnd('/')
-        val json = when {
-            body.isBlank() -> JSONObject()
-            else -> runCatching { JSONObject(body) }.getOrElse {
-                return LanResponse(
-                    LanResponse.BAD_REQUEST,
-                    JSONObject().put("error", "malformed body").toString(),
-                )
-            }
-        }
-
         return when {
-            method == "POST" && path == "/pair" -> pairing.pair(json)
+            method == "POST" && path == "/pair" ->
+                decode(body, HubApi.PairRequest.getDefaultInstance()) { pairing.pair(it) }
             method == "GET" && path == "/status" -> status.status()
             method == "GET" && path == "/sync" -> hub.sync(params)
             method == "GET" && path == "/live" -> hub.live(params)
             method == "GET" && path == "/occurrences" -> occurrences.page(params)
             method == "GET" && path == "/controllers" -> controllers.list()
             method == "POST" && path == "/controllers/role" ->
-                denied(ControllerRole.ADMIN) ?: controllers.setRole(json)
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.RoleWrite.getDefaultInstance(),
+                ) { controllers.setRole(it) }
             method == "POST" && path == "/controllers/remove" ->
-                denied(ControllerRole.ADMIN) ?: controllers.remove(json)
-            method == "POST" && path == "/profile" -> controllers.updateProfile(json)
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.ControllerRemoveRequest.getDefaultInstance(),
+                ) { controllers.remove(it) }
+            method == "POST" && path == "/profile" ->
+                decode(body, HubApi.ProfileWrite.getDefaultInstance()) {
+                    controllers.updateProfile(it)
+                }
             method == "POST" && path == "/device/name" ->
-                denied(ControllerRole.ADMIN) ?: controllers.renameDevice(json)
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.DeviceRenameRequest.getDefaultInstance(),
+                ) { controllers.renameDevice(it) }
             method == "GET" && path == "/calendars" -> calendars.list()
-            method == "POST" && path == "/calendars/bind" -> calendars.bind(json)
-            method == "POST" && path == "/calendars/unbind" -> calendars.unbind(json)
-            method == "POST" && path == "/calendars/share" -> calendars.share(json)
-            method == "POST" && path == "/calendars/revoke" -> calendars.revoke(json)
-            method == "POST" && path == "/calendars/visibility" -> calendars.visibility(json)
+            method == "POST" && path == "/calendars/bind" ->
+                decode(body, HubApi.CalendarBindRequest.getDefaultInstance()) {
+                    calendars.bind(it)
+                }
+            method == "POST" && path == "/calendars/unbind" ->
+                decode(body, HubApi.CalendarIdRequest.getDefaultInstance()) {
+                    calendars.unbind(it)
+                }
+            method == "POST" && path == "/calendars/share" ->
+                decode(body, HubApi.CalendarGrantRequest.getDefaultInstance()) {
+                    calendars.share(it)
+                }
+            method == "POST" && path == "/calendars/revoke" ->
+                decode(body, HubApi.CalendarGrantRequest.getDefaultInstance()) {
+                    calendars.revoke(it)
+                }
+            method == "POST" && path == "/calendars/visibility" ->
+                decode(body, HubApi.CalendarVisibilityWrite.getDefaultInstance()) {
+                    calendars.visibility(it)
+                }
             method == "POST" && path == "/settings" ->
-                denied(ControllerRole.ADMIN) ?: settings.apply(json)
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.SettingsWrite.getDefaultInstance(),
+                ) { settings.apply(it) }
             method == "POST" && path == "/feeds" ->
-                denied(ControllerRole.ADMIN) ?: settings.feeds(json)
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.FeedWrite.getDefaultInstance(),
+                ) { settings.feeds(it) }
             method == "GET" && path == "/events" -> events.list()
             method == "POST" && path == "/events" ->
-                denied(ControllerRole.EDITOR) ?: events.apply(json)
+                denied(ControllerRole.EDITOR) ?: decode(
+                    body, HubApi.EventWrite.getDefaultInstance(),
+                ) { events.apply(it) }
             method == "POST" && path == "/photo" ->
                 denied(ControllerRole.ADMIN) ?: hub.photo()
             method == "POST" && path == "/message" ->
-                denied(ControllerRole.EDITOR) ?: hub.message(json)
+                denied(ControllerRole.EDITOR) ?: decode(
+                    body, HubApi.MessageWrite.getDefaultInstance(),
+                ) { hub.message(it) }
             method == "POST" && path == "/refresh" ->
                 denied(ControllerRole.ADMIN) ?: hub.refresh()
-            else -> LanResponse(
+            else -> Wire.error(
                 LanResponse.NOT_FOUND,
-                JSONObject().put("error", "unknown route").toString(),
+                "unknown route",
+                protobuf = ctx.wantsProtobuf(),
             )
         }
     }
@@ -92,12 +118,34 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     fun requiresAuth(path: String, pairedCount: Int): Boolean =
         !isOpen(path) && pairedCount > 0
 
+    /**
+     * Decodes the body into the message this route expects, then runs the
+     * handler. A body that is neither valid protobuf nor a shape the schema
+     * recognises is a 400 here, once, instead of in every handler.
+     */
+    private inline fun <T : com.google.protobuf.Message> decode(
+        body: ByteArray,
+        prototype: T,
+        block: (T) -> LanResponse,
+    ): LanResponse {
+        val decoded = Wire.decode(body, prototype)
+        return when (decoded) {
+            is Wire.Decoded.Bad -> Wire.error(
+                LanResponse.BAD_REQUEST,
+                decoded.reason,
+                protobuf = ctx.wantsProtobuf(),
+            )
+            is Wire.Decoded.Ok -> block(decoded.message)
+        }
+    }
+
     private fun denied(min: ControllerRole): LanResponse? {
         val role = ctx.caller?.role ?: ControllerRole.OWNER
         return if (role.atLeast(min)) null
-        else LanResponse(
+        else Wire.error(
             LanResponse.FORBIDDEN,
-            JSONObject().put("error", "requires ${min.name.lowercase()} role").toString(),
+            "requires ${min.name.lowercase()} role",
+            protobuf = ctx.wantsProtobuf(),
         )
     }
 }

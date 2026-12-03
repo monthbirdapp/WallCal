@@ -6,15 +6,11 @@ import com.monthbird.app.crypto.DeviceIdentity
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.pairing.Pairing
 import com.monthbird.app.pairing.PairingPayload
-import com.monthbird.app.pairing.RequestAuth
+import dcc.v0.HubApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,6 +23,9 @@ import java.util.concurrent.TimeUnit
  * Write-path semantics shared by every mutation: an `op_id` replay must apply
  * once, and a stale `base_rev` must be refused instead of overwriting a change
  * another device made first.
+ *
+ * The gate inputs are fields of [HubApi.WriteContext], so these tests set the
+ * same message the app sends rather than spelling request keys by hand.
  */
 @RunWith(AndroidJUnit4::class)
 class OpSemanticsTest {
@@ -40,6 +39,7 @@ class OpSemanticsTest {
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
+    private val lan by lazy { LanTestClient(baseUrl, client) }
 
     private lateinit var server: ControlServer
     private lateinit var owner: DeviceIdentity
@@ -58,18 +58,7 @@ class OpSemanticsTest {
         server = ControlServer(context, scope, port)
         server.start()
         owner = DeviceIdentity.generate()
-        val wall = runBlocking { settings.identity() }
-        val unitId = runBlocking { settings.unitId() }
-        val wallPublic = wall.publicIdentity()
-        val payload = PairingPayload(
-            unitId = unitId,
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wallPublic.signKey,
-            wallSealKey = wallPublic.sealKey,
-            secret = runBlocking { settings.rotatePairingSecret() },
-        )
-        pairDevice(payload, owner)
+        pairDevice()
     }
 
     @After
@@ -85,34 +74,34 @@ class OpSemanticsTest {
 
     @Test
     fun replayedEventOpAppliesOnce() {
-        val event = JSONObject()
-            .put("id", "evt-op-$runId")
-            .put("title", "Once")
-            .put("kind", "event")
-            .put("date", "2026-12-11")
-            .put("all_day", false)
-            .put("start_minute", 600)
-            .put("duration_minutes", 30)
-            .put("calendar_id", "family")
-        val body = JSONObject()
-            .put("op_id", "op-evt-$runId")
-            .put("add", event)
+        val request = HubApi.EventWrite.newBuilder()
+            .setContext(op("op-evt-$runId"))
+            .setAdd(
+                HubApi.LocalEventInput.newBuilder()
+                    .setId("evt-op-$runId")
+                    .setTitle("Once")
+                    .setKind("event")
+                    .setDate(day(2026, 12, 11))
+                    .setAllDay(false)
+                    .setStartMinute(600)
+                    .setDurationMinutes(30)
+                    .setCalendarId("family")
+            )
+            .build()
 
-        val first = signedRequest(owner, "POST", "/events", body.toString())
-        assertEquals(200, first.first)
-        val rev = JSONObject(first.second).getLong("revision")
+        val (firstCode, firstBody) = lan.post(owner, "/events", request)
+        assertEquals(200, firstCode)
+        val rev = HubApi.AckResponse.parseFrom(firstBody).revision
 
-        // Same op id, same body: the wall must not create a second event.
-        val replay = signedRequest(owner, "POST", "/events", body.toString())
-        assertEquals(200, replay.first)
-        assertEquals(rev, JSONObject(replay.second).getLong("revision"))
+        // Same op id, same body: the wall must not create a second event. The
+        // message is immutable, so the retry is literally the same bytes.
+        val (replayCode, replayBody) = lan.post(owner, "/events", request)
+        assertEquals(200, replayCode)
+        assertEquals(rev, HubApi.AckResponse.parseFrom(replayBody).revision)
 
-        val events = JSONObject(signedRequest(owner, "GET", "/events", "").second)
-            .getJSONArray("events")
-        val matching = (0 until events.length()).count {
-            events.getJSONObject(it).optString("id") == "evt-op-$runId"
-        }
-        assertEquals(1, matching)
+        val events = HubApi.EventListResponse.parseFrom(lan.get(owner, "/events").second)
+            .eventsList.count { it.id == "evt-op-$runId" }
+        assertEquals(1, events)
     }
 
     @Test
@@ -120,87 +109,71 @@ class OpSemanticsTest {
         val current = statusRevision()
         assertTrue("need a non-zero revision", current > 0)
 
-        val stale = JSONObject()
-            .put("op_id", "op-set-stale-$runId")
-            .put("base_rev", current - 1)
-            .put("desired", JSONObject().put("brightness", 42))
-        val refused = signedRequest(owner, "POST", "/settings", stale.toString())
-        assertEquals(409, refused.first)
-        assertEquals(current, JSONObject(refused.second).getLong("revision"))
+        val stale = brightness("op-set-stale-$runId", 42, baseRev = current - 1)
+        val (staleCode, staleBody) = lan.post(owner, "/settings", stale)
+        assertEquals(409, staleCode)
+        assertEquals("a conflict reports the revision to retry from", current, HubApi.HubError.parseFrom(staleBody).revision)
         assertEquals(100, reportedBrightness())
 
-        val fresh = JSONObject()
-            .put("op_id", "op-set-fresh-$runId")
-            .put("base_rev", current)
-            .put("desired", JSONObject().put("brightness", 42))
-        assertEquals(200, signedRequest(owner, "POST", "/settings", fresh.toString()).first)
+        val fresh = brightness("op-set-fresh-$runId", 42, baseRev = current)
+        assertEquals(200, lan.post(owner, "/settings", fresh).first)
         assertEquals(42, reportedBrightness())
     }
 
     @Test
     fun replayedSettingsOpDoesNotApplyASecondPayload() {
-        val first = JSONObject()
-            .put("op_id", "op-set-once-$runId")
-            .put("desired", JSONObject().put("brightness", 55))
-        assertEquals(200, signedRequest(owner, "POST", "/settings", first.toString()).first)
+        assertEquals(200, lan.post(owner, "/settings", brightness("op-set-once-$runId", 55)).first)
         assertEquals(55, reportedBrightness())
         val rev = statusRevision()
 
         // A retry with the same op id but a different body must be treated as
         // a duplicate, not as a new desired state.
-        val second = JSONObject()
-            .put("op_id", "op-set-once-$runId")
-            .put("desired", JSONObject().put("brightness", 66))
-        assertEquals(200, signedRequest(owner, "POST", "/settings", second.toString()).first)
+        assertEquals(200, lan.post(owner, "/settings", brightness("op-set-once-$runId", 66)).first)
         assertEquals(55, reportedBrightness())
         assertEquals(rev, statusRevision())
     }
 
+    // ---- helpers -----------------------------------------------------------
+
+    private fun op(id: String): HubApi.WriteContext =
+        HubApi.WriteContext.newBuilder().setOpId(id).build()
+
+    private fun day(year: Int, month: Int, day: Int): dcc.v0.DeviceCalendarCore.CalendarDate =
+        dcc.v0.DeviceCalendarCore.CalendarDate.newBuilder()
+            .setYear(year).setMonth(month).setDay(day)
+            .build()
+
+    private fun brightness(id: String, value: Int, baseRev: Long = 0): HubApi.SettingsWrite =
+        HubApi.SettingsWrite.newBuilder()
+            .setContext(HubApi.WriteContext.newBuilder().setOpId(id).setBaseRev(baseRev))
+            .setDesired(HubApi.DesiredSettings.newBuilder().setBrightness(value))
+            .build()
+
     private fun statusRevision(): Long =
-        JSONObject(signedRequest(owner, "GET", "/status", "").second).getLong("revision")
+        HubApi.StatusSnapshot.parseFrom(lan.get(owner, "/status").second).revision
 
-    private fun reportedBrightness(): Int = JSONObject(
-        signedRequest(owner, "GET", "/status", "").second
-    ).getJSONObject("reported").getInt("brightness")
+    private fun reportedBrightness(): Int =
+        HubApi.StatusSnapshot.parseFrom(lan.get(owner, "/status").second).reported.brightness
 
-    private fun pairDevice(payload: PairingPayload, phone: DeviceIdentity) {
-        val request = Pairing.request(payload, phone, "test phone")
-        val pairBody = JSONObject()
-            .put("unit_id", request.unitId)
-            .put("name", request.name)
-            .put("sign_key", request.phoneSignKey)
-            .put("seal_key", request.phoneSealKey)
-            .put("timestamp", request.timestamp)
-            .put("proof", request.proof)
-        val response = client.newCall(
-            Request.Builder()
-                .url("$baseUrl/pair")
-                .post(pairBody.toString().toByteArray().toRequestBody("application/json".toMediaType()))
-                .build()
-        ).execute()
-        response.use { assertEquals(200, it.code) }
-    }
-
-    private fun signedRequest(
-        phone: DeviceIdentity,
-        method: String,
-        path: String,
-        body: String,
-    ): Pair<Int, String> {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        val signed = RequestAuth.sign(phone, method, path.substringBefore('?'), bytes)
-        val builder = Request.Builder().url("$baseUrl$path")
-        if (method == "GET") {
-            builder.get()
-        } else {
-            builder.post(bytes.toRequestBody("application/json".toMediaType()))
-        }
-        builder.addHeader("X-MB-FP", signed.fingerprint)
-            .addHeader("X-MB-TS", signed.timestamp.toString())
-            .addHeader("X-MB-NONCE", signed.nonce)
-            .addHeader("X-MB-SIG", signed.signature)
-        return client.newCall(builder.build()).execute().use { resp ->
-            resp.code to (resp.body?.string() ?: "")
-        }
+    private fun pairDevice() {
+        val wall = runBlocking { settings.identity() }
+        val payload = PairingPayload(
+            unitId = runBlocking { settings.unitId() },
+            host = "127.0.0.1",
+            port = port,
+            wallSignKey = wall.publicIdentity().signKey,
+            wallSealKey = wall.publicIdentity().sealKey,
+            secret = runBlocking { settings.rotatePairingSecret() },
+        )
+        val request = Pairing.request(payload, owner, "test phone")
+        val body = HubApi.PairRequest.newBuilder()
+            .setUnitId(request.unitId)
+            .setName(request.name)
+            .setSignKey(request.phoneSignKey)
+            .setSealKey(request.phoneSealKey)
+            .setTimestamp(request.timestamp)
+            .setProof(request.proof)
+            .build()
+        assertEquals(200, lan.post(owner, "/pair", body).first)
     }
 }

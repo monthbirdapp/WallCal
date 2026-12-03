@@ -6,18 +6,15 @@ import com.monthbird.app.crypto.DeviceIdentity
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.pairing.Pairing
 import com.monthbird.app.pairing.PairingPayload
-import com.monthbird.app.pairing.RequestAuth
+import dcc.v0.HubApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,6 +25,9 @@ import java.util.concurrent.TimeUnit
  * Visibility spec: a calendar is either on the shared wall or private to its
  * owner. Binding is sharing; a child follows its parent; the family root can
  * never be hidden; feed URLs only reach the owner/admin.
+ *
+ * Requests are generated messages, so these assertions read the same schema
+ * the hub writes.
  */
 @RunWith(AndroidJUnit4::class)
 class CalendarVisibilityTest {
@@ -41,6 +41,7 @@ class CalendarVisibilityTest {
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
+    private val lan by lazy { LanTestClient(baseUrl, client) }
 
     private lateinit var server: ControlServer
     private lateinit var owner: DeviceIdentity
@@ -58,19 +59,8 @@ class CalendarVisibilityTest {
         server.start()
         owner = DeviceIdentity.generate()
         other = DeviceIdentity.generate()
-        val wall = runBlocking { settings.identity() }
-        val unitId = runBlocking { settings.unitId() }
-        val wallPublic = wall.publicIdentity()
-        fun payload() = PairingPayload(
-            unitId = unitId,
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wallPublic.signKey,
-            wallSealKey = wallPublic.sealKey,
-            secret = runBlocking { settings.rotatePairingSecret() },
-        )
-        pairDevice(payload(), owner)
-        pairDevice(payload(), other)
+        pairDevice(owner)
+        pairDevice(other)
     }
 
     @After
@@ -85,207 +75,199 @@ class CalendarVisibilityTest {
 
     @Test
     fun privateCalendarIsInvisibleToOtherMembersButVisibleToOwner() {
-        val cal = bind(owner, """{"name":"Private-$runId","kind":"local"}""")
-        assertEquals("main", cal.getString("state"))
-        assertFalse("a phone's own calendar starts private", cal.getBoolean("on_wall"))
-        val calId = cal.getString("id")
+        val cal = bind(owner, name = "Private-$runId")
+        assertEquals(HubApi.CalendarState.CALENDAR_STATE_MAIN, cal.state)
+        assertFalse("a phone's own calendar starts private", cal.onWall)
+        val calId = cal.id
 
-        val event = JSONObject()
-            .put("id", "evt-$runId")
-            .put("title", "Secret")
-            .put("kind", "event")
-            .put("date", "2026-12-15")
-            .put("all_day", true)
-            .put("calendar_id", calId)
-        assertEquals(
-            200,
-            signed(owner, "POST", "/events", JSONObject().put("add", event).toString()).first,
-        )
+        val add = HubApi.EventWrite.newBuilder()
+            .setContext(context())
+            .setAdd(
+                HubApi.LocalEventInput.newBuilder()
+                    .setId("evt-$runId")
+                    .setTitle("Secret")
+                    .setKind("event")
+                    .setDate(day(2026, 12, 15))
+                    .setAllDay(true)
+                    .setCalendarId(calId)
+            )
+            .build()
+        assertEquals(200, lan.post(owner, "/events", add).first)
 
         // The owner still sees the calendar and its event.
-        val ownerStatus = JSONObject(signed(owner, "GET", "/status", "").second)
+        val ownerStatus = statusOf(owner)
         assertTrue(calendarIds(ownerStatus).contains(calId))
         assertTrue(eventIds(ownerStatus).contains("evt-$runId"))
-        assertTrue(eventIds(JSONObject(signed(owner, "GET", "/events", "").second)).contains("evt-$runId"))
+        assertTrue(eventIds(eventsOf(owner)).contains("evt-$runId"))
 
         // Another paired member does not, through any read path.
-        val otherStatus = JSONObject(signed(other, "GET", "/status", "").second)
+        val otherStatus = statusOf(other)
         assertFalse(calendarIds(otherStatus).contains(calId))
         assertFalse(eventIds(otherStatus).contains("evt-$runId"))
-        assertFalse(eventIds(JSONObject(signed(other, "GET", "/events", "").second)).contains("evt-$runId"))
-        val occ = decodePage(signedBytes(other, "/occurrences?from=2026-12-01&to=2026-12-31"))
+        assertFalse(eventIds(eventsOf(other)).contains("evt-$runId"))
+        val occ = page(other, "/occurrences?from=2026-12-01&to=2026-12-31")
         assertTrue(occ.occurrencesList.none { it.localId == "evt-$runId" })
 
         // Toggling it on the wall shares it with everyone.
-        assertEquals(
-            200,
-            signed(
-                owner, "POST", "/calendars/visibility",
-                JSONObject().put("id", calId).put("on_wall", true).toString(),
-            ).first,
-        )
-        val sharedStatus = JSONObject(signed(other, "GET", "/status", "").second)
+        publish(owner, calId)
+        val sharedStatus = statusOf(other)
         assertTrue(calendarIds(sharedStatus).contains(calId))
         assertTrue(eventIds(sharedStatus).contains("evt-$runId"))
     }
 
     @Test
     fun childFollowsParentAndRootCannotBeHidden() {
-        val privateCalendar = bind(owner, """{"name":"Mine-$runId","kind":"local"}""")
-        val child = bind(
-            owner,
-            JSONObject()
-                .put("name", "Child-$runId")
-                .put("kind", "local")
-                .put("parent_id", privateCalendar.getString("id"))
-                .toString(),
-        )
-        assertFalse(child.getBoolean("on_wall"))
+        val privateCalendar = bind(owner, name = "Mine-$runId")
+        val child = bind(owner, name = "Child-$runId", parentId = privateCalendar.id)
+        assertEquals(HubApi.CalendarState.CALENDAR_STATE_CHILD, child.state)
+        assertFalse("a child starts where its parent is", child.onWall)
 
-        val publicChild = bind(
-            owner,
-            JSONObject()
-                .put("name", "Family child-$runId")
-                .put("kind", "local")
-                .put("parent_id", "family")
-                .toString(),
-        )
-        assertTrue(publicChild.getBoolean("on_wall"))
+        val publicChild = bind(owner, name = "Family child-$runId", parentId = "family")
+        assertTrue(publicChild.onWall)
+
         assertEquals(
             "child calendars follow their parent",
             400,
-            signed(
-                owner, "POST", "/calendars/visibility",
-                JSONObject().put("id", publicChild.getString("id")).put("on_wall", false).toString(),
-            ).first,
+            lan.post(owner, "/calendars/visibility", hide(publicChild.id)).first,
         )
         assertEquals(
             "the family calendar is always shown",
             403,
-            signed(
-                owner, "POST", "/calendars/visibility",
-                """{"id":"family","on_wall":false}""",
-            ).first,
+            lan.post(owner, "/calendars/visibility", hide("family")).first,
         )
     }
 
     @Test
     fun feedUrlOnlyReachesOwnerOrAdmin() {
+        val secretUrl = "http://127.0.0.1:1/secret-$runId.ics"
         val child = bind(
             owner,
-            JSONObject()
-                .put("name", "School-$runId")
-                .put("kind", "ics")
-                .put("url", "http://127.0.0.1:1/secret-$runId.ics")
-                .put("parent_id", "family")
-                .toString(),
+            name = "School-$runId",
+            kind = HubApi.CalendarKind.CALENDAR_KIND_ICS,
+            url = secretUrl,
+            parentId = "family",
         )
-        assertEquals("http://127.0.0.1:1/secret-$runId.ics", child.getString("url"))
+        assertEquals(secretUrl, child.url)
 
-        val ownerSubs = JSONObject(signed(owner, "GET", "/status", "").second)
-            .getJSONArray("subscriptions")
-        val ownerUrl = (0 until ownerSubs.length())
-            .map { ownerSubs.getJSONObject(it) }
-            .firstOrNull { it.getString("id") == child.getString("id") }
-            ?.getString("url")
-        assertEquals("http://127.0.0.1:1/secret-$runId.ics", ownerUrl)
+        val ownerUrl = statusOf(owner).subscriptionsList
+            .firstOrNull { it.id == child.id }?.url
+        assertEquals(secretUrl, ownerUrl)
 
         // An editor can see the calendar and its events, but not the bearer URL.
-        val otherSubs = JSONObject(signed(other, "GET", "/status", "").second)
-            .getJSONArray("subscriptions")
-        val otherUrl = (0 until otherSubs.length())
-            .map { otherSubs.getJSONObject(it) }
-            .firstOrNull { it.getString("id") == child.getString("id") }
-            ?.getString("url")
+        val otherUrl = statusOf(other).subscriptionsList
+            .firstOrNull { it.id == child.id }?.url
         assertEquals("", otherUrl)
+        val seenByOther = calendarById(other, child.id)
+        assertNotNull("a shared calendar is still listable", seenByOther)
+        assertEquals("the feed URL must be withheld", "", seenByOther!!.url)
+        assertTrue("the hub says why the url is empty", seenByOther.urlRedacted)
 
         // Only the owner (or an admin of an already-shared calendar) decides
         // visibility; a plain editor cannot move someone else's calendar.
-        val shared = bind(
-            owner,
-            """{"name":"Shared-$runId","kind":"local","on_wall":true}""",
-        )
-        assertEquals(
-            403,
-            signed(
-                other, "POST", "/calendars/visibility",
-                JSONObject().put("id", shared.getString("id")).put("on_wall", false).toString(),
-            ).first,
-        )
+        val shared = bind(owner, name = "Shared-$runId")
+        publish(owner, shared.id)
+        assertEquals(403, lan.post(other, "/calendars/visibility", hide(shared.id)).first)
     }
 
-    private fun calendarIds(status: JSONObject): Set<String> {
-        val arr = status.getJSONArray("calendars")
-        return (0 until arr.length()).map { arr.getJSONObject(it).getString("id") }.toSet()
-    }
+    // ---- helpers -----------------------------------------------------------
 
-    private fun eventIds(statusOrList: JSONObject): Set<String> {
-        val root = statusOrList.optJSONObject("reported") ?: statusOrList
-        val arr = root.optJSONArray("local_events")
-            ?: statusOrList.optJSONArray("events")
-            ?: return emptySet()
-        return (0 until arr.length()).map { arr.getJSONObject(it).optString("id") }.toSet()
-    }
+    private fun context(): HubApi.WriteContext =
+        HubApi.WriteContext.newBuilder()
+            .setOpId(java.util.UUID.randomUUID().toString())
+            .build()
 
-    private fun bind(phone: DeviceIdentity, body: String): JSONObject =
-        JSONObject(signed(phone, "POST", "/calendars/bind", body).second)
-            .getJSONObject("calendar")
+    private fun day(year: Int, month: Int, day: Int): dcc.v0.DeviceCalendarCore.CalendarDate =
+        dcc.v0.DeviceCalendarCore.CalendarDate.newBuilder()
+            .setYear(year).setMonth(month).setDay(day)
+            .build()
 
-    private fun pairDevice(payload: PairingPayload, phone: DeviceIdentity) {
-        val request = Pairing.request(payload, phone, "test phone")
-        val pairBody = JSONObject()
-            .put("unit_id", request.unitId)
-            .put("name", request.name)
-            .put("sign_key", request.phoneSignKey)
-            .put("seal_key", request.phoneSealKey)
-            .put("timestamp", request.timestamp)
-            .put("proof", request.proof)
-        client.newCall(
-            Request.Builder()
-                .url("$baseUrl/pair")
-                .post(pairBody.toString().toByteArray().toRequestBody("application/json".toMediaType()))
-                .build()
-        ).execute().use { assertEquals(200, it.code) }
-    }
-
-    private fun signed(
+    private fun bind(
         phone: DeviceIdentity,
-        method: String,
-        path: String,
-        body: String,
-    ): Pair<Int, String> {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        val signed = RequestAuth.sign(phone, method, path.substringBefore('?'), bytes)
-        val builder = Request.Builder().url("$baseUrl$path")
-        if (method == "GET") {
-            builder.get()
-        } else {
-            builder.post(bytes.toRequestBody("application/json".toMediaType()))
-        }
-        builder.addHeader("X-MB-FP", signed.fingerprint)
-            .addHeader("X-MB-TS", signed.timestamp.toString())
-            .addHeader("X-MB-NONCE", signed.nonce)
-            .addHeader("X-MB-SIG", signed.signature)
-        return client.newCall(builder.build()).execute().use { resp ->
-            resp.code to (resp.body?.string() ?: "")
-        }
+        name: String,
+        kind: HubApi.CalendarKind = HubApi.CalendarKind.CALENDAR_KIND_LOCAL,
+        url: String = "",
+        parentId: String = "",
+    ): HubApi.CalendarNode {
+        val request = HubApi.CalendarBindRequest.newBuilder()
+            .setContext(context())
+            .setName(name)
+            .setKind(kind)
+            .setUrl(url)
+            .setParentId(parentId)
+            .build()
+        val (code, bytes) = lan.post(phone, "/calendars/bind", request)
+        assertEquals("bind $name failed", 200, code)
+        return HubApi.CalendarResponse.parseFrom(bytes).calendar
     }
 
-    /** The page as the controller fetches it: protobuf in, generated class out. */
-    private fun signedBytes(phone: DeviceIdentity, path: String): ByteArray {
-        val signed = RequestAuth.sign(phone, "GET", path.substringBefore('?'), ByteArray(0))
-        val builder = Request.Builder().url("$baseUrl$path")
-            .get()
-            .addHeader("X-MB-FP", signed.fingerprint)
-            .addHeader("X-MB-TS", signed.timestamp.toString())
-            .addHeader("X-MB-NONCE", signed.nonce)
-            .addHeader("X-MB-SIG", signed.signature)
-            .addHeader("Accept", "application/x-protobuf")
-        return client.newCall(builder.build()).execute().use { resp ->
-            resp.body?.bytes() ?: ByteArray(0)
-        }
+    private fun publish(phone: DeviceIdentity, id: String) {
+        val show = HubApi.CalendarVisibilityWrite.newBuilder()
+            .setContext(context())
+            .setId(id)
+            .setOnWall(true)
+            .build()
+        assertEquals(200, lan.post(phone, "/calendars/visibility", show).first)
     }
 
-    private fun decodePage(bytes: ByteArray): dcc.v0.HubApi.OccurrencePage =
-        dcc.v0.HubApi.OccurrencePage.parseFrom(bytes)
+    private fun hide(id: String): HubApi.CalendarVisibilityWrite =
+        HubApi.CalendarVisibilityWrite.newBuilder()
+            .setContext(context())
+            .setId(id)
+            .setOnWall(false)
+            .build()
+
+    private fun statusOf(phone: DeviceIdentity): HubApi.StatusSnapshot {
+        val (code, bytes) = lan.get(phone, "/status")
+        assertEquals(200, code)
+        return HubApi.StatusSnapshot.parseFrom(bytes)
+    }
+
+    private fun eventsOf(phone: DeviceIdentity): HubApi.EventListResponse {
+        val (code, bytes) = lan.get(phone, "/events")
+        assertEquals(200, code)
+        return HubApi.EventListResponse.parseFrom(bytes)
+    }
+
+    private fun page(phone: DeviceIdentity, path: String): HubApi.OccurrencePage {
+        val (code, bytes) = lan.get(phone, path)
+        assertEquals(200, code)
+        return HubApi.OccurrencePage.parseFrom(bytes)
+    }
+
+    private fun calendarById(phone: DeviceIdentity, id: String): HubApi.CalendarNode? {
+        val (code, bytes) = lan.get(phone, "/calendars")
+        assertEquals(200, code)
+        return HubApi.CalendarListResponse.parseFrom(bytes).calendarsList.firstOrNull { it.id == id }
+    }
+
+    private fun calendarIds(status: HubApi.StatusSnapshot): Set<String> =
+        status.calendarsList.map { it.id }.toSet()
+
+    private fun eventIds(status: HubApi.StatusSnapshot): Set<String> =
+        status.reported.localEventsList.map { it.id }.toSet()
+
+    private fun eventIds(list: HubApi.EventListResponse): Set<String> =
+        list.eventsList.map { it.id }.toSet()
+
+    private fun pairDevice(phone: DeviceIdentity) {
+        val wall = runBlocking { settings.identity() }
+        val payload = PairingPayload(
+            unitId = runBlocking { settings.unitId() },
+            host = "127.0.0.1",
+            port = port,
+            wallSignKey = wall.publicIdentity().signKey,
+            wallSealKey = wall.publicIdentity().sealKey,
+            secret = runBlocking { settings.rotatePairingSecret() },
+        )
+        val request = Pairing.request(payload, phone, "test phone")
+        val body = HubApi.PairRequest.newBuilder()
+            .setUnitId(request.unitId)
+            .setName(request.name)
+            .setSignKey(request.phoneSignKey)
+            .setSealKey(request.phoneSealKey)
+            .setTimestamp(request.timestamp)
+            .setProof(request.proof)
+            .build()
+        assertEquals(200, lan.post(phone, "/pair", body).first)
+    }
 }

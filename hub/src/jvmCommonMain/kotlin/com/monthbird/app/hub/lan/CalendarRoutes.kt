@@ -9,13 +9,11 @@ import com.monthbird.app.hub.model.FeedSubscription
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.hub.model.effectiveCalendarAccess
 import com.monthbird.app.hub.model.isOnWall
-import com.monthbird.app.hub.model.isVisibleTo
 import com.monthbird.app.hub.policy.AccessPolicy
 import com.monthbird.app.pairing.ControllerRole
+import dcc.v0.HubApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * The calendar tree: list, bind, unbind, share, revoke and visibility.
@@ -36,10 +34,10 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
         }
         val actorFp = caller()?.fingerprint
         val role = currentRole()
-        val arr = JSONArray()
+        val response = HubApi.CalendarListResponse.newBuilder().setOk(true)
         AccessPolicy.visibleCalendars(nodes, grants, actorFp, role).forEach { visible ->
-            arr.put(
-                LanJson.calendar(
+            response.addCalendars(
+                WireMap.calendar(
                     visible.node,
                     visible.access,
                     nodes,
@@ -49,34 +47,38 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
                 )
             )
         }
-        return json(LanResponse.OK, JSONObject().put("ok", true).put("calendars", arr))
+        return respond(response.build())
     }
 
-    fun bind(body: JSONObject): LanResponse {
+    fun bind(request: HubApi.CalendarBindRequest): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
         if (!currentRole().atLeast(ControllerRole.EDITOR)) {
             return forbidden("editor role required to bind a calendar")
         }
-        return withGate(body) { opId ->
-            bindGated(body, actor.fingerprint, opId)
+        return withGate(request.context) { opId ->
+            bindGated(request, actor.fingerprint, opId)
         }
     }
 
-    private fun bindGated(body: JSONObject, actorFp: String, opId: String?): LanResponse {
-        val kind = CalendarKind.parse(body.optString("kind", "ics"))
-        val url = body.optString("url").trim().takeIf { it.isNotEmpty() }
+    private fun bindGated(
+        request: HubApi.CalendarBindRequest,
+        actorFp: String,
+        opId: String?,
+    ): LanResponse {
+        val kind = WireMap.kindOf(request.kind)
+        val url = request.url.trim().takeIf { it.isNotEmpty() }
         if (kind == CalendarKind.ICS && url == null) {
             return badRequest("url required for an ICS calendar")
         }
         val role = currentRole()
-        val parentId = body.optString("parent_id").trim().takeIf { it.isNotEmpty() }
-        val requestedOwner = body.optString("owner_fp").trim().takeIf { it.isNotEmpty() }
+        val parentId = request.parentId.trim().takeIf { it.isNotEmpty() }
+        val requestedOwner = request.ownerFp.trim().takeIf { it.isNotEmpty() }
         val owner = if (role.atLeast(ControllerRole.ADMIN)) requestedOwner ?: actorFp else actorFp
         if (owner != actorFp &&
             runBlocking { ctx.store.pairedControllers() }.none { it.fingerprint == owner }
         ) return badRequest("unknown owner")
 
-        val sourceKey = body.optString("source_key").trim().ifEmpty {
+        val sourceKey = request.sourceKey.trim().ifEmpty {
             if (kind == CalendarKind.ICS && url != null) FeedSubscription.idFor(url)
             else "cal-" + java.util.UUID.randomUUID().toString().take(12)
         }
@@ -102,7 +104,7 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             }
         }
 
-        val name = body.optString("name").trim().take(CalendarNode.MAX_NAME).ifEmpty {
+        val name = request.name.trim().take(CalendarNode.MAX_NAME).ifEmpty {
             url?.substringAfterLast('/')?.ifBlank { "Calendar" } ?: "Calendar"
         }
         val ownerColor = runBlocking { ctx.store.memberProfile(owner)?.colorIndex }
@@ -133,17 +135,20 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
         // A newly bound child inherits its parent's visibility, so the set of
         // calendars that may ring on the wall just changed.
         ctx.appScope.launch { ctx.onRemindersChanged?.invoke() }
-        return json(
-            LanResponse.OK,
-            JSONObject().put("ok", true)
-                .put("calendar", LanJson.calendar(node, accessNow, nodes + node, showUrl = true)),
+        return respond(
+            HubApi.CalendarResponse.newBuilder()
+                .setOk(true)
+                .setCalendar(
+                    WireMap.calendar(node, accessNow, nodes + node, showUrl = true)
+                )
+                .build(),
         )
     }
 
-    fun unbind(body: JSONObject): LanResponse {
+    fun unbind(request: HubApi.CalendarIdRequest): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
-        return withGate(body) { opId ->
-            val id = body.optString("id").trim()
+        return withGate(request.context) { opId ->
+            val id = request.id.trim()
             if (id.isEmpty()) return@withGate badRequest("id required")
             val (nodes, grants) = runBlocking {
                 ctx.store.ensureCalendarsMigrated()
@@ -162,19 +167,19 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             ctx.bump(type = "calendar", entityId = id, action = "delete", opId = opId)
             // Deleting a calendar removes a whole subtree of feeds; cancel alarms.
             ctx.appScope.launch { ctx.onRemindersChanged?.invoke() }
-            okRevision()
+            ack()
         }
     }
 
-    fun share(body: JSONObject): LanResponse {
+    fun share(request: HubApi.CalendarGrantRequest): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
-        return withGate(body) { opId ->
-            val id = body.optString("id").trim()
-            val grantee = body.optString("grantee_fp").trim()
-            if (id.isEmpty() || grantee.isEmpty()) return@withGate badRequest("id and grantee_fp required")
-            val access = CalendarAccess.entries
-                .firstOrNull { it.name.equals(body.optString("access").trim(), ignoreCase = true) }
-                ?: return@withGate badRequest("access must be read or edit")
+        return withGate(request.context) { opId ->
+            val id = request.id.trim()
+            val grantee = request.granteeFp.trim()
+            if (id.isEmpty() || grantee.isEmpty()) {
+                return@withGate badRequest("id and grantee_fp required")
+            }
+            val access = WireMap.accessOf(request.access)
             if (access.rank > CalendarAccess.EDIT.rank) {
                 return@withGate badRequest("access must be read or edit")
             }
@@ -188,7 +193,9 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             if (mine == null || !mine.atLeast(CalendarAccess.ADMIN)) {
                 return@withGate forbidden("admin access required to share")
             }
-            if (grantee == actor.fingerprint) return@withGate badRequest("cannot share with yourself")
+            if (grantee == actor.fingerprint) {
+                return@withGate badRequest("cannot share with yourself")
+            }
             if (runBlocking { ctx.store.pairedControllers() }.none { it.fingerprint == grantee }) {
                 return@withGate badRequest("unknown member")
             }
@@ -204,16 +211,18 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
                 )
             }
             ctx.bump(type = "calendar", entityId = id, action = "share", opId = opId)
-            okRevision()
+            ack()
         }
     }
 
-    fun revoke(body: JSONObject): LanResponse {
+    fun revoke(request: HubApi.CalendarGrantRequest): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
-        return withGate(body) { opId ->
-            val id = body.optString("id").trim()
-            val grantee = body.optString("grantee_fp").trim()
-            if (id.isEmpty() || grantee.isEmpty()) return@withGate badRequest("id and grantee_fp required")
+        return withGate(request.context) { opId ->
+            val id = request.id.trim()
+            val grantee = request.granteeFp.trim()
+            if (id.isEmpty() || grantee.isEmpty()) {
+                return@withGate badRequest("id and grantee_fp required")
+            }
             val (nodes, grants) = runBlocking {
                 ctx.store.ensureCalendarsMigrated()
                 ctx.store.calendars() to ctx.store.calendarGrants()
@@ -226,7 +235,7 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             }
             runBlocking { ctx.store.removeCalendarGrant(id, grantee) }
             ctx.bump(type = "calendar", entityId = id, action = "revoke", opId = opId)
-            okRevision()
+            ack()
         }
     }
 
@@ -239,12 +248,14 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
      * [AccessPolicy.mayToggleVisibility]; this method owns the wording and the
      * side effects.
      */
-    fun visibility(body: JSONObject): LanResponse {
+    fun visibility(request: HubApi.CalendarVisibilityWrite): LanResponse {
         val actor = caller() ?: return forbidden("pair a controller first")
-        return withGate(body) { opId ->
-            val id = body.optString("id").trim()
+        return withGate(request.context) { opId ->
+            val id = request.id.trim()
             if (id.isEmpty()) return@withGate badRequest("id required")
-            val onWall = body.optBoolean("on_wall", true)
+            // Absent means "show it": the only writes that omit this field are
+            // ones that predate it, and those meant to publish.
+            val onWall = if (request.hasOnWall()) request.onWall else true
             val nodes = runBlocking {
                 ctx.store.ensureCalendarsMigrated()
                 ctx.store.calendars()
@@ -275,14 +286,16 @@ class CalendarRoutes(ctx: LanContext) : Routes(ctx) {
             val access = effectiveCalendarAccess(
                 updated.first { it.id == id }, actor.fingerprint, currentRole(), grants,
             ) ?: CalendarAccess.OWNER
-            return@withGate json(
-                LanResponse.OK,
-                JSONObject().put("ok", true)
-                    .put("revision", currentRevision())
-                    .put(
-                        "calendar",
-                        LanJson.calendar(updated.first { it.id == id }, access, updated, showUrl = true),
-                    ),
+            return@withGate respond(
+                HubApi.CalendarResponse.newBuilder()
+                    .setOk(true)
+                    .setRevision(currentRevision())
+                    .setCalendar(
+                        WireMap.calendar(
+                            updated.first { it.id == id }, access, updated, showUrl = true,
+                        )
+                    )
+                    .build(),
             )
         }
     }

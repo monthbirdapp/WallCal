@@ -1,6 +1,8 @@
 package com.monthbird.app.control
 
-import org.json.JSONObject
+import com.google.protobuf.Timestamp
+import dcc.v0.DeviceCalendarCore
+import dcc.v0.HubApi
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -15,46 +17,74 @@ class OccurrencePageTest {
 
     @Test
     fun parsesThePageContract() {
-        val json = JSONObject()
-            .put("ok", true)
-            .put("revision", 42)
-            .put("algo", 1)
-            .put("zone", "Asia/Shanghai")
-            .put("from", from.toString())
-            .put("to", to.toString())
-            .put(
-                "occurrences",
-                org.json.JSONArray().put(
-                    JSONObject()
-                        .put("uid", "local:abc")
-                        .put("title", "Dinner")
-                        .put("day", "2026-12-10")
-                        .put("all_day", false)
-                        .put("start", "2026-12-10T10:00:00Z")
-                        .put("end", "2026-12-10T11:00:00Z")
-                        .put("zone", "Asia/Shanghai")
-                        .put("feed", 103)
-                        .put("local_id", "abc")
-                        .put("local_kind", "event"),
-                ),
+        val page = HubApi.OccurrencePage.newBuilder()
+            .setRevision(42)
+            .setAlgo(1)
+            .setZone("Asia/Shanghai")
+            .setFrom(day(2026, 12, 1))
+            .setTo(day(2027, 1, 11))
+            .addOccurrences(
+                HubApi.Occurrence.newBuilder()
+                    .setUid("local:abc")
+                    .setTitle("Dinner")
+                    .setDay(day(2026, 12, 10))
+                    .setAllDay(false)
+                    .setStart(instant(2026, 12, 10, 10))
+                    .setEnd(instant(2026, 12, 10, 11))
+                    .setZone("Asia/Shanghai")
+                    .setFeed(103)
+                    .setLocalId("abc")
+                    .setLocalKind("event")
             )
-            .toString()
+            .build()
 
-        val page = OccurrencePage.parse(json)
-        assertNotNull(page)
-        val parsed = page!!
-        assertEquals(42L, parsed.revision)
-        assertEquals(1, parsed.algo)
-        assertEquals("Asia/Shanghai", parsed.zone)
-        assertEquals(from, parsed.from)
-        assertEquals(to, parsed.to)
-        assertEquals(1, parsed.occurrences.size)
-        val occ = parsed.occurrences.first()
+        val parsed = OccurrencePage.parse(page.toByteArray())
+        assertNotNull(parsed)
+        val p = parsed!!
+        assertEquals(42L, p.revision)
+        assertEquals(1, p.algo)
+        assertEquals("Asia/Shanghai", p.zone)
+        assertEquals(from, p.from)
+        assertEquals(to, p.to)
+        assertEquals(1, p.occurrences.size)
+        val occ = p.occurrences.first()
         assertEquals("Dinner", occ.title)
         assertEquals("2026-12-10", occ.day.toString())
         assertEquals(103, occ.feedIndex)
         assertEquals("abc", occ.localId)
         assertNotNull(occ.startInstant)
+    }
+
+    @Test
+    fun anAbsentInstantStaysAbsent() {
+        // All-day rows carry no instants; parsing must not invent epoch zero.
+        val page = HubApi.OccurrencePage.newBuilder()
+            .setFrom(day(2026, 12, 1))
+            .setTo(day(2026, 12, 31))
+            .addOccurrences(
+                HubApi.Occurrence.newBuilder()
+                    .setTitle("Birthday")
+                    .setDay(day(2026, 12, 10))
+                    .setAllDay(true)
+            )
+            .build()
+
+        val occ = OccurrencePage.parse(page.toByteArray())!!.occurrences.first()
+        assertNull(occ.startInstant)
+        assertNull(occ.endInstant)
+    }
+
+    @Test
+    fun aTruncatedPageIsRejectedRatherThanGuessedAt() {
+        // One schema, one encoding: a reader that fell back to another shape
+        // would be the parallel definition this migration removed.
+        val full = HubApi.OccurrencePage.newBuilder()
+            .setRevision(7)
+            .setZone("UTC")
+            .addOccurrences(HubApi.Occurrence.newBuilder().setTitle("Dinner").setDay(day(2026, 12, 10)))
+            .build()
+            .toByteArray()
+        assertNull(OccurrencePage.parse(full.copyOf(full.size / 2)))
     }
 
     @Test
@@ -79,4 +109,17 @@ class OccurrencePageTest {
         from = from,
         to = to,
     )
+
+    private fun day(year: Int, month: Int, day: Int): DeviceCalendarCore.CalendarDate =
+        DeviceCalendarCore.CalendarDate.newBuilder()
+            .setYear(year).setMonth(month).setDay(day)
+            .build()
+
+    private fun instant(year: Int, month: Int, day: Int, hour: Int): Timestamp =
+        Timestamp.newBuilder()
+            .setSeconds(
+                java.time.LocalDateTime.of(year, month, day, hour, 0)
+                    .toEpochSecond(java.time.ZoneOffset.UTC)
+            )
+            .build()
 }

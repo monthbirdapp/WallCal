@@ -5,8 +5,8 @@ import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.Pairing
 import com.monthbird.app.pairing.PairingPayload
 import com.monthbird.app.pairing.PairingRequest
+import dcc.v0.HubApi
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 
 /**
  * First contact: a phone proves it knows the wall's one-time pairing secret and
@@ -22,12 +22,12 @@ import org.json.JSONObject
  */
 class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
 
-    fun pair(body: JSONObject): LanResponse {
-        val unitId = body.optString("unit_id").trim()
-        val signKey = body.optString("sign_key")
-        val sealKey = body.optString("seal_key")
-        val proof = body.optString("proof")
-        val timestamp = body.optLong("timestamp", 0L)
+    fun pair(body: HubApi.PairRequest): LanResponse {
+        val unitId = body.unitId.trim()
+        val signKey = body.signKey
+        val sealKey = body.sealKey
+        val proof = body.proof
+        val timestamp = body.timestamp
         if (unitId.isEmpty() || signKey.isEmpty() || sealKey.isEmpty() ||
             proof.isEmpty() || timestamp <= 0
         ) return badRequest("incomplete pairing request")
@@ -43,7 +43,7 @@ class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
         )
         val request = PairingRequest(
             unitId = unitId,
-            name = body.optString("name", "Phone"),
+            name = body.name.ifBlank { "Phone" },
             phoneSignKey = signKey,
             phoneSealKey = sealKey,
             timestamp = timestamp,
@@ -73,13 +73,13 @@ class PairingRoutes(ctx: LanContext, private val port: Int) : Routes(ctx) {
             ctx.store.rotatePairingSecret()
         }
         ctx.bump()
-        return json(
-            LanResponse.OK,
-            JSONObject()
-                .put("ok", true)
-                .put("unit_id", storedUnit)
-                .put("wall_fp", wall.fingerprint())
-                .put("role", controller.role.name.lowercase()),
+        return respond(
+            HubApi.PairResponse.newBuilder()
+                .setOk(true)
+                .setUnitId(storedUnit)
+                .setWallFp(wall.fingerprint())
+                .setRole(WireMap.roleOf(controller.role))
+                .build(),
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.monthbird.app.hub.host
 
+import dcc.v0.HubApi
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -37,16 +38,23 @@ class HeadlessHubTest {
         root.deleteRecursively()
     }
 
-    private fun get(path: String): Pair<Int, JSONObject> {
+    private fun get(path: String, accept: String? = null): Pair<Int, JSONObject> {
+        val (code, bytes) = fetch(path, accept)
+        val text = bytes.toString(Charsets.UTF_8)
+        return code to JSONObject(text.ifBlank { "{}" })
+    }
+
+    private fun fetch(path: String, accept: String?): Pair<Int, ByteArray> {
         val conn = URL("http://127.0.0.1:${hub.boundPort}$path").openConnection()
             as HttpURLConnection
         conn.requestMethod = "GET"
         conn.connectTimeout = 5000
         conn.readTimeout = 5000
+        if (accept != null) conn.setRequestProperty("Accept", accept)
         val code = conn.responseCode
-        val text = (if (code < 400) conn.inputStream else conn.errorStream)
-            ?.readBytes()?.toString(Charsets.UTF_8).orEmpty()
-        return code to JSONObject(text.ifBlank { "{}" })
+        val bytes = (if (code < 400) conn.inputStream else conn.errorStream)
+            ?.readBytes() ?: ByteArray(0)
+        return code to bytes
     }
 
     @Test
@@ -58,15 +66,27 @@ class HeadlessHubTest {
     }
 
     @Test
+    fun speaksTheSameSchemaToAProgrammaticClient() {
+        // The point of a headless hub is that it is not a second protocol: a
+        // phone's protobuf request must decode against the published contract.
+        val (code, bytes) = fetch("/status", "application/x-protobuf")
+        assertEquals(200, code)
+        val status = HubApi.StatusSnapshot.parseFrom(bytes)
+        assertEquals(1, status.protocolVersion)
+        assertTrue(
+            status.unitId.isNotBlank(),
+            "a hub without Android still reports its unit: ${status.unitId}",
+        )
+    }
+
+    @Test
     fun servesOccurrencePageForAMonth() {
-        val (code, body) = get("/occurrences?from=2026-12-01&to=2026-12-31")
-        assertEquals(200, code, "occurrence page answered: $body")
-        // An empty hub is at revision 0, and proto3 omits zero-valued scalars,
-        // so `revision` is absent exactly until the first write. What must be
-        // present is the window the page was built for.
-        assertTrue(body.has("from") && body.has("to"), "page states its window: $body")
-        // CalendarDate is an object in the standard JSON mapping, not a string.
-        assertEquals(2026, body.getJSONObject("from").getInt("year"))
+        val (code, bytes) = fetch("/occurrences?from=2026-12-01&to=2026-12-31", "application/x-protobuf")
+        assertEquals(200, code)
+        val page = HubApi.OccurrencePage.parseFrom(bytes)
+        assertEquals(2026, page.from.year)
+        assertEquals(12, page.from.month)
+        assertEquals(31, page.to.day)
     }
 
     @Test

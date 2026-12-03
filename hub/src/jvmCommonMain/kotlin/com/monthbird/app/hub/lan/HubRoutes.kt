@@ -1,9 +1,8 @@
 package com.monthbird.app.hub.lan
 
+import dcc.v0.HubApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Everything about the hub itself rather than its content: the change journal,
@@ -22,27 +21,24 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
     fun sync(params: Map<String, String>): LanResponse {
         val since = params["since"]?.toLongOrNull() ?: 0L
         val result = ctx.journal.since(since)
-        val changes = JSONArray().apply {
-            result.changes.forEach { change ->
-                put(
-                    JSONObject()
-                        .put("rev", change.rev)
-                        .put("op_id", change.opId ?: "")
-                        .put("actor_fp", change.actorFp ?: "")
-                        .put("type", change.type)
-                        .put("entity_id", change.entityId)
-                        .put("action", change.action)
-                        .put("timestamp", change.timestamp)
-                )
-            }
+        val delta = HubApi.SyncDelta.newBuilder()
+            .setRevision(result.revision)
+            .setSnapshotRequired(result.snapshotRequired)
+        result.changes.forEach { change ->
+            delta.addChanges(
+                HubApi.JournalChange.newBuilder()
+                    .setRev(change.rev)
+                    .setOpId(change.opId.orEmpty())
+                    .setActorFp(change.actorFp.orEmpty())
+                    .setType(change.type)
+                    .setEntityId(change.entityId)
+                    .setAction(change.action)
+                    .setTimestamp(change.timestamp)
+                    .build()
+            )
         }
-        return json(
-            LanResponse.OK,
-            JSONObject()
-                .put("ok", true)
-                .put("revision", result.revision)
-                .put("snapshot_required", result.snapshotRequired)
-                .put("changes", changes),
+        return respond(
+            HubApi.SyncResponse.newBuilder().setOk(true).setDelta(delta.build()).build(),
         )
     }
 
@@ -54,23 +50,23 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
         val since = params["since"]?.toLongOrNull() ?: 0L
         val waitSeconds = (params["wait"]?.toLongOrNull() ?: 20L).coerceIn(1L, 25L)
         val changedRev = ctx.journal.waitUntil(since, waitSeconds * 1000)
-        return json(
-            LanResponse.OK,
-            JSONObject()
-                .put("ok", true)
-                .put("revision", currentRevision())
-                .put("changed", changedRev != null),
+        return respond(
+            HubApi.LiveResponse.newBuilder()
+                .setOk(true)
+                .setRevision(currentRevision())
+                .setChanged(changedRev != null)
+                .build(),
         )
     }
 
     /** Message board: a phone posts a note shown on the wall's screensaver. */
-    fun message(body: JSONObject): LanResponse {
-        val text = body.optString("text", "").trim()
+    fun message(request: HubApi.MessageWrite): LanResponse {
+        val text = request.text.trim()
         if (text.isEmpty()) return badRequest("empty text")
-        return withGate(body) { opId ->
+        return withGate(request.context) { opId ->
             runBlocking { ctx.store.addMessage(text, System.currentTimeMillis()) }
             ctx.bump(type = "message", action = "upsert", opId = opId)
-            okRevision()
+            ack()
         }
     }
 
@@ -82,19 +78,19 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
         val ext = imageExtension(bytes) ?: return badRequest("unsupported image format")
         runBlocking { ctx.media.savePhoto(bytes, ext) }
         ctx.bump()
-        return json(
-            LanResponse.OK,
-            JSONObject()
-                .put("ok", true)
-                .put("photos", ctx.media.photoCount())
-                .put("revision", currentRevision()),
+        return respond(
+            HubApi.PhotoResponse.newBuilder()
+                .setOk(true)
+                .setPhotos(ctx.media.photoCount())
+                .setRevision(currentRevision())
+                .build(),
         )
     }
 
     fun refresh(): LanResponse {
         ctx.appScope.launch { ctx.feeds.refreshAll(force = true) }
         ctx.bump()
-        return json(LanResponse.OK, JSONObject().put("ok", true))
+        return respond(HubApi.AckResponse.newBuilder().setOk(true).build())
     }
 
     /** Content sniffing only: a phone may not send a MIME type we trust. */

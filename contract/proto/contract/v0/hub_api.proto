@@ -84,6 +84,7 @@ enum CalendarState {
   CALENDAR_STATE_ISOLATED = 1;  // created but not bound to a tree
   CALENDAR_STATE_MAIN = 2;      // owned by a user
   CALENDAR_STATE_CHILD = 3;     // bound into a MAIN calendar, read-only
+  CALENDAR_STATE_SNAPSHOT = 4;  // read-only mirror of a remote calendar
 }
 
 enum CalendarAccess {
@@ -187,24 +188,41 @@ message WriteAck {
 // Locally-created event. Times are wall-clock minutes in the display zone on
 // purpose: a birthday must stay on its date when the zone changes, which an
 // instant alone cannot express.
-message LocalEventWrite {
-  WriteContext context = 1;
-  string id = 2;             // empty means create
-  string title = 3;
-  string kind = 4;           // EVENT | BIRTHDAY | ANNIVERSARY
-  CalendarDate date = 5;
-  bool all_day = 6;
-  int32 start_minute = 7;    // 0..1439, ignored when all_day
-  int32 duration_minutes = 8;
-  bool yearly = 9;
-  int32 color_index = 10;
-  string note = 11;
-  string calendar_id = 12;
+//
+// Two messages, not one: `LocalEvent` is what the hub stores and returns,
+// `LocalEventInput` is what a controller may set. Splitting them keeps
+// `actor_fp` and `created_at` out of the write path, where a phone could
+// otherwise forge attribution.
+message LocalEvent {
+  string id = 1;
+  string title = 2;
+  string kind = 3;           // event | birthday | anniversary
+  CalendarDate date = 4;
+  bool all_day = 5;
+  int32 start_minute = 6;    // 0..1439, ignored when all_day
+  int32 duration_minutes = 7;
+  bool yearly = 8;
+  int32 color_index = 9;
+  string note = 10;
+  string calendar_id = 11;
+  string actor_fp = 12;      // who created it; empty for wall-created
+  int64 created_at = 13;
 }
 
-message EventRemove {
-  WriteContext context = 1;
-  string id = 2;
+// Same fields a controller may write. Every field is optional so an update can
+// change one property without restating the rest.
+message LocalEventInput {
+  optional string id = 1;             // empty means create
+  optional string title = 2;
+  optional string kind = 3;
+  optional CalendarDate date = 4;
+  optional bool all_day = 5;
+  optional int32 start_minute = 6;
+  optional int32 duration_minutes = 7;
+  optional bool yearly = 8;
+  optional int32 color_index = 9;
+  optional string note = 10;
+  optional string calendar_id = 11;
 }
 
 // Toggle a calendar between "on the wall" and "owner only". The root calendar
@@ -212,7 +230,7 @@ message EventRemove {
 message CalendarVisibilityWrite {
   WriteContext context = 1;
   string id = 2;
-  bool on_wall = 3;
+  optional bool on_wall = 3;   // absent means "publish it"
 }
 
 // ---------------------------------------------------------------------------
@@ -238,13 +256,328 @@ message HubError {
 }
 
 // ---------------------------------------------------------------------------
+// Whole-hub snapshot: GET /status
+// ---------------------------------------------------------------------------
+
+// The device shadow a controller renders from. One message, because the phone
+// draws one screen: splitting it into resources would add round trips to a UI
+// designed around a single fetch.
+//
+// Visibility is already applied by the hub. `calendars` holds only what this
+// caller may see, with `access` set to the effective access after capping by
+// role; `url` is empty when the caller may not read the feed URL.
+message StatusSnapshot {
+  int32 protocol_version = 1;
+  bool sealed = 2;                 // the hub speaks the sealed envelope
+  string unit_id = 3;
+  int64 revision = 4;
+  ControllerRole role = 5;         // the caller's role on this hub
+  string device_name = 6;
+  repeated MemberView members = 7;
+  MemberView me = 8;               // unset when the caller is not paired yet
+  repeated SubscriptionView subscriptions = 9;
+  repeated CalendarNode calendars = 10;
+  ReportedState reported = 11;
+}
+
+// A person paired to this hub, with the appearance this hub gave them.
+message MemberView {
+  string fingerprint = 1;
+  string display_name = 2;
+  string avatar = 3;
+  string family_role = 4;
+  int32 color_index = 5;
+  ControllerRole role = 6;
+}
+
+// One ICS subscription as the controller groups it. `url` is empty when the
+// caller may not see it, which is why `owner_fp` travels separately: the
+// controller still shows whose calendar it is.
+message SubscriptionView {
+  string id = 1;
+  string url = 2;
+  string name = 3;
+  string owner_fp = 4;
+  string owner_name = 5;
+  int32 color_index = 6;
+}
+
+// What the wall reports about itself. Every field has a value the hub knows:
+// this is a read, not a patch.
+message ReportedState {
+  bool keep_screen_on = 1;
+  int32 brightness = 2;
+  ViewMode view_mode = 3;
+  string skin = 4;
+  bool reminders_enabled = 5;
+  bool screensaver = 6;
+  int32 screensaver_interval_s = 7;
+  int32 screensaver_idle_min = 8;
+  ScreensaverMode screensaver_mode = 9;
+  int32 screensaver_photos = 10;
+  DisplayState display = 11;
+  repeated string feeds = 12;           // URLs this caller may manage
+  repeated LocalEvent local_events = 13;
+  int64 last_sync = 14;
+  int64 uptime_ms = 15;
+}
+
+// Localization and physical layout. Panel size is the wall's own, so the
+// controller can offer resolution choices locked to the same aspect ratio.
+message DisplayState {
+  string font_scale = 1;
+  string ui_scale = 2;
+  int32 panel_w = 3;
+  int32 panel_h = 4;
+  string language = 5;
+  string timezone = 6;
+  bool clock_24 = 7;
+  string week_start = 8;
+  string temp_unit = 9;
+  string motion = 10;      // empty means "derive from the panel's tier"
+}
+
+enum ViewMode {
+  VIEW_MODE_UNSPECIFIED = 0;
+  VIEW_MODE_MONTH = 1;
+  VIEW_MODE_WEEK = 2;
+  VIEW_MODE_TIMELINE = 3;
+}
+
+enum ScreensaverMode {
+  SCREENSAVER_MODE_UNSPECIFIED = 0;
+  SCREENSAVER_MODE_SEQUENCE = 1;
+  SCREENSAVER_MODE_SHUFFLE = 2;
+}
+
+enum ControllerRole {
+  CONTROLLER_ROLE_UNSPECIFIED = 0;
+  CONTROLLER_ROLE_VIEWER = 1;
+  CONTROLLER_ROLE_EDITOR = 2;
+  CONTROLLER_ROLE_ADMIN = 3;
+  CONTROLLER_ROLE_OWNER = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Pairing: POST /pair
+// ---------------------------------------------------------------------------
+
+// First contact. The phone proves it knows the hub's one-time secret; the
+// response tells it which identity it just paired with.
+message PairRequest {
+  string unit_id = 1;
+  string sign_key = 2;
+  string seal_key = 3;
+  string proof = 4;
+  int64 timestamp = 5;
+  string name = 6;
+}
+
+message PairResponse {
+  bool ok = 1;
+  string unit_id = 2;
+  string wall_fp = 3;
+  ControllerRole role = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Sync: GET /sync and GET /live
+// ---------------------------------------------------------------------------
+
+message SyncResponse {
+  bool ok = 1;
+  SyncDelta delta = 2;
+}
+
+// The result of a long poll: whether anything moved since the caller's
+// revision. The caller refetches what it cares about when this is true.
+message LiveResponse {
+  bool ok = 1;
+  int64 revision = 2;
+  bool changed = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Generic acknowledgements
+// ---------------------------------------------------------------------------
+
+// The answer to every mutation that changes nothing but the revision.
+message AckResponse {
+  bool ok = 1;
+  int64 revision = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Calendars: GET /calendars and the mutations
+// ---------------------------------------------------------------------------
+
+message CalendarListResponse {
+  bool ok = 1;
+  repeated CalendarNode calendars = 2;
+}
+
+// Bind returns the node it created; visibility returns the node it changed.
+message CalendarResponse {
+  bool ok = 1;
+  int64 revision = 2;
+  CalendarNode calendar = 3;
+}
+
+message CalendarBindRequest {
+  WriteContext context = 1;
+  CalendarKind kind = 2;
+  string url = 3;
+  string parent_id = 4;
+  string owner_fp = 5;
+  string source_key = 6;
+  string name = 7;
+}
+
+message CalendarIdRequest {
+  WriteContext context = 1;
+  string id = 2;
+}
+
+message CalendarGrantRequest {
+  WriteContext context = 1;
+  string id = 2;
+  string grantee_fp = 3;
+  CalendarAccess access = 4;   // only READ and EDIT are grantable
+}
+
+// ---------------------------------------------------------------------------
+// Controllers: GET /controllers and the mutations
+// ---------------------------------------------------------------------------
+
+message ControllerListResponse {
+  bool ok = 1;
+  repeated MemberView controllers = 2;
+}
+
+// Every field is optional so "not sent" means "leave unchanged", which is what
+// a settings screen that edits one field at a time actually means.
+message ProfileWrite {
+  WriteContext context = 1;
+  optional string display_name = 2;
+  optional string avatar = 3;
+  optional string family_role = 4;
+  optional int32 color_index = 5;
+}
+
+message ProfileResponse {
+  bool ok = 1;
+  MemberView profile = 2;
+}
+
+message RoleWrite {
+  WriteContext context = 1;
+  string fingerprint = 2;
+  ControllerRole role = 3;
+}
+
+message ControllerRemoveRequest {
+  WriteContext context = 1;
+  string fingerprint = 2;
+}
+
+message DeviceRenameRequest {
+  WriteContext context = 1;
+  string name = 2;
+}
+
+message DeviceNameResponse {
+  bool ok = 1;
+  string device_name = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Events: GET /events and POST /events
+// ---------------------------------------------------------------------------
+
+message EventListResponse {
+  bool ok = 1;
+  int64 revision = 2;
+  repeated LocalEvent events = 3;
+}
+
+// One of `add` or `remove` is set. `add` with a non-empty id updates in place,
+// which is why there is no separate update message: the id is the identity.
+message EventWrite {
+  WriteContext context = 1;
+  optional LocalEventInput add = 2;
+  string remove = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Settings: POST /settings and POST /feeds
+// ---------------------------------------------------------------------------
+
+// Every field optional: a controller dragging one slider sends one field.
+message DesiredSettings {
+  optional bool keep_screen_on = 1;
+  optional int32 brightness = 2;
+  optional ViewMode view_mode = 3;
+  optional string skin = 4;
+  optional bool reminders_enabled = 5;
+  optional bool screensaver = 6;
+  optional int32 screensaver_interval_s = 7;
+  optional int32 screensaver_idle_min = 8;
+  optional ScreensaverMode screensaver_mode = 9;
+  optional DesiredDisplay display = 10;
+}
+
+// Same shape as DisplayState, same optional semantics.
+message DesiredDisplay {
+  optional string font_scale = 1;
+  optional string ui_scale = 2;
+  optional string language = 3;
+  optional string timezone = 4;
+  optional bool clock_24 = 5;
+  optional string week_start = 6;
+  optional string temp_unit = 7;
+  optional string motion = 8;
+}
+
+message SettingsWrite {
+  WriteContext context = 1;
+  DesiredSettings desired = 2;
+}
+
+// Add and remove are separate fields so one request cannot do both by accident.
+message FeedWrite {
+  WriteContext context = 1;
+  string url = 2;
+  string owner_fp = 3;
+  string name = 4;
+  string remove = 5;
+}
+
+// ---------------------------------------------------------------------------
+// Message board and refresh
+// ---------------------------------------------------------------------------
+
+message MessageWrite {
+  WriteContext context = 1;
+  string text = 2;
+}
+
+// Body-less, but declared so the router's table stays uniform.
+message RefreshRequest {}
+
+message PhotoResponse {
+  bool ok = 1;
+  int32 photos = 2;
+  int64 revision = 3;
+}
+
+// ---------------------------------------------------------------------------
 // Not modelled here, on purpose
 // ---------------------------------------------------------------------------
 //
 // - Transport framing: sealing, compression and signatures live below this
 //   schema. A page is encrypted and gzipped as bytes; it is never re-encoded
 //   to JSON for the wire just because the payload is compressible.
-// - The full /status snapshot: displays get occurrence pages and the calendar
-//   list, controllers get what they render. A monolithic snapshot message
-//   would freeze every screen's needs into one contract.
-// - Photo and avatar uploads: binary blobs, not messages.
+// - Photo and avatar uploads: binary blobs, not messages. A photo is a body,
+//   not a field.
+// - Query parameters (from/to/zone/since/wait) stay in the URL: they select
+//   which resource is returned, they are not part of the resource.

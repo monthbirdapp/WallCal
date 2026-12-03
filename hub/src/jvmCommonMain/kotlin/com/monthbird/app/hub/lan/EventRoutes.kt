@@ -6,8 +6,8 @@ import com.monthbird.app.hub.policy.AccessPolicy
 import com.monthbird.app.hub.policy.EventInput
 import com.monthbird.app.hub.policy.EventInputRules
 import com.monthbird.app.pairing.ControllerRole
+import dcc.v0.HubApi
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -29,21 +29,19 @@ class EventRoutes(ctx: LanContext) : Routes(ctx) {
         val actorFp = caller()?.fingerprint
         val readable = AccessPolicy.readableIds(nodes, grants, actorFp, currentRole())
         val events = ctx.store.localEventsSnapshot().filter { it.calendarId in readable }
-        return json(
-            LanResponse.OK,
-            JSONObject().put("ok", true)
-                .put("revision", currentRevision())
-                .put("events", LanJson.events(events)),
-        )
+        val response = HubApi.EventListResponse.newBuilder()
+            .setOk(true)
+            .setRevision(currentRevision())
+        events.forEach { response.addEvents(WireMap.event(it)) }
+        return respond(response.build())
     }
 
-    fun apply(body: JSONObject): LanResponse {
-        val update = body.optJSONObject("update")
-        val add = body.optJSONObject("add") ?: update
-        val remove = body.optString("remove", "").trim()
+    fun apply(request: HubApi.EventWrite): LanResponse {
+        val add = if (request.hasAdd()) request.add else null
+        val remove = request.remove.trim()
         if (add == null && remove.isEmpty()) return badRequest("nothing to do")
 
-        return withGate(body) { opId ->
+        return withGate(request.context) { opId ->
             val actor = caller()
             val (nodes, grants) = runBlocking {
                 ctx.store.ensureCalendarsMigrated()
@@ -88,34 +86,33 @@ class EventRoutes(ctx: LanContext) : Routes(ctx) {
 
             ctx.bump(
                 type = "event",
-                entityId = add?.optString("id")?.takeIf { it.isNotBlank() } ?: remove,
-                action = when {
-                    update != null -> "update"
-                    add != null -> "upsert"
-                    else -> "delete"
-                },
+                entityId = add?.id?.takeIf { it.isNotBlank() } ?: remove,
+                // An add that names an id is an update: the id is the identity,
+                // so the wire does not need a second verb to say so.
+                action = if (add != null) "upsert" else "delete",
                 opId = opId,
             )
-            okRevision()
+            ack()
         }
     }
 
     /** Maps the wire fields onto the validator's input; no rules live here. */
-    private fun rawFrom(o: JSONObject, actorFp: String?): EventInputRules.Raw =
+    private fun rawFrom(o: HubApi.LocalEventInput, actorFp: String?): EventInputRules.Raw =
         EventInputRules.Raw(
-            id = o.optString("id").takeIf { it.isNotBlank() },
-            title = o.optString("title"),
-            kind = o.optString("kind").takeIf { it.isNotBlank() },
-            date = runCatching { LocalDate.parse(o.optString("date")) }.getOrNull(),
-            allDay = if (o.has("all_day")) o.optBoolean("all_day") else null,
-            startMinute = if (o.has("start_minute")) o.optInt("start_minute") else null,
-            durationMinutes = if (o.has("duration_minutes")) o.optInt("duration_minutes") else null,
-            yearly = if (o.has("yearly")) o.optBoolean("yearly") else null,
-            colorIndex = if (o.has("color_index")) o.optInt("color_index") else null,
-            note = o.optString("note").takeIf { it.isNotEmpty() },
-            calendarId = o.optString("calendar_id").takeIf { it.isNotBlank() },
+            id = o.id.takeIf { it.isNotBlank() },
+            title = o.title,
+            kind = o.kind.takeIf { it.isNotBlank() },
+            date = if (o.hasDate()) WireMap.date(o.date) else null,
+            allDay = if (o.hasAllDay()) o.allDay else null,
+            startMinute = if (o.hasStartMinute()) o.startMinute else null,
+            durationMinutes = if (o.hasDurationMinutes()) o.durationMinutes else null,
+            yearly = if (o.hasYearly()) o.yearly else null,
+            colorIndex = if (o.hasColorIndex()) o.colorIndex else null,
+            note = o.note.takeIf { it.isNotEmpty() },
+            calendarId = o.calendarId.takeIf { it.isNotBlank() },
             actorFp = actorFp,
-            createdAt = if (o.has("created_at")) o.optLong("created_at") else null,
+            // Attribution is the caller's, never the phone's to assert.
+            createdAt = null,
         )
 }
 
@@ -160,7 +157,7 @@ class OccurrenceRoutes(ctx: LanContext) : Routes(ctx) {
                 from = result.from,
                 to = result.to,
                 occurrences = result.occurrences,
-                protobuf = OccurrencePageCodec.wantsProtobuf(caller()?.accept.orEmpty()),
+                protobuf = wantsProtobuf(),
             )
         }
     }

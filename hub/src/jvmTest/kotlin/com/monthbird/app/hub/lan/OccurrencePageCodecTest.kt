@@ -99,10 +99,10 @@ class OccurrencePageCodecTest {
         assertEquals("Asia/Shanghai", timed.getString("zone"))
         assertEquals(2026, timed.getJSONObject("day").getInt("year"))
         // proto3 omits false, so a timed occurrence simply has no allDay key.
-        assertFalse(timed.has("allDay"))
+        assertFalse(timed.has("all_day"))
         val allDay = parsed.getJSONArray("occurrences").getJSONObject(1)
-        assertTrue(allDay.getBoolean("allDay"))
-        assertEquals("birthday", allDay.getString("localKind"))
+        assertTrue(allDay.getBoolean("all_day"))
+        assertEquals("birthday", allDay.getString("local_kind"))
 
         // The real guarantee: our descriptor-driven printer and the official
         // JsonFormat must produce the same document. Parsing both back through

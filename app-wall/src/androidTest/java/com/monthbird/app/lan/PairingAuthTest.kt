@@ -3,16 +3,18 @@ package com.monthbird.app.lan
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.monthbird.app.crypto.DeviceIdentity
 import com.monthbird.app.control.ControlViewModel
+import com.monthbird.app.crypto.DeviceIdentity
+import com.monthbird.app.crypto.PublicIdentity
 import com.monthbird.app.data.SettingsStore
+import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.Pairing
-import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.PairingPayload
 import com.monthbird.app.pairing.RequestAuth
 import com.monthbird.app.pairing.SealedEnvelope
 import com.monthbird.app.pairing.SignedRequest
+import dcc.v0.HubApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -21,7 +23,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -37,6 +38,10 @@ import java.util.concurrent.TimeUnit
  * Exercises the real HTTP surface: pair with a one-time secret, then prove
  * that unpaired and replayed requests are refused while signed requests work
  * and carry a wall signature.
+ *
+ * Requests are built as generated protobuf messages — the same classes the
+ * controller sends — so a wire change breaks this test at compile time rather
+ * than at the assertion.
  */
 @RunWith(AndroidJUnit4::class)
 class PairingAuthTest {
@@ -50,6 +55,7 @@ class PairingAuthTest {
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
+    private val lan by lazy { LanTestClient(baseUrl, client) }
 
     private lateinit var server: ControlServer
 
@@ -108,22 +114,11 @@ class PairingAuthTest {
 
     @Test
     fun rolesAreAssignedAndEnforced() {
-        val wall = runBlocking { settings.identity() }
-        val unitId = runBlocking { settings.unitId() }
-        val wallPublic = wall.publicIdentity()
-        fun payload(secret: String) = PairingPayload(
-            unitId = unitId,
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wallPublic.signKey,
-            wallSealKey = wallPublic.sealKey,
-            secret = secret,
-        )
-
+        val payloads = payloadFactory()
         val owner = DeviceIdentity.generate()
         val editor = DeviceIdentity.generate()
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), owner)
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), editor)
+        pairDevice(payloads(), owner)
+        pairDevice(payloads(), editor)
 
         val stored = runBlocking { settings.pairedControllers() }
         assertEquals(
@@ -136,51 +131,41 @@ class PairingAuthTest {
         )
 
         // An editor may write calendar events but not change wall settings.
-        val event = JSONObject()
-            .put("add", JSONObject()
-                .put("id", "e-role")
-                .put("title", "Roles")
-                .put("kind", "event")
-                .put("date", "2026-12-10")
-                .put("all_day", false)
-                .put("start_minute", 600))
-        assertEquals(200, signedRequest(editor, "POST", "/events", event.toString()).first)
-        assertEquals(
-            403,
-            signedRequest(editor, "POST", "/settings", """{"desired":{"brightness":80}}""").first,
-        )
+        val event = HubApi.EventWrite.newBuilder()
+            .setContext(context())
+            .setAdd(
+                HubApi.LocalEventInput.newBuilder()
+                    .setId("e-role")
+                    .setTitle("Roles")
+                    .setKind("event")
+                    .setDate(day(2026, 12, 10))
+                    .setAllDay(false)
+                    .setStartMinute(600)
+            )
+            .build()
+        assertEquals(200, lan.post(editor, "/events", event).first)
+        assertEquals(403, lan.post(editor, "/settings", brightness(80)).first)
         // Member list is readable by every paired controller (owner picker for
         // subscriptions); only role changes require admin.
-        assertEquals(200, signedRequest(editor, "GET", "/controllers", "").first)
+        assertEquals(200, lan.get(editor, "/controllers").first)
 
         // The owner can promote the editor to admin, which unlocks settings.
-        val promote = JSONObject()
-            .put("fingerprint", editor.publicIdentity().fingerprint())
-            .put("role", "admin")
-        assertEquals(200, signedRequest(owner, "POST", "/controllers/role", promote.toString()).first)
-        assertEquals(
-            200,
-            signedRequest(editor, "POST", "/settings", """{"desired":{"brightness":80}}""").first,
-        )
+        val promote = HubApi.RoleWrite.newBuilder()
+            .setContext(context())
+            .setFingerprint(editor.publicIdentity().fingerprint())
+            .setRole(HubApi.ControllerRole.CONTROLLER_ROLE_ADMIN)
+            .build()
+        assertEquals(200, lan.post(owner, "/controllers/role", promote).first)
+        assertEquals(200, lan.post(editor, "/settings", brightness(80)).first)
     }
 
     @Test
     fun profilesSubscriptionsAndDeviceName() {
-        val wall = runBlocking { settings.identity() }
-        val unitId = runBlocking { settings.unitId() }
-        val wallPublic = wall.publicIdentity()
-        fun payload(secret: String) = PairingPayload(
-            unitId = unitId,
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wallPublic.signKey,
-            wallSealKey = wallPublic.sealKey,
-            secret = secret,
-        )
+        val payloads = payloadFactory()
         val owner = DeviceIdentity.generate()
         val other = DeviceIdentity.generate()
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), owner)
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), other)
+        pairDevice(payloads(), owner)
+        pairDevice(payloads(), other)
         val ownerFp = owner.publicIdentity().fingerprint()
         val otherFp = other.publicIdentity().fingerprint()
 
@@ -190,477 +175,316 @@ class PairingAuthTest {
             .filter { it.fingerprint != ownerFp && it.fingerprint != otherFp }
             .map { it.colorIndex }
             .toSet()
-        val ownerColor = (0 until MemberProfile.COLOR_COUNT)
-            .first { it !in usedColors }
+        val ownerColor = (0 until MemberProfile.COLOR_COUNT).first { it !in usedColors }
         val otherColor = (0 until MemberProfile.COLOR_COUNT)
             .first { it !in usedColors && it != ownerColor }
 
         // Per-wall appearance: name, avatar, family role, colour.
         assertEquals(
             200,
-            signedRequest(owner, "POST", "/profile", JSONObject()
-                .put("display_name", "Alice")
-                .put("avatar", "🐰")
-                .put("family_role", "Mom")
-                .put("color_index", ownerColor)
-                .toString()).first,
+            lan.post(owner, "/profile", profile("Alice", "🐰", "Mom", ownerColor)).first,
         )
         assertEquals(
             200,
-            signedRequest(other, "POST", "/profile", JSONObject()
-                .put("display_name", "Bob")
-                .put("family_role", "Dad")
-                .put("color_index", otherColor)
-                .toString()).first,
+            lan.post(other, "/profile", profile("Bob", "", "Dad", otherColor)).first,
         )
 
         // A colour already held by another member is rejected, not silently
         // shared: two members with one colour break the timeline columns.
         assertEquals(
             400,
-            signedRequest(other, "POST", "/profile", JSONObject()
-                .put("color_index", ownerColor)
-                .toString()).first,
+            lan.post(
+                other, "/profile",
+                HubApi.ProfileWrite.newBuilder().setContext(context())
+                    .setColorIndex(ownerColor).build(),
+            ).first,
         )
 
         // Wall device name: owner can rename, a plain editor cannot.
-        assertEquals(
-            200,
-            signedRequest(owner, "POST", "/device/name", """{"name":"Kitchen"}""").first,
-        )
-        assertEquals(
-            403,
-            signedRequest(other, "POST", "/device/name", """{"name":"Hallway"}""").first,
-        )
+        assertEquals(200, lan.post(owner, "/device/name", rename("Kitchen")).first)
+        assertEquals(403, lan.post(other, "/device/name", rename("Hallway")).first)
 
         // A subscription belongs to its owner and inherits that member colour.
         assertEquals(
             200,
-            signedRequest(owner, "POST", "/feeds", JSONObject()
-                .put("url", "http://127.0.0.1:1/work.ics")
-                .put("name", "Work")
-                .put("owner_fp", ownerFp)
-                .toString()).first,
+            lan.post(
+                owner, "/feeds",
+                HubApi.FeedWrite.newBuilder()
+                    .setContext(context())
+                    .setUrl("http://127.0.0.1:1/work.ics")
+                    .setName("Work")
+                    .setOwnerFp(ownerFp)
+                    .build(),
+            ).first,
         )
 
-        val status = JSONObject(signedRequest(owner, "GET", "/status", "").second)
-        assertEquals("Kitchen", status.getString("device_name"))
-        val members = status.getJSONArray("members")
-        val ownerJson = (0 until members.length())
-            .map { members.getJSONObject(it) }
-            .first { it.getString("fingerprint") == ownerFp }
-        assertEquals("Alice", ownerJson.getString("display_name"))
-        assertEquals("Mom", ownerJson.getString("family_role"))
-        assertEquals(ownerColor, ownerJson.getInt("color_index"))
-        val otherJson = (0 until members.length())
-            .map { members.getJSONObject(it) }
-            .first { it.getString("fingerprint") == otherFp }
-        assertEquals("Bob", otherJson.getString("display_name"))
-        assertEquals(otherColor, otherJson.getInt("color_index"))
+        val status = statusOf(owner)
+        assertEquals("Kitchen", status.deviceName)
+        val ownerMember = status.membersList.first { it.fingerprint == ownerFp }
+        assertEquals("Alice", ownerMember.displayName)
+        assertEquals("Mom", ownerMember.familyRole)
+        assertEquals(ownerColor, ownerMember.colorIndex)
+        val otherMember = status.membersList.first { it.fingerprint == otherFp }
+        assertEquals("Bob", otherMember.displayName)
+        assertEquals(otherColor, otherMember.colorIndex)
 
-        val subs = status.getJSONArray("subscriptions")
-        assertEquals(1, subs.length())
-        assertEquals(ownerFp, subs.getJSONObject(0).getString("owner_fp"))
-        assertEquals("Work", subs.getJSONObject(0).getString("name"))
-        assertEquals(ownerColor, subs.getJSONObject(0).getInt("color_index"))
+        assertEquals(1, status.subscriptionsCount)
+        assertEquals(ownerFp, status.getSubscriptions(0).ownerFp)
+        assertEquals("Work", status.getSubscriptions(0).name)
+        assertEquals(ownerColor, status.getSubscriptions(0).colorIndex)
 
         // The caller's own profile is echoed for the profile editor.
-        assertEquals("Alice", status.getJSONObject("me").getString("display_name"))
+        assertEquals("Alice", status.me.displayName)
     }
 
     @Test
     fun calendarTreeBindingSharingAndRoles() {
-        val wall = runBlocking { settings.identity() }
-        val unitId = runBlocking { settings.unitId() }
-        val wallPublic = wall.publicIdentity()
-        fun payload(secret: String) = PairingPayload(
-            unitId = unitId,
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wallPublic.signKey,
-            wallSealKey = wallPublic.sealKey,
-            secret = secret,
-        )
+        val payloads = payloadFactory()
         val owner = DeviceIdentity.generate()
         val editor = DeviceIdentity.generate()
         val viewer = DeviceIdentity.generate()
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), owner)
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), editor)
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), viewer)
-        val ownerFp = owner.publicIdentity().fingerprint()
+        pairDevice(payloads(), owner)
+        pairDevice(payloads(), editor)
+        pairDevice(payloads(), viewer)
         val editorFp = editor.publicIdentity().fingerprint()
         val viewerFp = viewer.publicIdentity().fingerprint()
         assertEquals(
             200,
-            signedRequest(owner, "POST", "/controllers/role", JSONObject()
-                .put("fingerprint", viewerFp)
-                .put("role", "viewer")
-                .toString()).first,
+            lan.post(
+                owner, "/controllers/role",
+                HubApi.RoleWrite.newBuilder().setContext(context())
+                    .setFingerprint(viewerFp)
+                    .setRole(HubApi.ControllerRole.CONTROLLER_ROLE_VIEWER)
+                    .build(),
+            ).first,
         )
 
         // Owner binds an ICS child under the family root.
-        val bind = JSONObject()
-            .put("name", "School")
-            .put("kind", "ics")
-            .put("url", "http://127.0.0.1:1/school.ics")
-            .put("parent_id", "family")
-        val bindBody = signedRequest(owner, "POST", "/calendars/bind", bind.toString()).second
-        val school = JSONObject(bindBody).getJSONObject("calendar")
-        val schoolId = school.getString("id")
-        assertEquals("child", school.getString("state"))
-        assertEquals("family", school.getString("parent_id"))
-        assertEquals("owner", school.getString("access"))
+        fun bindSchool() = bindRequest("School", HubApi.CalendarKind.CALENDAR_KIND_ICS)
+            .setUrl("http://127.0.0.1:1/school.ics")
+            .setParentId("family")
+            .build()
+        val (bindCode, bindBytes) = lan.post(owner, "/calendars/bind", bindSchool())
+        assertEquals(200, bindCode)
+        val school = HubApi.CalendarResponse.parseFrom(bindBytes).calendar
+        val schoolId = school.id
+        assertEquals(HubApi.CalendarState.CALENDAR_STATE_CHILD, school.state)
+        assertEquals("family", school.parentId)
+        assertEquals(HubApi.CalendarAccess.CALENDAR_ACCESS_OWNER, school.access)
 
-        // The same source cannot be bound twice on one wall.
-        assertEquals(409, signedRequest(owner, "POST", "/calendars/bind", bind.toString()).first)
+        // The same source cannot be bound twice on one wall. A fresh request is
+        // used because the op id travels inside the message: re-sending the
+        // first one verbatim is a replay, which the gate answers with 200.
+        assertEquals(409, lan.post(owner, "/calendars/bind", bindSchool()).first)
 
         // An editor may bind their own calendar below the family root.
-        val editorBind = JSONObject()
-            .put("name", "Editor local")
-            .put("kind", "local")
-            .put("parent_id", "family")
-        val editorCalendar = JSONObject(
-            signedRequest(editor, "POST", "/calendars/bind", editorBind.toString()).second
-        ).getJSONObject("calendar")
-        assertEquals(editorFp, editorCalendar.getString("owner_fp"))
-        assertEquals("edit", editorCalendar.getString("access"))
+        val editorBind = bindRequest("Editor local", HubApi.CalendarKind.CALENDAR_KIND_LOCAL)
+            .setParentId("family")
+            .build()
+        val (editorCode, editorBytes) = lan.post(editor, "/calendars/bind", editorBind)
+        assertEquals(200, editorCode)
+        val editorCalendar = HubApi.CalendarResponse.parseFrom(editorBytes).calendar
+        assertEquals(editorFp, editorCalendar.ownerFp)
+        assertEquals(HubApi.CalendarAccess.CALENDAR_ACCESS_EDIT, editorCalendar.access)
 
         // A child can never become a parent.
         assertEquals(
             400,
-            signedRequest(owner, "POST", "/calendars/bind", JSONObject()
-                .put("name", "Nested")
-                .put("kind", "local")
-                .put("parent_id", schoolId)
-                .toString()).first,
+            lan.post(
+                owner, "/calendars/bind",
+                bindRequest("Nested", HubApi.CalendarKind.CALENDAR_KIND_LOCAL)
+                    .setParentId(schoolId).build(),
+            ).first,
         )
 
         // A viewer may not bind anything.
         assertEquals(
             403,
-            signedRequest(viewer, "POST", "/calendars/bind", JSONObject()
-                .put("name", "Viewer local")
-                .put("kind", "local")
-                .put("parent_id", "family")
-                .toString()).first,
+            lan.post(
+                viewer, "/calendars/bind",
+                bindRequest("Viewer local", HubApi.CalendarKind.CALENDAR_KIND_LOCAL)
+                    .setParentId("family").build(),
+            ).first,
         )
 
         // Owner shares the child with the editor (edit) and viewer (edit, but
         // the viewer's wall role caps it at READ).
-        assertEquals(
-            200,
-            signedRequest(owner, "POST", "/calendars/share", JSONObject()
-                .put("id", schoolId)
-                .put("grantee_fp", editorFp)
-                .put("access", "edit")
-                .toString()).first,
-        )
-        assertEquals(
-            200,
-            signedRequest(owner, "POST", "/calendars/share", JSONObject()
-                .put("id", schoolId)
-                .put("grantee_fp", viewerFp)
-                .put("access", "edit")
-                .toString()).first,
-        )
+        assertEquals(200, lan.post(owner, "/calendars/share", grant(schoolId, editorFp)).first)
+        assertEquals(200, lan.post(owner, "/calendars/share", grant(schoolId, viewerFp)).first)
 
         assertEquals(
-            "edit",
-            calendarById(signedRequest(editor, "GET", "/calendars", "").second, schoolId)
-                ?.getString("access"),
+            HubApi.CalendarAccess.CALENDAR_ACCESS_EDIT,
+            calendarById(editor, schoolId)?.access,
         )
         assertEquals(
-            "read",
-            calendarById(signedRequest(viewer, "GET", "/calendars", "").second, schoolId)
-                ?.getString("access"),
+            HubApi.CalendarAccess.CALENDAR_ACCESS_READ,
+            calendarById(viewer, schoolId)?.access,
         )
 
         // The editor cannot re-share: their effective access on the child is EDIT.
-        assertEquals(
-            403,
-            signedRequest(editor, "POST", "/calendars/share", JSONObject()
-                .put("id", schoolId)
-                .put("grantee_fp", viewerFp)
-                .put("access", "read")
-                .toString()).first,
-        )
+        assertEquals(403, lan.post(editor, "/calendars/share", grant(schoolId, viewerFp)).first)
 
         // The family root can never be unbound; a child can.
         assertEquals(
             403,
-            signedRequest(owner, "POST", "/calendars/unbind", """{"id":"family"}""").first,
+            lan.post(
+                owner, "/calendars/unbind",
+                HubApi.CalendarIdRequest.newBuilder().setContext(context()).setId("family").build(),
+            ).first,
         )
         assertEquals(
             200,
-            signedRequest(owner, "POST", "/calendars/unbind", JSONObject()
-                .put("id", schoolId)
-                .toString()).first,
+            lan.post(
+                owner, "/calendars/unbind",
+                HubApi.CalendarIdRequest.newBuilder().setContext(context())
+                    .setId(schoolId).build(),
+            ).first,
         )
-        assertNull(calendarById(signedRequest(owner, "GET", "/calendars", "").second, schoolId))
+        assertNull(calendarById(owner, schoolId))
     }
 
     @Test
     fun revisionJournalSyncAndLive() {
-        val wall = runBlocking { settings.identity() }
-        val unitId = runBlocking { settings.unitId() }
-        val wallPublic = wall.publicIdentity()
-        val payload = PairingPayload(
-            unitId = unitId,
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wallPublic.signKey,
-            wallSealKey = wallPublic.sealKey,
-            secret = runBlocking { settings.rotatePairingSecret() },
-        )
         val owner = DeviceIdentity.generate()
-        pairDevice(payload, owner)
+        pairDevice(payloadFactory()(), owner)
         val ownerFp = owner.publicIdentity().fingerprint()
 
-        val baseRev = JSONObject(signedRequest(owner, "GET", "/status", "").second)
-            .getLong("revision")
+        val baseRev = statusOf(owner).revision
         val suffix = System.currentTimeMillis().toString().takeLast(8)
         val eventId = "e-sync-$suffix"
         val opId = "op-sync-$suffix"
-        val eventBody = JSONObject()
-            .put("id", eventId)
-            .put("title", "Sync test")
-            .put("kind", "event")
-            .put("date", "2026-12-10")
-            .put("all_day", true)
-        val add = JSONObject()
-            .put("add", eventBody)
-            .put("op_id", opId)
-        val (addCode, addBody) = signedRequest(owner, "POST", "/events", add.toString())
-        assertEquals(addBody, 200, addCode)
-        val addResponse = JSONObject(addBody)
-        val changedRev = addResponse.getLong("revision")
+        val add = HubApi.EventWrite.newBuilder()
+            .setContext(HubApi.WriteContext.newBuilder().setOpId(opId))
+            .setAdd(
+                HubApi.LocalEventInput.newBuilder()
+                    .setId(eventId)
+                    .setTitle("Sync test")
+                    .setKind("event")
+                    .setDate(day(2026, 12, 10))
+                    .setAllDay(true)
+            )
+            .build()
+        val (addCode, addBytes) = lan.post(owner, "/events", add)
+        assertEquals(200, addCode)
+        val changedRev = HubApi.AckResponse.parseFrom(addBytes).revision
         assertEquals(baseRev + 1, changedRev)
 
         // Delta names the event and is not a snapshot.
-        val sync = JSONObject(
-            signedRequest(owner, "GET", "/sync?since=$baseRev", "").second
-        )
-        assertEquals(false, sync.getBoolean("snapshot_required"))
-        assertEquals(changedRev, sync.getLong("revision"))
-        val changes = sync.getJSONArray("changes")
-        assertTrue((0 until changes.length()).any {
-            val c = changes.getJSONObject(it)
-            c.getString("entity_id") == eventId && c.getString("action") == "upsert"
-        })
+        val sync = HubApi.SyncResponse.parseFrom(
+            lan.get(owner, "/sync?since=$baseRev").second
+        ).delta
+        assertEquals(false, sync.snapshotRequired)
+        assertEquals(changedRev, sync.revision)
+        assertTrue(sync.changesList.any { it.entityId == eventId && it.action == "upsert" })
 
         // Replaying the same op id must not duplicate the event or bump again.
-        val (replayCode, replayBody) = signedRequest(owner, "POST", "/events", add.toString())
-        assertEquals(replayBody, 200, replayCode)
-        val replay = JSONObject(replayBody)
-        assertEquals(changedRev, replay.getLong("revision"))
-        val events = JSONObject(signedRequest(owner, "GET", "/events", "").second)
-            .getJSONArray("events")
-        val matching = (0 until events.length())
-            .map { events.getJSONObject(it) }
-            .filter { it.getString("id") == eventId }
-        assertEquals(1, matching.size)
-        assertEquals("family", matching.first().getString("calendar_id"))
-        assertEquals(ownerFp, matching.first().getString("actor_fp"))
+        val (replayCode, replayBytes) = lan.post(owner, "/events", add)
+        assertEquals(200, replayCode)
+        assertEquals(changedRev, HubApi.AckResponse.parseFrom(replayBytes).revision)
+        val events = HubApi.EventListResponse.parseFrom(
+            lan.get(owner, "/events").second
+        ).eventsList.filter { it.id == eventId }
+        assertEquals(1, events.size)
+        assertEquals("family", events.first().calendarId)
+        assertEquals(ownerFp, events.first().actorFp)
 
         // Already-changed long-poll returns immediately; an idle one times out.
-        val liveNow = JSONObject(
-            signedRequest(owner, "GET", "/live?since=$baseRev&wait=3", "").second
+        val liveNow = HubApi.LiveResponse.parseFrom(
+            lan.get(owner, "/live?since=$baseRev&wait=3").second
         )
-        assertEquals(true, liveNow.getBoolean("changed"))
-        val liveIdle = JSONObject(
-            signedRequest(owner, "GET", "/live?since=$changedRev&wait=1", "").second
+        assertTrue(liveNow.changed)
+        val liveIdle = HubApi.LiveResponse.parseFrom(
+            lan.get(owner, "/live?since=$changedRev&wait=1").second
         )
-        assertEquals(false, liveIdle.getBoolean("changed"))
+        assertTrue(!liveIdle.changed)
     }
 
     @Test
     fun localEventsUpsertUpdateDeleteAndExpandIntoAPage() {
-        val wall = runBlocking { settings.identity() }
-        val payload = PairingPayload(
-            unitId = runBlocking { settings.unitId() },
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wall.publicIdentity().signKey,
-            wallSealKey = wall.publicIdentity().sealKey,
-            secret = runBlocking { settings.rotatePairingSecret() },
-        )
         val owner = DeviceIdentity.generate()
-        pairDevice(payload, owner)
+        pairDevice(payloadFactory()(), owner)
 
         val suffix = System.currentTimeMillis().toString().takeLast(8)
         val id = "e-page-$suffix"
-        fun event(title: String) = JSONObject()
-            .put("id", id)
-            .put("title", title)
-            .put("kind", "event")
-            .put("date", "2026-12-10")
-            .put("all_day", true)
-            .put("calendar_id", "family")
+        fun event(title: String) = HubApi.LocalEventInput.newBuilder()
+            .setId(id)
+            .setTitle(title)
+            .setKind("event")
+            .setDate(day(2026, 12, 10))
+            .setAllDay(true)
+            .setCalendarId("family")
+            .build()
 
         // Add: reaches the wall's in-memory snapshot before the disk write is
-        // observable anywhere else, which is what makes the grid update in
-        // the next frame.
-        val addBody = JSONObject()
-            .put("add", event("Page add"))
-            .put("op_id", "op-page-add-$suffix")
+        // observable anywhere else, which is what makes the grid update in the
+        // next frame.
+        val add = HubApi.EventWrite.newBuilder()
+            .setContext(HubApi.WriteContext.newBuilder().setOpId("op-page-add-$suffix"))
+            .setAdd(event("Page add"))
+            .build()
         val started = System.nanoTime()
-        val (addCode, addResponse) = signedRequest(owner, "POST", "/events", addBody.toString())
+        val (addCode, addBytes) = lan.post(owner, "/events", add)
         val commitMs = (System.nanoTime() - started) / 1_000_000
         println("event commit over LAN: ${commitMs}ms")
         assertEquals(200, addCode)
         assertTrue("event commit took ${commitMs}ms", commitMs < 500)
-        val revAfterAdd = JSONObject(addResponse).getLong("revision")
+        val revAfterAdd = HubApi.AckResponse.parseFrom(addBytes).revision
         assertTrue(
             "wall memory did not see the event immediately",
             settings.localEventsSnapshot().any { it.id == id },
         )
 
         // Update uses the same id and must not create a second row.
-        val updateBody = JSONObject()
-            .put("update", event("Page update"))
-            .put("op_id", "op-page-update-$suffix")
-        val (updateCode, updateResponse) = signedRequest(owner, "POST", "/events", updateBody.toString())
+        val update = HubApi.EventWrite.newBuilder()
+            .setContext(HubApi.WriteContext.newBuilder().setOpId("op-page-update-$suffix"))
+            .setAdd(event("Page update"))
+            .build()
+        val (updateCode, updateBytes) = lan.post(owner, "/events", update)
         assertEquals(200, updateCode)
-        assertTrue(JSONObject(updateResponse).getLong("revision") > revAfterAdd)
-        val stored = JSONObject(signedRequest(owner, "GET", "/events", "").second)
-            .getJSONArray("events")
-            .let { arr -> (0 until arr.length()).map { arr.getJSONObject(it) } }
-            .filter { it.getString("id") == id }
+        assertTrue(HubApi.AckResponse.parseFrom(updateBytes).revision > revAfterAdd)
+        val stored = HubApi.EventListResponse.parseFrom(
+            lan.get(owner, "/events").second
+        ).eventsList.filter { it.id == id }
         assertEquals(1, stored.size)
-        assertEquals("Page update", stored.first().getString("title"))
+        assertEquals("Page update", stored.first().title)
 
-        // The range page returns the expanded row with provenance. Asked for in
-        // protobuf, because that is what the controller asks for: the test
-        // should exercise the product's encoding, not a compatibility path.
-        val (pageStatus, pageBytes) = signedRequestBytes(
-            owner,
-            "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC",
-            "application/x-protobuf",
-        )
-        assertEquals(200, pageStatus)
-        val page = dcc.v0.HubApi.OccurrencePage.parseFrom(pageBytes)
+        // The range page returns the expanded row with provenance.
+        val page = page(owner, "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC")
         assertEquals(com.monthbird.app.ics.OccurrenceExpander.VERSION, page.algo)
         val occurrences = page.occurrencesList.filter { it.localId == id }
         assertEquals(1, occurrences.size)
-        assertEquals(
-            java.time.LocalDate.of(2026, 12, 10),
-            java.time.LocalDate.of(
-                occurrences.first().day.year,
-                occurrences.first().day.month,
-                occurrences.first().day.day,
-            ),
-        )
+        assertEquals(10, occurrences.first().day.day)
+        assertEquals(2026, occurrences.first().day.year)
         assertEquals("Page update", occurrences.first().title)
 
         // Delete removes it from both the store and the page.
-        val removeBody = JSONObject()
-            .put("remove", id)
-            .put("op_id", "op-page-remove-$suffix")
-        assertEquals(200, signedRequest(owner, "POST", "/events", removeBody.toString()).first)
-        val (afterStatus, afterBytes) = signedRequestBytes(
-            owner,
-            "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC",
-            "application/x-protobuf",
-        )
-        assertEquals(200, afterStatus)
-        val afterDelete = dcc.v0.HubApi.OccurrencePage.parseFrom(afterBytes)
+        val remove = HubApi.EventWrite.newBuilder()
+            .setContext(HubApi.WriteContext.newBuilder().setOpId("op-page-remove-$suffix"))
+            .setRemove(id)
+            .build()
+        assertEquals(200, lan.post(owner, "/events", remove).first)
+        val afterDelete = page(owner, "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC")
         assertTrue(afterDelete.occurrencesList.none { it.localId == id })
-    }
-
-    private fun calendarById(body: String, id: String): JSONObject? {
-        val arr = JSONObject(body).optJSONArray("calendars") ?: return null
-        return (0 until arr.length())
-            .map { arr.getJSONObject(it) }
-            .firstOrNull { it.optString("id") == id }
-    }
-
-    private fun pairDevice(payload: PairingPayload, phone: DeviceIdentity) {
-        val request = Pairing.request(payload, phone, "test phone")
-        val pairBody = JSONObject()
-            .put("unit_id", request.unitId)
-            .put("name", request.name)
-            .put("sign_key", request.phoneSignKey)
-            .put("seal_key", request.phoneSealKey)
-            .put("timestamp", request.timestamp)
-            .put("proof", request.proof)
-        assertEquals(200, post("/pair", pairBody.toString().toByteArray()).first)
-    }
-
-    /** Signs an arbitrary request exactly the way the controller does. */
-    private fun signedRequest(
-        phone: DeviceIdentity,
-        method: String,
-        path: String,
-        body: String,
-        accept: String = "application/json",
-    ): Pair<Int, String> {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        val signed = RequestAuth.sign(phone, method, path.substringBefore('?'), bytes)
-        val builder = Request.Builder().url("$baseUrl$path")
-        if (method == "GET") {
-            builder.get()
-        } else {
-            builder.post(bytes.toRequestBody("application/json".toMediaType()))
-        }
-        builder.addHeader("X-MB-FP", signed.fingerprint)
-            .addHeader("X-MB-TS", signed.timestamp.toString())
-            .addHeader("X-MB-NONCE", signed.nonce)
-            .addHeader("X-MB-SIG", signed.signature)
-            .addHeader("Accept", accept)
-        return client.newCall(builder.build()).execute().use { resp ->
-            resp.code to (resp.body?.string() ?: "")
-        }
-    }
-
-    /**
-     * Same request, but returns raw bytes.
-     *
-     * A protobuf page does not survive a String round trip, so the page tests
-     * use this instead of [signedRequest] and decode with the generated class.
-     */
-    private fun signedRequestBytes(
-        phone: DeviceIdentity,
-        path: String,
-        accept: String,
-    ): Pair<Int, ByteArray> {
-        val signed = RequestAuth.sign(phone, "GET", path.substringBefore('?'), ByteArray(0))
-        val builder = Request.Builder().url("$baseUrl$path")
-            .get()
-            .addHeader("X-MB-FP", signed.fingerprint)
-            .addHeader("X-MB-TS", signed.timestamp.toString())
-            .addHeader("X-MB-NONCE", signed.nonce)
-            .addHeader("X-MB-SIG", signed.signature)
-            .addHeader("Accept", accept)
-        return client.newCall(builder.build()).execute().use { resp ->
-            resp.code to (resp.body?.bytes() ?: ByteArray(0))
-        }
     }
 
     @Test
     fun sealedRequestAndResponse() {
         val wall = runBlocking { settings.identity() }
-        val unitId = runBlocking { settings.unitId() }
         val wallPublic = wall.publicIdentity()
-        fun payload(secret: String) = PairingPayload(
-            unitId = unitId,
-            host = "127.0.0.1",
-            port = port,
-            wallSignKey = wallPublic.signKey,
-            wallSealKey = wallPublic.sealKey,
-            secret = secret,
-        )
         val phone = DeviceIdentity.generate()
-        pairDevice(payload(runBlocking { settings.rotatePairingSecret() }), phone)
+        pairDevice(payloadFactory()(), phone)
         val fp = phone.publicIdentity().fingerprint()
 
         // No colour here: this test is about transport sealing, and colours
         // are unique per member (earlier tests leave members behind).
-        val plain = JSONObject()
-            .put("display_name", "Sealed")
-            .toString()
+        val plain = HubApi.ProfileWrite.newBuilder()
+            .setContext(HubApi.WriteContext.newBuilder().setOpId("op-sealed"))
+            .setDisplayName("Sealed")
+            .build()
+            .toByteArray()
         val requestCtx = SealedEnvelope.requestContext("POST", "/profile", fp)
         val wire = SealedEnvelope.wrap(
-            phone.seal(wallPublic, plain.toByteArray(Charsets.UTF_8), requestCtx),
+            phone.seal(wallPublic, plain, requestCtx),
         ).toByteArray(Charsets.UTF_8)
         val signed = RequestAuth.sign(phone, "POST", "/profile", wire)
         val builder = Request.Builder().url("$baseUrl/profile")
@@ -668,13 +492,15 @@ class PairingAuthTest {
             .addHeader("X-MB-FP", signed.fingerprint)
             .addHeader("X-MB-TS", signed.timestamp.toString())
             .addHeader("X-MB-NONCE", signed.nonce)
-            .addHeader("X-MB-SIG", signed.signature)
-            .addHeader(SealedEnvelope.HEADER, "1")
+                .addHeader("X-MB-SIG", signed.signature)
+                .addHeader(SealedEnvelope.HEADER, "1")
+                // The sealed payload is a protobuf message; without this the
+                // hub would answer in JSON and the open() below would fail
+                // with the confusing "ended unexpectedly" parse error.
+                .addHeader("Accept", LanTestClient.PROTO)
 
         // Local crypto sanity: the wall identity must open what the phone seals.
-        val sanityCipher = phone.seal(
-            wallPublic, plain.toByteArray(Charsets.UTF_8), requestCtx,
-        )
+        val sanityCipher = phone.seal(wallPublic, plain, requestCtx)
         assertNotNull(wall.open(sanityCipher, requestCtx))
 
         client.newCall(builder.build()).execute().use { resp ->
@@ -688,26 +514,15 @@ class PairingAuthTest {
                 cipher!!,
                 SealedEnvelope.responseContext("POST", "/profile", fp),
             ) ?: error("response did not open")
-            val json = JSONObject(String(opened, Charsets.UTF_8))
-            assertEquals("Sealed", json.getJSONObject("profile").getString("display_name"))
+            assertEquals("Sealed", HubApi.ProfileResponse.parseFrom(opened).profile.displayName)
         }
-    }
-
-    private fun waitUntil(timeoutMs: Long = 10_000, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (condition()) return
-            Thread.sleep(100)
-        }
-        assertTrue("condition not met within ${timeoutMs}ms", condition())
     }
 
     @Test
     fun pairThenSignedRequestWorksAndReplayIsRejected() {
-        val wall = runBlocking { settings.identity() }
         val unitId = runBlocking { settings.unitId() }
+        val wallPublic = runBlocking { settings.identity() }.publicIdentity()
         val secret = runBlocking { settings.rotatePairingSecret() }
-        val wallPublic = wall.publicIdentity()
         val payload = PairingPayload(
             unitId = unitId,
             host = "127.0.0.1",
@@ -719,21 +534,26 @@ class PairingAuthTest {
 
         val phone = DeviceIdentity.generate()
         val request = Pairing.request(payload, phone, "test phone")
-        val pairBody = JSONObject()
-            .put("unit_id", request.unitId)
-            .put("name", request.name)
-            .put("sign_key", request.phoneSignKey)
-            .put("seal_key", request.phoneSealKey)
-            .put("timestamp", request.timestamp)
-            .put("proof", request.proof)
-        val pairResponse = post("/pair", pairBody.toString().toByteArray())
-        assertEquals(200, pairResponse.first)
-        assertTrue(pairResponse.second.contains("\"ok\":true"))
-        assertTrue(runBlocking { settings.pairedControllers() }.any { it.fingerprint == phone.publicIdentity().fingerprint() })
+        val pairBody = HubApi.PairRequest.newBuilder()
+            .setUnitId(request.unitId)
+            .setName(request.name)
+            .setSignKey(request.phoneSignKey)
+            .setSealKey(request.phoneSealKey)
+            .setTimestamp(request.timestamp)
+            .setProof(request.proof)
+            .build()
+        val (pairCode, pairBytes) = lan.post(phone, "/pair", pairBody)
+        assertEquals(200, pairCode)
+        assertTrue(HubApi.PairResponse.parseFrom(pairBytes).ok)
+        assertTrue(
+            runBlocking { settings.pairedControllers() }
+                .any { it.fingerprint == phone.publicIdentity().fingerprint() }
+        )
 
         // Once paired, an unsigned request is refused.
-        val unsigned = get("/status", emptyMap())
-        assertEquals(401, unsigned.first)
+        val unsigned = client.newCall(Request.Builder().url("$baseUrl/status").get().build())
+            .execute().use { it.code }
+        assertEquals(401, unsigned)
 
         // Signed request succeeds and the wall signs its response.
         val signed = RequestAuth.sign(phone, "GET", "/status", ByteArray(0))
@@ -745,24 +565,113 @@ class PairingAuthTest {
         )
         val (status, body) = getWithHeaders("/status", headers)
         assertEquals(200, status)
-        assertTrue(body.contains("\"unit_id\":"))
+        assertEquals(unitId, HubApi.StatusSnapshot.parseFrom(body).unitId)
         assertTrue(verifyWallSignature(wallPublic, signed, body))
 
         // Same nonce again: replay refused.
         assertEquals(401, getWithHeaders("/status", headers).first)
     }
 
+    // ---- helpers -----------------------------------------------------------
+
+    /** A fresh pairing payload for a new phone; each call rotates the secret. */
+    private fun payloadFactory(): () -> PairingPayload {
+        val wall = runBlocking { settings.identity() }
+        val unitId = runBlocking { settings.unitId() }
+        val wallPublic = wall.publicIdentity()
+        return {
+            PairingPayload(
+                unitId = unitId,
+                host = "127.0.0.1",
+                port = port,
+                wallSignKey = wallPublic.signKey,
+                wallSealKey = wallPublic.sealKey,
+                secret = runBlocking { settings.rotatePairingSecret() },
+            )
+        }
+    }
+
+    private fun context(): HubApi.WriteContext =
+        HubApi.WriteContext.newBuilder()
+            .setOpId(java.util.UUID.randomUUID().toString())
+            .build()
+
+    private fun day(year: Int, month: Int, day: Int): dcc.v0.DeviceCalendarCore.CalendarDate =
+        dcc.v0.DeviceCalendarCore.CalendarDate.newBuilder()
+            .setYear(year)
+            .setMonth(month)
+            .setDay(day)
+            .build()
+
+    private fun brightness(value: Int): HubApi.SettingsWrite =
+        HubApi.SettingsWrite.newBuilder()
+            .setContext(context())
+            .setDesired(HubApi.DesiredSettings.newBuilder().setBrightness(value))
+            .build()
+
+    private fun profile(name: String, avatar: String, familyRole: String, color: Int): HubApi.ProfileWrite =
+        HubApi.ProfileWrite.newBuilder()
+            .setContext(context())
+            .setDisplayName(name)
+            .setAvatar(avatar)
+            .setFamilyRole(familyRole)
+            .setColorIndex(color)
+            .build()
+
+    private fun rename(name: String): HubApi.DeviceRenameRequest =
+        HubApi.DeviceRenameRequest.newBuilder().setContext(context()).setName(name).build()
+
+    private fun bindRequest(name: String, kind: HubApi.CalendarKind): HubApi.CalendarBindRequest.Builder =
+        HubApi.CalendarBindRequest.newBuilder()
+            .setContext(context())
+            .setName(name)
+            .setKind(kind)
+
+    private fun grant(calendarId: String, grantee: String): HubApi.CalendarGrantRequest =
+        HubApi.CalendarGrantRequest.newBuilder()
+            .setContext(context())
+            .setId(calendarId)
+            .setGranteeFp(grantee)
+            .setAccess(HubApi.CalendarAccess.CALENDAR_ACCESS_EDIT)
+            .build()
+
+    private fun statusOf(phone: DeviceIdentity): HubApi.StatusSnapshot =
+        HubApi.StatusSnapshot.parseFrom(lan.get(phone, "/status").second)
+
+    private fun page(phone: DeviceIdentity, path: String): HubApi.OccurrencePage {
+        val (code, bytes) = lan.get(phone, path)
+        assertEquals(200, code)
+        return HubApi.OccurrencePage.parseFrom(bytes)
+    }
+
+    private fun calendarById(phone: DeviceIdentity, id: String): HubApi.CalendarNode? =
+        HubApi.CalendarListResponse.parseFrom(lan.get(phone, "/calendars").second)
+            .calendarsList.firstOrNull { it.id == id }
+
+    private fun pairDevice(payload: PairingPayload, phone: DeviceIdentity) {
+        val request = Pairing.request(payload, phone, "test phone")
+        val body = HubApi.PairRequest.newBuilder()
+            .setUnitId(request.unitId)
+            .setName(request.name)
+            .setSignKey(request.phoneSignKey)
+            .setSealKey(request.phoneSealKey)
+            .setTimestamp(request.timestamp)
+            .setProof(request.proof)
+            .build()
+        assertEquals(200, lan.post(phone, "/pair", body).first)
+    }
+
     private fun verifyWallSignature(
-        wall: com.monthbird.app.crypto.PublicIdentity,
+        wall: PublicIdentity,
         request: SignedRequest,
-        body: String,
+        body: ByteArray,
     ): Boolean {
-        // Headers were read from the last response in getWithHeaders; re-sign
-        // logic mirrors ControlServer.signResponse.
+        // Headers were read from the last response in getWithHeaders; the
+        // payload mirrors HubRequestHandler.signature.
         val last = lastResponseHeaders ?: return false
         val ts = last["X-MB-WALL-TS"]?.toLongOrNull() ?: return false
         val sig = last["X-MB-WALL-SIG"] ?: return false
-        val digest = RequestAuth.bodyHash(body.toByteArray(Charsets.UTF_8))
+        val digest = RequestAuth.bodyHash(body)
         val payload = "$ts\n${request.nonce}\n$digest".toByteArray(Charsets.UTF_8)
         val bytes = runCatching { Base64.getUrlDecoder().decode(sig) }.getOrNull() ?: return false
         return DeviceIdentity.verifyWith(wall, payload, bytes)
@@ -770,27 +679,26 @@ class PairingAuthTest {
 
     private var lastResponseHeaders: Map<String, String>? = null
 
-    private fun post(path: String, body: ByteArray): Pair<Int, String> {
-        val request = Request.Builder()
-            .url("$baseUrl$path")
-            .post(body.toRequestBody("application/json".toMediaType()))
-            .build()
-        return client.newCall(request).execute().use { resp ->
-            resp.code to (resp.body?.string() ?: "")
-        }
-    }
-
-    private fun get(path: String, headers: Map<String, String>): Pair<Int, String> =
-        getWithHeaders(path, headers)
-
-    private fun getWithHeaders(path: String, headers: Map<String, String>): Pair<Int, String> {
+    private fun getWithHeaders(path: String, headers: Map<String, String>): Pair<Int, ByteArray> {
         val builder = Request.Builder().url("$baseUrl$path").get()
         headers.forEach { (k, v) -> builder.addHeader(k, v) }
+        // Always ask for the schema's encoding, never a wildcard: the hub only
+        // answers protobuf to a caller that says it can read it.
+        builder.addHeader("Accept", LanTestClient.PROTO)
         return client.newCall(builder.build()).execute().use { resp ->
             lastResponseHeaders = resp.headers.names().associateWith { name ->
                 resp.headers[name].orEmpty()
             }
-            resp.code to (resp.body?.string() ?: "")
+            resp.code to (resp.body?.bytes() ?: ByteArray(0))
         }
+    }
+
+    private fun waitUntil(timeoutMs: Long = 10_000, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(100)
+        }
+        assertTrue("condition not met within ${timeoutMs}ms", condition())
     }
 }

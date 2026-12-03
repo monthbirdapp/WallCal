@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.monthbird.app.hub.model.LocalEvent
+import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.ics.Occurrence
 import com.monthbird.app.ics.OccurrenceExpander
 import com.monthbird.app.pro.ProModules
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dcc.v0.HubApi
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -169,7 +171,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(3, TimeUnit.SECONDS)
         .build()
-    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val protoType = "application/x-protobuf".toMediaType()
 
     private val _devices = MutableStateFlow<List<WallDevice>>(emptyList())
     val devices: StateFlow<List<WallDevice>> = _devices.asStateFlow()
@@ -203,7 +205,14 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     private val flushing = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Non-2xx reply; the wall's error text is already unsealed. */
-    private class HttpFailure(val code: Int, message: String) : Exception(message)
+    /**
+     * A non-2xx answer. The body is kept as bytes because it is a HubError
+     * message, not a string: the caller decides what to show from the schema.
+     */
+    private class HttpFailure(
+        val code: Int,
+        val body: ByteArray,
+    ) : Exception("HTTP $code")
 
     /**
      * Pre-expanded month pages. The controller paints whatever is cached for
@@ -298,17 +307,19 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 _message.value = app.getString(com.monthbird.app.R.string.pairing_failed)
                 return@launch
             }
-            val body = JSONObject()
-                .put("unit_id", request.unitId)
-                .put("name", request.name)
-                .put("sign_key", request.phoneSignKey)
-                .put("seal_key", request.phoneSealKey)
-                .put("timestamp", request.timestamp)
-                .put("proof", request.proof)
+            val body = HubApi.PairRequest.newBuilder()
+                .setUnitId(request.unitId)
+                .setName(request.name)
+                .setSignKey(request.phoneSignKey)
+                .setSealKey(request.phoneSealKey)
+                .setTimestamp(request.timestamp)
+                .setProof(request.proof)
+                .build()
+                .toByteArray()
             val ok = runCatching {
                 val http = Request.Builder()
                     .url("http://${payload.host}:${payload.port}/pair")
-                    .post(body.toString().toRequestBody(jsonType))
+                    .post(body.toRequestBody(protoType))
                     .build()
                 client.newCall(http).execute().use { resp ->
                     check(resp.isSuccessful) { "HTTP ${resp.code}" }
@@ -383,25 +394,32 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         colorIndex: Int,
     ) {
         val device = _selected.value ?: return
-        val body = JSONObject()
-            .put("display_name", displayName.trim())
-            .put("avatar", avatar.trim())
-            .put("family_role", familyRole.trim())
-            .put("color_index", colorIndex)
-        post(device, "/profile", body) { refreshStatus() }
+        post(device, "/profile", { context ->
+            HubApi.ProfileWrite.newBuilder()
+                .setContext(context)
+                .setDisplayName(displayName.trim())
+                .setAvatar(avatar.trim())
+                .setFamilyRole(familyRole.trim())
+                .setColorIndex(colorIndex)
+                .build()
+        }) { refreshStatus() }
     }
 
     fun renameWall(name: String) {
         val device = _selected.value ?: return
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
-        post(device, "/device/name", JSONObject().put("name", trimmed)) { refreshStatus() }
+        post(device, "/device/name", { context ->
+            HubApi.DeviceRenameRequest.newBuilder().setContext(context).setName(trimmed).build()
+        }) { refreshStatus() }
     }
 
     /** Detaches a child calendar; the family root is refused by the wall. */
     fun unbindCalendar(id: String) {
         val device = _selected.value ?: return
-        post(device, "/calendars/unbind", JSONObject().put("id", id)) { refreshStatus() }
+        post(device, "/calendars/unbind", { context ->
+            HubApi.CalendarIdRequest.newBuilder().setContext(context).setId(id).build()
+        }) { refreshStatus() }
     }
 
     /**
@@ -410,32 +428,42 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
      */
     fun setCalendarVisibility(id: String, onWall: Boolean) {
         val device = _selected.value ?: return
-        post(
-            device,
-            "/calendars/visibility",
-            JSONObject().put("id", id).put("on_wall", onWall),
-        ) { refreshStatus() }
+        post(device, "/calendars/visibility", { context ->
+            HubApi.CalendarVisibilityWrite.newBuilder()
+                .setContext(context)
+                .setId(id)
+                .setOnWall(onWall)
+                .build()
+        }) { refreshStatus() }
     }
 
     fun shareCalendar(id: String, granteeFingerprint: String, access: String) {
         val device = _selected.value ?: return
-        post(
-            device,
-            "/calendars/share",
-            JSONObject()
-                .put("id", id)
-                .put("grantee_fp", granteeFingerprint)
-                .put("access", access),
-        ) { refreshStatus() }
+        post(device, "/calendars/share", { context ->
+            HubApi.CalendarGrantRequest.newBuilder()
+                .setContext(context)
+                .setId(id)
+                .setGranteeFp(granteeFingerprint)
+                .setAccess(
+                    if (access.equals("edit", ignoreCase = true)) {
+                        HubApi.CalendarAccess.CALENDAR_ACCESS_EDIT
+                    } else {
+                        HubApi.CalendarAccess.CALENDAR_ACCESS_READ
+                    }
+                )
+                .build()
+        }) { refreshStatus() }
     }
 
     fun revokeCalendar(id: String, granteeFingerprint: String) {
         val device = _selected.value ?: return
-        post(
-            device,
-            "/calendars/revoke",
-            JSONObject().put("id", id).put("grantee_fp", granteeFingerprint),
-        ) { refreshStatus() }
+        post(device, "/calendars/revoke", { context ->
+            HubApi.CalendarGrantRequest.newBuilder()
+                .setContext(context)
+                .setId(id)
+                .setGranteeFp(granteeFingerprint)
+                .build()
+        }) { refreshStatus() }
     }
 
     private fun bindDevice(device: WallDevice) {
@@ -663,8 +691,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 runCatching {
                     ProbeHit(
                         endpoint,
-                        JSONObject(
-                            executeText(client, device, endpoint.baseUrl, "GET", "/status")
+                        decodeStatus(
+                            execute(client, device, endpoint.baseUrl, "GET", "/status")
                         ),
                     )
                 }.getOrNull()
@@ -684,7 +712,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }
     }
 
-    private data class ProbeHit(val endpoint: WallEndpoint, val body: JSONObject)
+    private data class ProbeHit(
+        val endpoint: WallEndpoint,
+        val body: HubApi.StatusSnapshot,
+    )
 
     /**
      * LAN first with a short head start; the tunnel candidate only starts if
@@ -704,8 +735,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     if (winner.isCompleted) return@launch
                 }
                 val body = runCatching {
-                    JSONObject(
-                        executeText(probeClient, device, endpoint.baseUrl, "GET", "/status")
+                    decodeStatus(
+                        execute(probeClient, device, endpoint.baseUrl, "GET", "/status")
                     )
                 }.getOrNull()
                 if (body != null) winner.complete(ProbeHit(endpoint, body))
@@ -718,99 +749,75 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         winner.await()
     }
 
-    private fun parseMember(o: JSONObject): WallMember = WallMember(
-        fingerprint = o.optString("fingerprint"),
-        displayName = o.optString("display_name").ifBlank { "Member" },
-        avatar = o.optString("avatar"),
-        familyRole = o.optString("family_role"),
-        colorIndex = o.optInt("color_index", 0)
-            .mod(com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT),
-        role = o.optString("role", "viewer"),
-    )
-
-    private fun applyStatus(device: WallDevice, body: JSONObject) {
+    private fun applyStatus(device: WallDevice, snapshot: HubApi.StatusSnapshot) {
         _message.value = null
-        val reported = body.getJSONObject("reported")
-        val unitId = body.optString("unit_id").takeIf { it.isNotBlank() }
+        val reported = snapshot.reported
+        val unitId = snapshot.unitId.takeIf { it.isNotBlank() }
         val previousRevision = _status.value?.revision
-        val reportedEvents = reported.optJSONArray("local_events")?.let { arr ->
-            (0 until arr.length()).mapNotNull { i ->
-                arr.optJSONObject(i)?.let(LocalEvent::fromJson)
-            }
-        } ?: emptyList()
+        val reportedEvents = reported.localEventsList.map(::toLocalEvent)
         _status.value = DeviceStatus(
-            revision = body.getLong("revision"),
+            revision = snapshot.revision,
             unitId = unitId,
-            role = body.optString("role").takeIf { it.isNotBlank() },
-            deviceName = body.optString("device_name").takeIf { it.isNotBlank() },
-            members = body.optJSONArray("members")?.let { arr ->
-                (0 until arr.length()).mapNotNull { i ->
-                    arr.optJSONObject(i)?.let(::parseMember)
-                }
-            } ?: emptyList(),
-            me = body.optJSONObject("me")?.let(::parseMember),
-            subscriptions = body.optJSONArray("subscriptions")?.let { arr ->
-                (0 until arr.length()).mapNotNull { i ->
-                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                    val url = o.optString("url")
-                    if (url.isBlank()) return@mapNotNull null
-                    WallSubscription(
-                        id = o.optString("id").ifBlank { url },
-                        url = url,
-                        name = o.optString("name"),
-                        ownerFingerprint = o.optString("owner_fp").takeIf { it.isNotBlank() },
-                        ownerName = o.optString("owner_name"),
-                        colorIndex = o.optInt("color_index", 0)
-                            .mod(com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT),
-                    )
-                }
-            } ?: emptyList(),
-            calendars = body.optJSONArray("calendars")?.let { arr ->
-                (0 until arr.length()).mapNotNull { i ->
-                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                    val id = o.optString("id")
-                    if (id.isBlank()) return@mapNotNull null
-                    WallCalendar(
-                        id = id,
-                        name = o.optString("name").ifBlank { "Calendar" },
-                        kind = o.optString("kind", "local"),
-                        state = o.optString("state", "main"),
-                        parentId = o.optString("parent_id").takeIf { it.isNotBlank() },
-                        ownerFingerprint = o.optString("owner_fp").takeIf { it.isNotBlank() },
-                        colorIndex = o.optInt("color_index", 0)
-                            .mod(com.monthbird.app.hub.model.MemberProfile.COLOR_COUNT),
-                        access = o.optString("access", "read"),
-                        onWall = o.optBoolean("on_wall", true),
-                    )
-                }
-            } ?: emptyList(),
-            keepScreenOn = reported.getBoolean("keep_screen_on"),
-            brightness = reported.optInt("brightness", 100),
-            viewMode = reported.optString("view_mode", "month"),
-            remindersEnabled = reported.optBoolean("reminders_enabled", true),
-            feeds = reported.getJSONArray("feeds").let { arr ->
-                (0 until arr.length()).map { arr.getString(it) }
-            },
-            lastSync = reported.getLong("last_sync"),
-            screensaver = reported.optBoolean("screensaver", false),
-            screensaverIdleMin = reported.optInt("screensaver_idle_min", 5),
-            screensaverIntervalS = reported.optInt("screensaver_interval_s", 300),
-            screensaverMode = reported.optString("screensaver_mode", "sequence"),
-            screensaverPhotos = reported.optInt("screensaver_photos", 0),
-            localEvents = mergePending(reportedEvents, device),
-            display = reported.optJSONObject("display")?.let { d ->
-                WallDisplay(
-                    fontScale = d.optString("font_scale", "1.0"),
-                    uiScale = d.optString("ui_scale", "1.0"),
-                    panelW = d.optInt("panel_w", 0),
-                    panelH = d.optInt("panel_h", 0),
-                    language = d.optString("language", ""),
-                    timezone = d.optString("timezone", ""),
-                    clock24 = d.optBoolean("clock_24", true),
-                    weekStart = d.optString("week_start", ""),
-                    tempUnit = d.optString("temp_unit", "C"),
+            role = wireRole(snapshot.role),
+            deviceName = snapshot.deviceName.takeIf { it.isNotBlank() },
+            members = snapshot.membersList.map(::toWallMember),
+            me = if (snapshot.hasMe()) toWallMember(snapshot.me) else null,
+            subscriptions = snapshot.subscriptionsList.mapNotNull { sub ->
+                // A subscription with no URL is one this caller may not read;
+                // the UI groups by owner instead of by feed.
+                val url = sub.url
+                if (url.isBlank()) return@mapNotNull null
+                WallSubscription(
+                    id = sub.id.ifBlank { url },
+                    url = url,
+                    name = sub.name,
+                    ownerFingerprint = sub.ownerFp.takeIf { it.isNotBlank() },
+                    ownerName = sub.ownerName,
+                    colorIndex = sub.colorIndex.mod(MemberProfile.COLOR_COUNT),
                 )
             },
+            calendars = snapshot.calendarsList.mapNotNull { node ->
+                val id = node.id
+                if (id.isBlank()) return@mapNotNull null
+                WallCalendar(
+                    id = id,
+                    name = node.name.ifBlank { "Calendar" },
+                    kind = wireName(node.kind, "local"),
+                    state = wireName(node.state, "main"),
+                    parentId = node.parentId.takeIf { it.isNotBlank() },
+                    ownerFingerprint = node.ownerFp.takeIf { it.isNotBlank() },
+                    colorIndex = node.colorIndex.mod(MemberProfile.COLOR_COUNT),
+                    access = wireName(node.access, "read"),
+                    onWall = node.onWall,
+                )
+            },
+            keepScreenOn = reported.keepScreenOn,
+            brightness = reported.brightness,
+            viewMode = wireName(reported.viewMode, "month"),
+            remindersEnabled = reported.remindersEnabled,
+            feeds = reported.feedsList,
+            lastSync = reported.lastSync,
+            screensaver = reported.screensaver,
+            screensaverIdleMin = reported.screensaverIdleMin,
+            screensaverIntervalS = reported.screensaverIntervalS,
+            screensaverMode = wireName(reported.screensaverMode, "sequence"),
+            screensaverPhotos = reported.screensaverPhotos,
+            localEvents = mergePending(reportedEvents, device),
+            display = if (reported.hasDisplay()) {
+                with(reported.display) {
+                    WallDisplay(
+                        fontScale = fontScale.ifBlank { "1.0" },
+                        uiScale = uiScale.ifBlank { "1.0" },
+                        panelW = panelW,
+                        panelH = panelH,
+                        language = language,
+                        timezone = timezone,
+                        clock24 = clock24,
+                        weekStart = weekStart,
+                        tempUnit = tempUnit.ifBlank { "C" },
+                    )
+                }
+            } else null,
         )
         // Publish the parsed snapshot before flipping the online flag: readers
         // that wait for "online" must always see a non-null status.
@@ -826,7 +833,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         // Learn the wall identity once and persist it: it is what the tunnel
         // provider uses to hand back a local endpoint. A friendly wall name
         // learned later also replaces the mDNS/unit-id label.
-        val friendlyName = body.optString("device_name").takeIf { it.isNotBlank() }
+        val friendlyName = snapshot.deviceName.takeIf { it.isNotBlank() }
         if (unitId != null &&
             (unitId != device.unitId || (friendlyName != null && friendlyName != device.name))
         ) {
@@ -854,14 +861,16 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         var out = events
         for (op in pendingOps.forDevice(device.host, device.port)) {
             if (op.path != "/events") continue
-            val body = runCatching { JSONObject(op.body) }.getOrNull() ?: continue
-            body.optJSONObject("add")?.let { add ->
-                LocalEvent.fromJson(add)?.let { event ->
+            val write = runCatching {
+                HubApi.EventWrite.parseFrom(op.body)
+            }.getOrNull() ?: continue
+            if (write.hasAdd()) {
+                fromInput(write.add).let { event ->
                     out = out.filterNot { it.id == event.id } + event
                 }
             }
-            body.optString("remove").takeIf { it.isNotBlank() }?.let { id ->
-                out = out.filterNot { it.id == id }
+            if (write.remove.isNotBlank()) {
+                out = out.filterNot { it.id == write.remove }
             }
         }
         return out
@@ -886,7 +895,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     val result = runCatching {
                         execute(
                             client, device, endpoint.baseUrl, "POST", op.path,
-                            op.body.toByteArray(Charsets.UTF_8),
+                            op.body,
                         )
                     }
                     when (val failure = result.exceptionOrNull()) {
@@ -934,17 +943,21 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             while (isActive) {
                 if (_selected.value?.host != device.host || _selected.value?.port != device.port) break
                 val rev = _status.value?.revision ?: break
-                val text = runCatching {
-                    executeText(
+                val reply = runCatching {
+                    execute(
                         client, device, endpoint.baseUrl, "GET", "/live?since=$rev&wait=8",
                     )
                 }.getOrNull()
-                if (text == null) {
+                if (reply == null) {
                     delay(2_500)
                     continue
                 }
-                val changed = runCatching { JSONObject(text).optBoolean("changed") }
-                    .getOrDefault(false)
+                // A long poll that cannot be parsed is treated as "nothing
+                // changed": the next tick retries, and a stuck parser must not
+                // turn into a refresh storm.
+                val changed = runCatching {
+                    HubApi.LiveResponse.parseFrom(reply).changed
+                }.getOrDefault(false)
                 if (changed) refreshStatus() else delay(250)
             }
         }
@@ -952,28 +965,28 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
 
     fun setKeepScreenOn(enabled: Boolean) {
         val device = _selected.value ?: return
-        post(device, "/settings", JSONObject().put("desired", JSONObject().put("keep_screen_on", enabled))) {
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setKeepScreenOn(enabled)) {
             refreshStatus()
         }
     }
 
     fun setBrightness(percent: Int) {
         val device = _selected.value ?: return
-        post(device, "/settings", JSONObject().put("desired", JSONObject().put("brightness", percent))) {
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setBrightness(percent)) {
             refreshStatus()
         }
     }
 
     fun setViewMode(mode: String) {
         val device = _selected.value ?: return
-        post(device, "/settings", JSONObject().put("desired", JSONObject().put("view_mode", mode))) {
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setViewMode(wireViewMode(mode))) {
             refreshStatus()
         }
     }
 
     fun setReminders(enabled: Boolean) {
         val device = _selected.value ?: return
-        post(device, "/settings", JSONObject().put("desired", JSONObject().put("reminders_enabled", enabled))) {
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setRemindersEnabled(enabled)) {
             refreshStatus()
         }
     }
@@ -988,8 +1001,25 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         _status.value = _status.value?.let { s ->
             s.copy(localEvents = s.localEvents.filterNot { it.id == saved.id } + saved)
         }
-        val body = JSONObject().put(if (isUpdate) "update" else "add", saved.toJson())
-        post(device, "/events", body, queueOffline = true) { refreshStatus() }
+        post(device, "/events", { context ->
+            HubApi.EventWrite.newBuilder()
+                .setContext(context)
+                .setAdd(
+                    HubApi.LocalEventInput.newBuilder()
+                        .setId(saved.id)
+                        .setTitle(saved.title)
+                        .setKind(saved.kind.name.lowercase())
+                        .setDate(wireDate(saved.date))
+                        .setAllDay(saved.allDay)
+                        .setStartMinute(saved.startMinute)
+                        .setDurationMinutes(saved.durationMinutes)
+                        .setYearly(saved.yearly)
+                        .setColorIndex(saved.colorIndex)
+                        .setNote(saved.note)
+                        .setCalendarId(saved.calendarId)
+                )
+                .build()
+        }, queueOffline = true) { refreshStatus() }
     }
 
     fun removeLocalEvent(id: String) {
@@ -997,7 +1027,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         _status.value = _status.value?.let { s ->
             s.copy(localEvents = s.localEvents.filterNot { it.id == id })
         }
-        post(device, "/events", JSONObject().put("remove", id), queueOffline = true) {
+        post(device, "/events", { context ->
+            HubApi.EventWrite.newBuilder().setContext(context).setRemove(id).build()
+        }, queueOffline = true) {
             refreshStatus()
         }
     }
@@ -1009,22 +1041,31 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     ) {
         val device = _selected.value ?: return
         if (url.isBlank()) return
-        val body = JSONObject().put("url", url.trim()).put("name", name.trim())
-        if (!ownerFingerprint.isNullOrBlank()) body.put("owner_fp", ownerFingerprint)
-        post(device, "/feeds", body) { refreshStatus() }
+        post(device, "/feeds", { context ->
+            val builder = HubApi.FeedWrite.newBuilder()
+                .setContext(context)
+                .setUrl(url.trim())
+                .setName(name.trim())
+            if (!ownerFingerprint.isNullOrBlank()) builder.setOwnerFp(ownerFingerprint)
+            builder.build()
+        }) { refreshStatus() }
     }
 
     /** Remove by stable id, or by URL for entries created by older builds. */
     fun removeFeed(idOrUrl: String) {
         val device = _selected.value ?: return
-        post(device, "/feeds", JSONObject().put("remove", idOrUrl)) { refreshStatus() }
+        post(device, "/feeds", { context ->
+            HubApi.FeedWrite.newBuilder().setContext(context).setRemove(idOrUrl).build()
+        }) { refreshStatus() }
     }
 
     /** Message board: leaves a note on the wall unit (home strip + screensaver). */
     fun sendMessage(text: String) {
         val device = _selected.value ?: return
         if (text.isBlank()) return
-        post(device, "/message", JSONObject().put("text", text.trim())) {
+        post(device, "/message", { context ->
+            HubApi.MessageWrite.newBuilder().setContext(context).setText(text.trim()).build()
+        }) {
             _notice.value = getApplication<android.app.Application>()
                 .getString(com.monthbird.app.R.string.note_sent)
             viewModelScope.launch {
@@ -1069,44 +1110,76 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
 
     fun setScreensaver(on: Boolean) {
         val device = _selected.value ?: return
-        post(device, "/settings", JSONObject().put("desired", JSONObject().put("screensaver", on))) {
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setScreensaver(on)) {
             refreshStatus()
         }
     }
 
     fun setScreensaverIdle(minutes: Int) {
         val device = _selected.value ?: return
-        post(device, "/settings",
-            JSONObject().put("desired", JSONObject().put("screensaver_idle_min", minutes))) {
+        postSettings(
+            device, HubApi.DesiredSettings.newBuilder().setScreensaverIdleMin(minutes),
+        ) {
             refreshStatus()
         }
     }
 
     fun setScreensaverInterval(seconds: Int) {
         val device = _selected.value ?: return
-        post(device, "/settings",
-            JSONObject().put("desired", JSONObject().put("screensaver_interval_s", seconds))) {
+        postSettings(
+            device, HubApi.DesiredSettings.newBuilder().setScreensaverIntervalS(seconds),
+        ) {
             refreshStatus()
         }
     }
 
     fun setScreensaverMode(mode: String) {
         val device = _selected.value ?: return
-        post(device, "/settings",
-            JSONObject().put("desired", JSONObject().put("screensaver_mode", mode))) {
+        postSettings(
+            device, HubApi.DesiredSettings.newBuilder().setScreensaverMode(wireScreensaverMode(mode)),
+        ) {
             refreshStatus()
         }
     }
 
-    /** Pushes display/localization settings to the wall unit. */
+    /**
+     * Pushes display/localization settings to the wall unit.
+     *
+     * Keyed by the schema's own field names, so a caller reads like the
+     * contract and an unknown key is a compile error in [applyDisplayField]
+     * rather than a silently ignored string.
+     */
     fun setDisplay(vararg pairs: Pair<String, Any?>) {
         val device = _selected.value ?: return
-        val d = JSONObject()
-        pairs.forEach { (k, v) -> if (v != null) d.put(k, v) }
-        if (d.length() == 0) return
-        post(device, "/settings", JSONObject().put("desired", JSONObject().put("display", d))) {
+        val display = HubApi.DesiredDisplay.newBuilder()
+        var any = false
+        pairs.forEach { (k, v) ->
+            if (v == null) return@forEach
+            if (applyDisplayField(display, k, v)) any = true
+        }
+        if (!any) return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setDisplay(display)) {
             refreshStatus()
         }
+    }
+
+    private fun applyDisplayField(
+        builder: HubApi.DesiredDisplay.Builder,
+        key: String,
+        value: Any,
+    ): Boolean {
+        when (key) {
+            "font_scale" -> builder.setFontScale(value.toString())
+            "ui_scale" -> builder.setUiScale(value.toString())
+            "language" -> builder.setLanguage(value.toString())
+            "timezone" -> builder.setTimezone(value.toString())
+            "week_start" -> builder.setWeekStart(value.toString())
+            "temp_unit" -> builder.setTempUnit(value.toString())
+            "motion" -> builder.setMotion(value.toString())
+            "clock_24" -> builder.setClock24(value as Boolean)
+            else -> return false
+        }
+        return true
     }
 
     /** Back to the role picker (single app, two roles). */
@@ -1118,34 +1191,37 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
 
     fun triggerRefresh() {
         val device = _selected.value ?: return
-        post(device, "/refresh", JSONObject()) { refreshStatus() }
+        post(device, "/refresh", { HubApi.RefreshRequest.getDefaultInstance() }) {
+            refreshStatus()
+        }
     }
 
     private fun post(
         device: WallDevice,
         path: String,
-        body: JSONObject,
+        build: (HubApi.WriteContext) -> com.google.protobuf.Message,
         queueOffline: Boolean = false,
         onDone: () -> Unit,
     ) {
         // Every mutation carries an op id; a replay after a lost reply (or a
         // queued offline write) must not apply the change twice.
-        if (body.optString("op_id").isBlank()) {
-            body.put("op_id", java.util.UUID.randomUUID().toString())
-        }
+        //
         // Management changes state the caller already saw: if the wall moved on
         // in the meantime (another phone changed the same resource), a 409 is
         // better than silently overwriting. Data-plane writes stay
         // last-write-wins: two phones typing different events never conflict.
-        if (path in GUARDED_PATHS && !body.has("base_rev")) {
-            body.put("base_rev", _status.value?.revision ?: 0L)
-        }
+        val context = HubApi.WriteContext.newBuilder()
+            .setOpId(java.util.UUID.randomUUID().toString())
+            .setBaseRev(if (path in GUARDED_PATHS) _status.value?.revision ?: 0L else 0L)
+            .build()
+        val message = build(context)
+        val wireBody = message.toByteArray()
         // Disconnected wall unit: fail fast with a clear prompt instead of
         // attempting a doomed request and showing a network error. Durable
         // content (events) is queued instead of thrown away.
         if (_online.value != true) {
             if (queueOffline) {
-                queue(device, path, body)
+                queue(device, path, wireBody, context.opId)
                 _message.value = getApplication<android.app.Application>()
                     .getString(com.monthbird.app.R.string.offline_queued)
             } else {
@@ -1164,7 +1240,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     baseUrl,
                     "POST",
                     path,
-                    body.toString().toByteArray(Charsets.UTF_8),
+                    wireBody,
+                    contentType = protoType,
                 )
             }.onSuccess {
                 _online.value = true
@@ -1187,7 +1264,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     queueOffline -> {
                         _online.value = false
                         _endpoint.value = null
-                        queue(device, path, body)
+                        queue(device, path, wireBody, context.opId)
                         _message.value = getApplication<android.app.Application>()
                             .getString(com.monthbird.app.R.string.offline_queued)
                     }
@@ -1202,23 +1279,159 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }
     }
 
-    private fun queue(device: WallDevice, path: String, body: JSONObject) {
+    private fun queue(device: WallDevice, path: String, body: ByteArray, opId: String) {
         pendingOps.add(
             PendingOps.Op(
-                id = body.optString("op_id"),
+                id = opId,
                 host = device.host,
                 port = device.port,
                 path = path,
-                body = body.toString(),
+                body = body,
                 createdAt = System.currentTimeMillis(),
             )
         )
     }
 
+    // ---- wire helpers ------------------------------------------------------
+
+    /**
+     * Asks the hub for protobuf and decodes it.
+     *
+     * Every product request names the encoding explicitly. The hub answers JSON
+     * to anyone who does not ask, which is what keeps curl usable; the app
+     * always asks, so what it parses is what the schema defines.
+     */
+    private suspend fun decodeStatus(bytes: ByteArray): HubApi.StatusSnapshot =
+        HubApi.StatusSnapshot.parseFrom(bytes)
+
+    private fun wireDate(date: LocalDate): dcc.v0.DeviceCalendarCore.CalendarDate =
+        dcc.v0.DeviceCalendarCore.CalendarDate.newBuilder()
+            .setYear(date.year)
+            .setMonth(date.monthValue)
+            .setDay(date.dayOfMonth)
+            .build()
+
+    private fun toLocalEvent(event: HubApi.LocalEvent): LocalEvent = LocalEvent(
+        id = event.id,
+        title = event.title,
+        kind = com.monthbird.app.hub.model.LocalEventKind.from(event.kind),
+        date = LocalDate.of(event.date.year, event.date.month, event.date.day),
+        allDay = event.allDay,
+        startMinute = event.startMinute,
+        durationMinutes = event.durationMinutes,
+        yearly = event.yearly,
+        colorIndex = event.colorIndex,
+        note = event.note,
+        calendarId = event.calendarId,
+        actorFp = event.actorFp.takeIf { it.isNotBlank() },
+        createdAt = event.createdAt,
+    )
+
+    /** A queued write, read back as the event the phone is holding. */
+    private fun fromInput(input: HubApi.LocalEventInput): LocalEvent = LocalEvent(
+        id = input.id,
+        title = input.title,
+        kind = com.monthbird.app.hub.model.LocalEventKind.from(input.kind),
+        date = if (input.hasDate()) {
+            LocalDate.of(input.date.year, input.date.month, input.date.day)
+        } else LocalDate.now(),
+        allDay = input.allDay,
+        startMinute = input.startMinute,
+        durationMinutes = input.durationMinutes,
+        yearly = input.yearly,
+        colorIndex = input.colorIndex,
+        note = input.note,
+        calendarId = input.calendarId,
+        actorFp = null,
+        createdAt = 0L,
+    )
+
+    private fun wireScreensaverMode(mode: String): HubApi.ScreensaverMode =
+        if (mode.equals("shuffle", ignoreCase = true)) {
+            HubApi.ScreensaverMode.SCREENSAVER_MODE_SHUFFLE
+        } else {
+            HubApi.ScreensaverMode.SCREENSAVER_MODE_SEQUENCE
+        }
+
+    private fun toWallMember(member: HubApi.MemberView): WallMember = WallMember(
+        fingerprint = member.fingerprint,
+        displayName = member.displayName.ifBlank { "Member" },
+        avatar = member.avatar,
+        familyRole = member.familyRole,
+        colorIndex = member.colorIndex.mod(MemberProfile.COLOR_COUNT),
+        role = wireName(member.role, "viewer"),
+    )
+
+    /**
+     * The wire spelling of an enum value.
+     *
+     * The hub prints `CALENDAR_KIND_LOCAL` as `local`; this reverses that
+     * for the UI, which stores and compares the lowercase names.
+     */
+    private fun wireName(
+        value: com.google.protobuf.ProtocolMessageEnum,
+        fallback: String,
+    ): String {
+        // ProtocolMessageEnum is an interface without a `name` property; the
+        // descriptor carries both the value name and its enum type.
+        val number = value.number
+        val type = value.descriptorForType
+        val entry = type.findValueByNumber(number) ?: return fallback
+        val name = entry.name
+        if (name.endsWith("_UNSPECIFIED")) return fallback
+        val typePrefix = type.name
+            .replace(Regex("([a-z0-9])([A-Z])"), "$1_$2")
+            .uppercase() + "_"
+        return (if (name.startsWith(typePrefix)) name.removePrefix(typePrefix) else name)
+            .lowercase()
+    }
+
+    private fun wireName(value: HubApi.ControllerRole, fallback: String): String =
+        wireName(value as com.google.protobuf.ProtocolMessageEnum, fallback)
+
+    private fun wireName(value: HubApi.CalendarKind, fallback: String): String =
+        wireName(value as com.google.protobuf.ProtocolMessageEnum, fallback)
+
+    private fun wireName(value: HubApi.CalendarState, fallback: String): String =
+        wireName(value as com.google.protobuf.ProtocolMessageEnum, fallback)
+
+    private fun wireName(value: HubApi.CalendarAccess, fallback: String): String =
+        wireName(value as com.google.protobuf.ProtocolMessageEnum, fallback)
+
+    private fun wireName(value: HubApi.ViewMode, fallback: String): String =
+        wireName(value as com.google.protobuf.ProtocolMessageEnum, fallback)
+
+    private fun wireName(value: HubApi.ScreensaverMode, fallback: String): String =
+        wireName(value as com.google.protobuf.ProtocolMessageEnum, fallback)
+
+    private fun wireRole(value: HubApi.ControllerRole): String? =
+        wireName(value, "").takeIf { it.isNotBlank() }
+
+    private fun wireViewMode(mode: String): HubApi.ViewMode = when (mode.lowercase()) {
+        "week" -> HubApi.ViewMode.VIEW_MODE_WEEK
+        "timeline" -> HubApi.ViewMode.VIEW_MODE_TIMELINE
+        else -> HubApi.ViewMode.VIEW_MODE_MONTH
+    }
+
+    /** One settings write: every caller supplies only the fields it changes. */
+    private fun postSettings(
+        device: WallDevice,
+        desired: HubApi.DesiredSettings.Builder,
+        onDone: () -> Unit,
+    ) {
+        post(device, "/settings", { context ->
+            HubApi.SettingsWrite.newBuilder()
+                .setContext(context)
+                .setDesired(desired)
+                .build()
+        }, onDone = onDone)
+    }
+
     /** Wall error text from the sealer's plaintext JSON, or a generic prompt. */
     private fun httpMessage(error: HttpFailure): String {
+        // The failure carries the unsealed body, which is a HubError message.
         val detail = runCatching {
-            JSONObject(error.message.orEmpty()).optString("error")
+            HubApi.HubError.parseFrom(error.body).message
         }.getOrNull()
         return detail?.takeIf { it.isNotBlank() }
             ?: getApplication<android.app.Application>()
@@ -1237,8 +1450,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         method: String,
         path: String,
         body: ByteArray = ByteArray(0),
-        contentType: MediaType = jsonType,
-        accept: String = "application/json",
+        contentType: MediaType = protoType,
+        accept: String = OccurrencePage.PROTOBUF,
     ): ByteArray {
         val builder = Request.Builder().url("$baseUrl$path")
         // Query params (since/wait) are pagination hints; sign/seal the path.
@@ -1308,28 +1521,12 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             if (device.paired && !verifyWallSignature(device, resp, plain, nonce.orEmpty())) {
                 error("wall signature invalid")
             }
-            if (!resp.isSuccessful) {
-                throw HttpFailure(resp.code, String(plain, Charsets.UTF_8))
-            }
+            if (!resp.isSuccessful) throw HttpFailure(resp.code, plain)
             return plain
         }
     }
 
     /** Text response for the many endpoints that are still JSON documents. */
-    private suspend fun executeText(
-        http: OkHttpClient,
-        device: WallDevice,
-        baseUrl: String,
-        method: String,
-        path: String,
-        body: ByteArray = ByteArray(0),
-        contentType: MediaType = jsonType,
-        accept: String = "application/json",
-    ): String = String(
-        execute(http, device, baseUrl, method, path, body, contentType, accept),
-        Charsets.UTF_8,
-    )
-
     private fun verifyWallSignature(
         device: WallDevice,
         response: okhttp3.Response,

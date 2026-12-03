@@ -26,6 +26,9 @@ CATALOG = ROOT / "docs/features.json"
 STRINGS_EN = ROOT / "app-wall/src/main/res/values/strings.xml"
 STRINGS_ZH = ROOT / "app-wall/src/main/res/values-zh/strings.xml"
 SERVER = JAVA / "lan/ControlServer.kt"
+# Protocol keys live in the route classes, not the transport. Concatenate the
+# whole lan package so a key is found wherever its handler actually sits.
+LAN_DIR = JAVA / "lan"
 
 SURFACES = {"wall", "controller"}
 INPUTS = {"touch", "dpad", "remote"}
@@ -40,7 +43,9 @@ def main():
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     en = string_names(STRINGS_EN)
     zh = string_names(STRINGS_ZH)
-    server_src = SERVER.read_text(encoding="utf-8")
+    server_src = "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted(LAN_DIR.glob("*.kt"))
+    )
 
     errors = []
     warnings = []

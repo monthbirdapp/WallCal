@@ -147,12 +147,18 @@ fun CalendarNode.isOnWall(nodes: List<CalendarNode>): Boolean {
  * sees what the wall shows, plus their own private calendars. Another member's
  * private calendar is invisible even when a stale grant exists; grants only
  * decide read/edit on calendars that are already visible.
+ *
+ * A child has no owner of its own, so "mine" travels up the tree: the owner of
+ * a private MAIN calendar must still see the feeds bound into it. Without that,
+ * binding a calendar into your own private calendar would hide it from you.
  */
 fun CalendarNode.isVisibleTo(actorFp: String?, nodes: List<CalendarNode>): Boolean {
     if (deleted) return false
     if (actorFp == null) return true // wall-local/bootstrap traffic
     if (isOnWall(nodes)) return true
-    return ownerFp != null && ownerFp == actorFp
+    if (ownerFp != null && ownerFp == actorFp) return true
+    val parent = parentId?.let { id -> nodes.firstOrNull { it.id == id && !it.deleted } }
+    return parent?.isVisibleTo(actorFp, nodes) ?: false
 }
 
 /** A calendar shared to a user. Child calendars are grants of a different kind. */

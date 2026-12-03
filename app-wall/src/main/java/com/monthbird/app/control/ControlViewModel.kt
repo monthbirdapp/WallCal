@@ -133,11 +133,24 @@ data class WallDisplay(
     val clock24: Boolean,
     val weekStart: String,
     val tempUnit: String,
+    /**
+     * Frame occlusion, left/top/right/bottom in dp. Empty when the wall has
+     * none stored — the wall is then drawing with its own default, which this
+     * controller must not guess at.
+     */
+    val edgeInsets: List<Int> = emptyList(),
 )
 
 class ControlViewModel(app: android.app.Application) : androidx.lifecycle.AndroidViewModel(app) {
 
     companion object {
+        /**
+         * Mirrors `HubProtocol.DEFAULT_EDGE_INSETS`. A reset has to send
+         * concrete values because the wire has no "unset" for four ints, so
+         * this must track the wall's default rather than being free-floating.
+         */
+        private val DEFAULT_EDGE_INSETS = listOf(24, 24, 24, 24)
+
         private const val SERVICE_TYPE = "_monthbird._tcp."
         const val DEFAULT_PORT = 8734
         private const val BOUND_PREFS = "bound_devices"
@@ -820,6 +833,11 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                         clock24 = clock24,
                         weekStart = weekStart,
                         tempUnit = tempUnit.ifBlank { "C" },
+                        // All zero means "never configured"; the wall reports
+                        // zeros rather than omitting the fields.
+                        edgeInsets = listOf(edgeLeft, edgeTop, edgeRight, edgeBottom)
+                            .takeIf { list -> list.any { it > 0 } }
+                            ?: emptyList(),
                     )
                 }
             } else null,
@@ -1168,6 +1186,28 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }
     }
 
+    /**
+     * Writes the four frame insets together.
+     *
+     * The generic [setDisplay] sends one field at a time, which is right for a
+     * stepper tap but cannot express a reset — "clear the stored value" is not
+     * one of the four edge fields. Sending all four as the default is the
+     * protocol's way of saying the same thing, and it is one request so the
+     * wall never lays out an intermediate combination.
+     */
+    fun setEdgeInsets(insets: List<Int>) {
+        val device = _selected.value ?: return
+        val values = if (insets.size == 4) insets else DEFAULT_EDGE_INSETS
+        val display = HubApi.DesiredDisplay.newBuilder()
+            .setEdgeLeft(values[0])
+            .setEdgeTop(values[1])
+            .setEdgeRight(values[2])
+            .setEdgeBottom(values[3])
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setDisplay(display)) {
+            refreshStatus()
+        }
+    }
+
     private fun applyDisplayField(
         builder: HubApi.DesiredDisplay.Builder,
         key: String,
@@ -1182,6 +1222,12 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             "temp_unit" -> builder.setTempUnit(value.toString())
             "motion" -> builder.setMotion(value.toString())
             "clock_24" -> builder.setClock24(value as Boolean)
+            // Sent one edge at a time: the route overlays the present edges on
+            // the stored set, so moving the left edge cannot reset the rest.
+            "edge_left" -> builder.setEdgeLeft(value as Int)
+            "edge_top" -> builder.setEdgeTop(value as Int)
+            "edge_right" -> builder.setEdgeRight(value as Int)
+            "edge_bottom" -> builder.setEdgeBottom(value as Int)
             else -> return false
         }
         return true

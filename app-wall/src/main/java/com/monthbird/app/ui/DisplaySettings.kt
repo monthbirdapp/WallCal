@@ -39,6 +39,7 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
     val weekStart by vm.weekStart.collectAsState()
     val tempUnit by vm.tempUnit.collectAsState()
     val motionMode by vm.motionMode.collectAsState()
+    val edgeInsets by vm.edgeInsets.collectAsState()
     val context = LocalContext.current
     val motionTier = remember { com.monthbird.app.data.DeviceProfile.tier(context) }
     val effectiveMotion =
@@ -57,6 +58,11 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
             uiScale = uiScale,
             onChange = vm::setUiScale,
         )
+
+        // Panel geometry, like the size picker above: how much of the screen
+        // the frame covers is a property of this wall, not a preference.
+        SettingLabel(stringResource(R.string.edge_insets))
+        EdgeInsetSteppers(values = edgeInsets, onChange = vm::setEdgeInsets)
 
         SettingLabel(stringResource(R.string.motion_mode))
         SettingChipRow(

@@ -190,6 +190,16 @@
     <string name="ics_error_network">network unreachable — showing cached events</string>
     <string name="ics_error_fetch">fetch failed</string>
     <string name="settings_cd">Settings</string>
+    <string name="edge_left">Left</string>
+    <string name="edge_top">Top</string>
+    <string name="edge_right">Right</string>
+    <string name="edge_bottom">Bottom</string>
+    <string name="edge_value">%1$d dp</string>
+    <string name="edge_decrease">Decrease %1$s edge</string>
+    <string name="edge_increase">Increase %1$s edge</string>
+    <string name="edge_reset">Reset</string>
+    <string name="edge_inset_hint">Keep controls clear of the frame. The shell covers 10–20 dp of the panel and touches there never reach the screen.</string>
+    <string name="edge_insets">Edge safe area</string>
     <string name="net_online">Connected</string>
     <string name="net_offline">No network</string>
     <string name="bt_on">Bluetooth on</string>

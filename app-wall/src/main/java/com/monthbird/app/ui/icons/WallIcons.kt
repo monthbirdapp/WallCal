@@ -119,6 +119,17 @@ object WallIcons {
         moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f)
     }
 
+    /** Plus: a symmetric cross (edge-inset stepper). */
+    val Plus: ImageVector = icon("plus") {
+        moveTo(12f, 5f); lineTo(12f, 19f)
+        moveTo(5f, 12f); lineTo(19f, 12f)
+    }
+
+    /** Minus: a single horizontal stroke. */
+    val Minus: ImageVector = icon("minus") {
+        moveTo(5f, 12f); lineTo(19f, 12f)
+    }
+
     /** Wi-Fi: three arcs over a dot, plus a slash when offline. */
     val Wifi: ImageVector = icon("wifi") {
         arcTo(9f, 9f, 0f, false, true, 20f, 12f)

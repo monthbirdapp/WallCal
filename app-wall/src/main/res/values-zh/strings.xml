@@ -190,6 +190,16 @@
     <string name="ics_error_network">网络不可用——正在显示缓存的事件</string>
     <string name="ics_error_fetch">获取失败</string>
     <string name="settings_cd">设置</string>
+    <string name="edge_left">左</string>
+    <string name="edge_top">上</string>
+    <string name="edge_right">右</string>
+    <string name="edge_bottom">下</string>
+    <string name="edge_value">%1$d dp</string>
+    <string name="edge_decrease">减小%1$s边</string>
+    <string name="edge_increase">增大%1$s边</string>
+    <string name="edge_reset">恢复默认</string>
+    <string name="edge_inset_hint">让控件避开相框。外壳会遮挡屏幕边缘 10–20 dp，那部分触摸到不了系统。</string>
+    <string name="edge_insets">边缘安全区</string>
     <string name="net_online">已联网</string>
     <string name="net_offline">无网络</string>
     <string name="bt_on">蓝牙已开启</string>

@@ -1243,7 +1243,8 @@
         "ui/theme/DesignSystem.kt",
         "ui/RegionSource.kt",
         "ui/AgendaListView.kt",
-        "ui/SettingsIndexView.kt"
+        "ui/SettingsIndexView.kt",
+        "ui/EdgeInsetSteppers.kt"
       ],
       "protocol": [
         "edge_left",
@@ -1258,7 +1259,9 @@
         "The four edge insets are stored per wall, default to 24 dp, and are exposed on /status as display.edge_left/top/right/bottom.",
         "A settings write that mentions one edge leaves the other three unchanged.",
         "An inset outside 0..96 dp is rejected with 400 rather than stored.",
-        "The wall's live surface is inset by all four values; a stored value that fails to parse falls back to the default instead of refusing to start."
+        "The wall's live surface is inset by all four values; a stored value that fails to parse falls back to the default instead of refusing to start.",
+        "The wall's own settings page shows four per-edge steppers in 4 dp steps, and a reset control appears only when something is stored.",
+        "The controller's display section edits the same four edges over the protocol, sending only the edges that changed."
       ],
       "platforms": {
         "wall": {

@@ -1015,6 +1015,9 @@ private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
     }
 }
 
+/** Edge field names, in the order the stepper lists them. */
+private val EDGE_KEYS = listOf("edge_left", "edge_top", "edge_right", "edge_bottom")
+
 @Composable
 private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
     st.display?.let { d ->
@@ -1035,6 +1038,25 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                     onChange = { vm.setDisplay("ui_scale" to it) },
                 )
             }
+            SettingLabel(stringResource(R.string.edge_insets))
+            com.monthbird.app.ui.EdgeInsetSteppers(
+                values = d.edgeInsets,
+                // A tap changes one edge, which the route overlays on the set
+                // the wall already stored; a reset sends all four at once.
+                onChange = { insets ->
+                    if (insets.size != 4) {
+                        vm.setEdgeInsets(emptyList())
+                    } else {
+                        val before = d.edgeInsets.takeIf { it.size == 4 }
+                            ?: listOf(24, 24, 24, 24)
+                        insets.forEachIndexed { index, value ->
+                            if (before.getOrElse(index) { -1 } != value) {
+                                vm.setDisplay(EDGE_KEYS[index] to value)
+                            }
+                        }
+                    }
+                },
+            )
             SettingLabel(stringResource(R.string.clock))
             SettingChipRow(
                 options = listOf(

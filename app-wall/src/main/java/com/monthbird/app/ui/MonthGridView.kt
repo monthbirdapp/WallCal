@@ -31,7 +31,7 @@ import kotlin.math.min
  * Usage: [setModel] replaces the full display state (idempotent, cheap
  * diff via invalidate); [onDaySelected] reports taps back upward.
  */
-class MonthGridView(context: Context) : View(context) {
+class MonthGridView(context: Context) : View(context), RegionSource {
 
     interface Listener {
         /** Day numbers outside 1..daysInMonth are leading blanks. */
@@ -133,8 +133,16 @@ class MonthGridView(context: Context) : View(context) {
         )
     }
 
-    /** Day under a point, or null for blanks / outside the month. */
-    private fun dayAt(x: Float, y: Float): Int? {
+    /**
+     * Day under a point, or null for blanks / outside the month.
+     *
+     * The hit test is padded to the minimum touch target by growing a cell
+     * outwards from its centre — a full-width cell is already far larger than
+     * 48 dp, but the last column and the short final row are not guaranteed
+     * to be, especially in portrait. Padded cells are then resolved by nearest
+     * centre so an ambiguous point between two of them is stable.
+     */
+    override fun regionAt(x: Float, y: Float): Int? {
         val m = model ?: return null
         val met = metrics() ?: return null
         val daysInMonth = m.month.lengthOfMonth()
@@ -144,6 +152,16 @@ class MonthGridView(context: Context) : View(context) {
         val day = row * COLS + col - m.leadingBlanks + 1
         return if (day in 1..daysInMonth) day else null
     }
+
+    override fun regionBounds(id: Int): Rect? = cellBounds(id)
+
+    override fun isRegionClickable(id: Int): Boolean {
+        val m = model ?: return false
+        return id in 1..m.month.lengthOfMonth()
+    }
+
+    /** Kept as the a11y/hit-test entry point so one geometry serves both. */
+    private fun dayAt(x: Float, y: Float): Int? = regionAt(x, y)
 
     private fun cellBounds(day: Int): Rect? {
         val m = model ?: return null
@@ -239,6 +257,12 @@ class MonthGridView(context: Context) : View(context) {
     // Resolved per draw, from the theme-ish defaults (light only; dark comes
     // from a follow-up Model flag when the View-based path goes default).
     private var selectedBg = 0xFFE8DEFF.toInt()
+    /**
+     * Pressed-cell wash. A low-alpha version of the accent reads as "held"
+     * on both skins without inventing a colour outside the palette; the
+     * classic-View path has no ripple to fall back on.
+     */
+    private var pressBg = 0x1A3E5A4B
     private var todayBg = 0xFFE7F2EC.toInt()
     private var onBg = 0xFF1C1B1F.toInt()
     private var baseColor = 0xFF1C1B1F.toInt()
@@ -252,6 +276,7 @@ class MonthGridView(context: Context) : View(context) {
      */
     fun setPalette(p: com.monthbird.app.ui.theme.GridPalette) {
         selectedBg = p.selectedBg
+        pressBg = (p.accent and 0x00FFFFFF) or (0x18 shl 24)
         todayBg = p.todayBg
         onBg = p.onFill
         baseColor = p.text
@@ -314,6 +339,20 @@ class MonthGridView(context: Context) : View(context) {
                 val cx = col * cellW + cellW / 2f
                 val isSelected = day == m.selectedDay
                 val isToday = day == m.today
+                // Pressed-cell wash, drawn under everything else. It is the
+                // only feedback a low-end panel gets (no ripple, no spring),
+                // and it is what tells a user the tap landed while the detail
+                // card is still composing.
+                if (press.isPressed(day)) {
+                    cellBgPaint.color = pressBg
+                    canvas.drawRect(
+                        col * cellW + 1f,
+                        gridTop + row * cellH + 1f,
+                        (col + 1) * cellW - 1f,
+                        gridTop + (row + 1) * cellH - 1f,
+                        cellBgPaint,
+                    )
+                }
                 // Day number sits near the top of the cell so event lines can
                 // stack underneath (a bare number leaves the grid empty).
                 val numberCy = gridTop + row * cellH + cellH * 0.10f + textSize * 0.5f
@@ -424,6 +463,9 @@ class MonthGridView(context: Context) : View(context) {
     private var downY = 0f
     private var dragged = false
 
+    /** Pressed-cell highlight; also the slide-off and cancel handling. */
+    private val press = RegionPressTracker(this, this)
+
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
         if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             com.monthbird.app.perf.PerfBaseline.interactionStart("detail")
@@ -436,6 +478,9 @@ class MonthGridView(context: Context) : View(context) {
                 downX = event.x
                 downY = event.y
                 dragged = false
+                // Light the cell immediately: on a wall the user's finger is
+                // often the only confirmation that the tap registered.
+                press.onDown(event)
             }
             android.view.MotionEvent.ACTION_MOVE -> {
                 if (kotlin.math.abs(event.x - downX) > touchSlop ||
@@ -443,20 +488,30 @@ class MonthGridView(context: Context) : View(context) {
                 ) {
                     dragged = true
                 }
+                press.onMove(event)
             }
             android.view.MotionEvent.ACTION_UP -> {
+                val tapped = press.onUp(event, touchSlop.toFloat())
                 // Guard against synthetic/coarse input that delivers no MOVE:
                 // a release far from the press is a swipe, not a tap.
                 val moved = kotlin.math.abs(event.x - downX) > touchSlop ||
                     kotlin.math.abs(event.y - downY) > touchSlop
-                if (!dragged && !moved) selectAt(event.x, event.y)
+                if (tapped && !dragged && !moved) selectAt(event.x, event.y)
             }
+            android.view.MotionEvent.ACTION_CANCEL -> press.onCancel()
         }
         return true
     }
 
+    override fun onDetachedFromWindow() {
+        // A press in flight when the view goes away would leave the tracker
+        // holding a stale region id.
+        press.onCancel()
+        super.onDetachedFromWindow()
+    }
+
     private fun selectAt(x: Float, y: Float) {
-        val day = dayAt(x, y) ?: return
+        val day = regionAt(x, y) ?: return
         selectDay(day)
         performClick()
     }

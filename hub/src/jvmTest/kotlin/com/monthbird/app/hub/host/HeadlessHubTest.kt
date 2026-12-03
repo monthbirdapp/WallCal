@@ -1,6 +1,7 @@
 package com.monthbird.app.hub.host
 
 import dcc.v0.HubApi
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -87,6 +88,66 @@ class HeadlessHubTest {
         assertEquals(2026, page.from.year)
         assertEquals(12, page.from.month)
         assertEquals(31, page.to.day)
+    }
+
+    @Test
+    fun frameInsetsSurviveAProtocolWrite() {
+        // The whole point of putting edge insets on the protocol: a controller
+        // tunes them while someone watches the wall. This exercises the real
+        // route, the real store and the real status response, so a wall that
+        // reports one value and lays out with another cannot ship.
+        val stored = kotlinx.coroutines.runBlocking { hub.store.edgeInsetsFlow.first() }
+        assertTrue(stored.isEmpty(), "a fresh hub has no stored insets: $stored")
+
+        val write = HubApi.SettingsWrite.newBuilder()
+            .setDesired(
+                HubApi.DesiredSettings.newBuilder().setDisplay(
+                    HubApi.DesiredDisplay.newBuilder().setEdgeLeft(36)
+                )
+            )
+            .build()
+        val (code, _) = post("/settings", write.toByteArray())
+        assertTrue(code < 400, "settings write rejected with $code")
+
+        val after = kotlinx.coroutines.runBlocking { hub.store.edgeInsetsFlow.first() }
+        // Only the left edge was sent; the other three keep the default.
+        assertEquals(listOf(36, 24, 24, 24), after)
+
+        val (_, statusBytes) = fetch("/status", "application/x-protobuf")
+        val display = HubApi.StatusSnapshot.parseFrom(statusBytes).reported.display
+        assertEquals(36, display.edgeLeft)
+        assertEquals(24, display.edgeTop)
+        assertEquals(24, display.edgeRight)
+        assertEquals(24, display.edgeBottom)
+    }
+
+    @Test
+    fun frameInsetsRejectAnAbsurdValue() {
+        val write = HubApi.SettingsWrite.newBuilder()
+            .setDesired(
+                HubApi.DesiredSettings.newBuilder().setDisplay(
+                    HubApi.DesiredDisplay.newBuilder().setEdgeBottom(400)
+                )
+            )
+            .build()
+        val (code, _) = post("/settings", write.toByteArray())
+        assertEquals(400, code, "an inset larger than the panel is a typo")
+    }
+
+    private fun post(path: String, body: ByteArray): Pair<Int, ByteArray> {
+        val conn = URL("http://127.0.0.1:${hub.boundPort}$path").openConnection()
+            as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.connectTimeout = 5000
+        conn.readTimeout = 5000
+        conn.setRequestProperty("Content-Type", "application/x-protobuf")
+        conn.setRequestProperty("Accept", "application/x-protobuf")
+        conn.outputStream.use { it.write(body) }
+        val code = conn.responseCode
+        val bytes = (if (code < 400) conn.inputStream else conn.errorStream)
+            ?.readBytes() ?: ByteArray(0)
+        return code to bytes
     }
 
     @Test

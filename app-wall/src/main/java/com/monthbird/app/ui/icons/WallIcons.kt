@@ -119,6 +119,32 @@ object WallIcons {
         moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f)
     }
 
+    /** Wi-Fi: three arcs over a dot, plus a slash when offline. */
+    val Wifi: ImageVector = icon("wifi") {
+        arcTo(9f, 9f, 0f, false, true, 20f, 12f)
+        moveTo(5.6f, 9.6f)
+        arcTo(5.4f, 5.4f, 0f, false, true, 18.4f, 9.6f)
+        moveTo(8.8f, 13f)
+        arcTo(3f, 3f, 0f, false, true, 15.2f, 13f)
+        circle(12f, 17.2f, 1.2f)
+    }
+
+    /** Wi-Fi off: the same arcs with a diagonal strike. */
+    val WifiOff: ImageVector = icon("wifi-off") {
+        moveTo(5.6f, 9.6f)
+        arcTo(5.4f, 5.4f, 0f, false, true, 15f, 7.6f)
+        moveTo(8.8f, 13f)
+        arcTo(3f, 3f, 0f, false, true, 14f, 12.6f)
+        circle(12f, 17.2f, 1.2f)
+        moveTo(4f, 4f); lineTo(20f, 20f)
+    }
+
+    /** Bluetooth: the classic up/down stroke pair. */
+    val Bluetooth: ImageVector = icon("bluetooth") {
+        moveTo(9f, 7.5f); lineTo(15f, 16.5f); lineTo(12f, 20f); lineTo(12f, 4f)
+        lineTo(15f, 7.5f); lineTo(9f, 16.5f)
+    }
+
     /** Trailing chevron for rows that open a page. */
     val ChevronRight: ImageVector = icon("chevron-right") {
         moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f)

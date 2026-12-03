@@ -173,6 +173,15 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "C")
 
     /**
+     * Frame occlusion for this wall as left/top/right/bottom dp. Empty until
+     * the shell is measured; the root layout then falls back to the design
+     * default. Kept out of [displayPrefs] because that bundle is about how
+     * text is formatted, and this is about where content may be drawn.
+     */
+    val edgeInsets: StateFlow<List<Int>> = settings.edgeInsetsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
      * Unified localization bundle — the ONE value every screen formats from
      * (timezone, 12/24h, week start, temperature unit).
      */
@@ -503,6 +512,11 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTempUnit(unit: String) {
         viewModelScope.launch { settings.setTempUnit(unit) }
+    }
+
+    /** [insets] is left/top/right/bottom dp; empty restores the default. */
+    fun setEdgeInsets(insets: List<Int>) {
+        viewModelScope.launch { settings.setEdgeInsets(insets) }
     }
 
     fun clearCrashReport() {

@@ -42,6 +42,7 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
                     clock24 = ctx.store.clock24Flow.first(),
                     weekStart = ctx.store.weekStartFlow.first(),
                     tempUnit = ctx.store.tempUnitFlow.first(),
+                    edges = ctx.store.edgeInsetsFlow.first(),
                 )
             }.getOrDefault(Display())
         }
@@ -169,6 +170,10 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
                     .setTempUnit(display.tempUnit)
                     // "" = derive from the panel's hardware tier.
                     .setMotion(runBlocking { ctx.store.motionModeFlow.first() })
+                    .setEdgeLeft(display.edges.getOrElse(0) { 0 })
+                    .setEdgeTop(display.edges.getOrElse(1) { 0 })
+                    .setEdgeRight(display.edges.getOrElse(2) { 0 })
+                    .setEdgeBottom(display.edges.getOrElse(3) { 0 })
                     .build()
             )
             .setLastSync(suspended.lastSync)
@@ -200,6 +205,8 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
         val clock24: Boolean = true,
         val weekStart: String = "",
         val tempUnit: String = "C",
+        /** left, top, right, bottom in dp; empty = build default. */
+        val edges: List<Int> = emptyList(),
     )
 
     private data class Snapshot(

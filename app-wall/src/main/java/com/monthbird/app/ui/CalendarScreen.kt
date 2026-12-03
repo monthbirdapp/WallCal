@@ -63,6 +63,7 @@ import com.monthbird.app.R
 import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Spacing
+import com.monthbird.app.ui.theme.Touch
 import com.monthbird.app.ics.Occurrence
 import java.time.LocalDate
 import java.time.YearMonth
@@ -233,14 +234,15 @@ private fun MonthHeader(
         IconButton(onClick = onNext) {
             Icon(WallIcons.ChevronRight, contentDescription = stringResource(R.string.next_cd))
         }
-        // Label stays "Today" during a refresh (the status bar owns progress);
-        // the row is padded to a 44dp touch target.
+        // Label stays "Today" during a refresh (the status bar owns progress).
+        // Height comes from Touch.minTarget: 44 dp measured too small on the
+        // reference panel once the shell covers the panel edge.
         Text(
             stringResource(R.string.today),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
-                .heightIn(min = 44.dp)
+                .heightIn(min = Touch.minTarget)
                 .clickable(onClick = onToday)
                 .padding(horizontal = Spacing.m, vertical = Spacing.s),
         )
@@ -362,7 +364,7 @@ private fun NoteStrip(text: String, onDismiss: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.heightIn(min = 44.dp).padding(start = Spacing.m, end = Spacing.xs),
+            Modifier.heightIn(min = Touch.minTarget).padding(start = Spacing.m, end = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(

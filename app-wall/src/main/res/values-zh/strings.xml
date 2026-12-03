@@ -190,6 +190,10 @@
     <string name="ics_error_network">网络不可用——正在显示缓存的事件</string>
     <string name="ics_error_fetch">获取失败</string>
     <string name="settings_cd">设置</string>
+    <string name="net_online">已联网</string>
+    <string name="net_offline">无网络</string>
+    <string name="bt_on">蓝牙已开启</string>
+    <string name="bt_off">蓝牙已关闭</string>
     <string name="back_cd">返回</string>
     <string name="settings_title">设置</string>
     <string name="message_board_empty">手机控制端发来的留言会显示在这里和屏保上。</string>

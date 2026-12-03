@@ -4,6 +4,7 @@ import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.hub.model.FeedSubscription
 import com.monthbird.app.hub.model.MemberProfile
 import dcc.v0.HubApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -122,6 +123,25 @@ class SettingsRoutes(ctx: LanContext) : Routes(ctx) {
         }
         if (d.hasTempUnit()) {
             runBlocking { ctx.store.setTempUnit(d.tempUnit) }
+        }
+        // Any one edge present means the request is about insets. Read the
+        // current set and overlay the present edges, so a controller that only
+        // moves the left edge does not silently reset the other three.
+        if (d.hasEdgeLeft() || d.hasEdgeTop() || d.hasEdgeRight() || d.hasEdgeBottom()) {
+            val overrides = buildMap {
+                if (d.hasEdgeLeft()) put(0, d.edgeLeft)
+                if (d.hasEdgeTop()) put(1, d.edgeTop)
+                if (d.hasEdgeRight()) put(2, d.edgeRight)
+                if (d.hasEdgeBottom()) put(3, d.edgeBottom)
+            }
+            val next = EdgeInsetCodec.overlay(
+                runBlocking { ctx.store.edgeInsetsFlow.first() },
+                overrides,
+            )
+            if (next.any { it < 0 || it > HubProtocol.MAX_EDGE_DP }) {
+                return badRequest("edge insets must be 0..${HubProtocol.MAX_EDGE_DP} dp")
+            }
+            runBlocking { ctx.store.setEdgeInsets(next) }
         }
         return null
     }

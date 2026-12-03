@@ -130,6 +130,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_CLOCK_24 = booleanPreferencesKey("clock_24")
         private val KEY_WEEK_START = stringPreferencesKey("week_start")
         private val KEY_TEMP_UNIT = stringPreferencesKey("temp_unit")
+        private val KEY_EDGE_INSETS = stringPreferencesKey("edge_insets")
         private val KEY_SS_INTERVAL = intPreferencesKey("ss_interval_s")
         private val KEY_SS_MODE = stringPreferencesKey("ss_mode")
         private val KEY_SS_IDLE_MIN = intPreferencesKey("ss_idle_min")
@@ -527,6 +528,22 @@ class SettingsStore private constructor(private val context: Context) {
     /** "C" or "F". */
     val tempUnitFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[KEY_TEMP_UNIT] ?: "C"
+    }
+
+    /**
+     * Frame occlusion as left, top, right, bottom in dp; empty = build
+     * default. Stored as "l,t,r,b" so the four values change atomically.
+     */
+    val edgeInsetsFlow: Flow<List<Int>> = context.dataStore.data.map { prefs ->
+        com.monthbird.app.hub.lan.EdgeInsetCodec.decode(prefs[KEY_EDGE_INSETS])
+    }
+
+    suspend fun setEdgeInsets(insets: List<Int>) {
+        val encoded = com.monthbird.app.hub.lan.EdgeInsetCodec.encode(insets)
+        context.dataStore.edit {
+            if (encoded == null) it.remove(KEY_EDGE_INSETS)
+            else it[KEY_EDGE_INSETS] = encoded
+        }
     }
 
     /** Locally-created events, birthdays and anniversaries (JSON array). */

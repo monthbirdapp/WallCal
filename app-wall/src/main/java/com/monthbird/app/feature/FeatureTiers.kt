@@ -44,6 +44,10 @@ object FeatureTiers {
         "countdowns",
         "photo_push",
         "motion_modes",
+        "inapp_gestures",
+        "touch_targets",
+        "press_feedback",
+        "connectivity_status",
     )
 
     val PRO: Set<String> = setOf(

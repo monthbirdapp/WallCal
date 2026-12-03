@@ -1187,6 +1187,178 @@
       "tests": [
         "manual: switch all three modes on the reference panel; verify no ripple under speed/balanced and ripple under comfort"
       ]
+    },
+    {
+      "id": "inapp_gestures",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "应用内手势导航",
+        "en": "In-app gesture navigation"
+      },
+      "desc": {
+        "zh": "相框机器往往没有系统导航栏。从屏幕左右内缩后的边缘横滑返回上一级，底部上滑回到日历主页，语汇与 Android 10+ 一致。手势只在应用窗口内监听，不需要系统签名。",
+        "en": "Frame hardware usually has no system navigation bar. Swipe inward from either edge (measured inside the frame's own inset) to go back, swipe up from the bottom to return to the calendar. Same gestures as Android 10+, listened to inside the app's own window, no system signature needed."
+      },
+      "code": [
+        "ui/EdgeNavigation.kt",
+        "MainActivity.kt"
+      ],
+      "protocol": [],
+      "strings": [],
+      "acceptance": [
+        "A horizontal drag that starts within the edge band of the inset content and moves inward by 45% of the band triggers back; the same from the right edge also goes back.",
+        "An upward drag that starts within the bottom band returns to the calendar home screen.",
+        "The gesture never fires on the home screen: there is nothing to go back to and the grid's month swipe owns horizontal drags there.",
+        "Starting points are measured from the inset content, not the physical screen edge, so the gesture begins where a finger can actually land.",
+        "A consumed navigation drag does not also reach the month grid."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: on the reference panel swipe in from both edges on Settings and from the bottom; verify the month swipe still changes months on home"
+      ]
+    },
+    {
+      "id": "touch_targets",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "最小点击区与边缘安全区",
+        "en": "Minimum touch targets and edge safe area"
+      },
+      "desc": {
+        "zh": "所有可点击元素的可点击区不小于 48dp，小于这个尺寸的图标由父级补足命中区。相框外壳遮挡屏幕边缘 10-20dp，四边可分别设置内缩量，避开手指导不到的区域。",
+        "en": "Every interactive element has a hit area of at least 48 dp; smaller glyphs get the hit area padded by their parent. A frame's shell covers 10-20 dp of the panel, so each edge has its own configurable inset that keeps controls out of the unreachable strip."
+      },
+      "code": [
+        "ui/theme/DesignSystem.kt",
+        "ui/RegionSource.kt",
+        "ui/AgendaListView.kt",
+        "ui/SettingsIndexView.kt"
+      ],
+      "protocol": [
+        "edge_left",
+        "edge_top",
+        "edge_right",
+        "edge_bottom"
+      ],
+      "strings": [],
+      "acceptance": [
+        "Rows in the agenda and settings index are never shorter than 48 dp, including at the 0.85 font scale.",
+        "A hit area may be larger than the painted glyph but never smaller than 48 dp.",
+        "The four edge insets are stored per wall, default to 24 dp, and are exposed on /status as display.edge_left/top/right/bottom.",
+        "A settings write that mentions one edge leaves the other three unchanged.",
+        "An inset outside 0..96 dp is rejected with 400 rather than stored.",
+        "The wall's live surface is inset by all four values; a stored value that fails to parse falls back to the default instead of refusing to start."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/test/java/com/monthbird/app/ui/RegionGeometryTest.kt",
+        "app-wall/src/test/java/com/monthbird/app/ui/theme/TouchTargetTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/lan/EdgeInsetCodecTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/host/HeadlessHubTest.kt",
+        "manual: measure the inset against the shell on the reference frame"
+      ]
+    },
+    {
+      "id": "press_feedback",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "每个可点区域都有按压反馈",
+        "en": "Press feedback on every target"
+      },
+      "desc": {
+        "zh": "任何可点击处按下必有色块反馈，强度跟随动效档位。自绘 View 只重画被按下的那一格或那一行，滑走会立即取消高亮；低端档位不用动画，按下即变色。",
+        "en": "Every clickable target shows a pressed state whose strength follows the motion level. A self-drawn view repaints only the pressed cell or row, sliding off clears the highlight, and the low-end level uses no animation at all."
+      },
+      "code": [
+        "ui/RegionSource.kt",
+        "ui/MonthGridView.kt",
+        "ui/AgendaListView.kt",
+        "ui/SettingsIndexView.kt",
+        "ui/theme/Motion.kt"
+      ],
+      "protocol": [],
+      "strings": [],
+      "acceptance": [
+        "A press on a month cell, an agenda row or a settings row visibly darkens exactly that region before the action runs.",
+        "Dragging off the region clears its highlight and releasing there does not fire the action.",
+        "ACTION_CANCEL clears the highlight, so no region stays lit after a parent takes the gesture stream.",
+        "Invalidation is limited to the pressed region's bounds.",
+        "The Fastest motion level still shows feedback: a flat colour change with no animation."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/test/java/com/monthbird/app/ui/RegionGeometryTest.kt",
+        "manual: press and slide off each surface on the reference panel"
+      ]
+    },
+    {
+      "id": "connectivity_status",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "联网与蓝牙状态",
+        "en": "Network and Bluetooth status"
+      },
+      "desc": {
+        "zh": "状态栏显示是否联网与蓝牙开关。不读取 Wi-Fi 名称，因此不需要定位权限；蓝牙读不到时隐藏该图标，而不是显示成关闭。",
+        "en": "The status bar shows whether the wall is online and whether Bluetooth is on. The Wi-Fi name is never read, so no location permission is involved; when Bluetooth state cannot be read the icon is hidden rather than shown as off."
+      },
+      "code": [
+        "data/Connectivity.kt",
+        "ui/WallStatusBar.kt"
+      ],
+      "protocol": [],
+      "strings": [
+        "net_online",
+        "net_offline",
+        "bt_on",
+        "bt_off"
+      ],
+      "acceptance": [
+        "Disconnecting the network turns the Wi-Fi icon to the struck-through form and tints it with the error colour within a second.",
+        "No SSID is read and ACCESS_FINE_LOCATION is not requested by this feature.",
+        "When BLUETOOTH_CONNECT is not held on Android 12+, the Bluetooth icon is absent rather than showing a guessed state.",
+        "The observer registers and unregisters with the wall surface, so it does not outlive the screen."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: toggle Wi-Fi and Bluetooth on the reference frame; verify the icons follow without a restart"
+      ]
     }
   ]
 }

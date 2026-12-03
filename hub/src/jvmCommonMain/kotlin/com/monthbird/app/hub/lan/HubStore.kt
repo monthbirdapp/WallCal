@@ -113,6 +113,15 @@ interface HubStore {
     suspend fun setTempUnit(unit: String)
     suspend fun setMotionMode(mode: String)
 
+    // ---- frame occlusion ----------------------------------------------------
+    // One flow of four values rather than four flows: the insets are read
+    // together to build one layout, and a half-updated set would move content
+    // twice. Empty list = the build default.
+    val edgeInsetsFlow: Flow<List<Int>>
+
+    /** [insets] is left, top, right, bottom in dp; empty restores defaults. */
+    suspend fun setEdgeInsets(insets: List<Int>)
+
     // ---- message board ------------------------------------------------------
     suspend fun addMessage(text: String, at: Long)
 }

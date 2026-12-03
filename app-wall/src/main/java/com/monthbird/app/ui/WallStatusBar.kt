@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +45,7 @@ import com.monthbird.app.data.WeatherStore
 import com.monthbird.app.ui.theme.AppType
 import com.monthbird.app.ui.theme.LocalFontScale
 import com.monthbird.app.ui.theme.Spacing
+import com.monthbird.app.ui.theme.Touch
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -139,7 +141,7 @@ fun WallStatusBar(
                 val active = mode == viewMode
                 Box(
                     Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = Touch.minTarget)
                         // Press-time start: the mode-switch baseline includes
                         // the finger-down half of the gesture.
                         .pointerInput(mode, viewMode) {
@@ -168,6 +170,11 @@ fun WallStatusBar(
                 }
             }
             Spacer(Modifier.width(Spacing.s))
+
+            // Connectivity: no system bar, so the wall states it itself.
+            // Read-only, and Wi-Fi without the SSID keeps the location
+            // permission out of this app entirely.
+            ConnectivityBadge()
 
             IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
                 Icon(
@@ -200,5 +207,56 @@ fun WallStatusBar(
             }
         }
         Hairline()
+    }
+}
+
+/**
+ * Connectivity on the wall's own status bar.
+ *
+ * A frame has no system UI, so "is the network down or is the calendar
+ * stale?" is otherwise unanswerable from the panel. Two rules follow the
+ * project's permission policy: no SSID (which would drag in location) and no
+ * Bluetooth pairing list (which would drag in a runtime permission). Only the
+ * adapter toggle is shown, and only when it is readable.
+ *
+ * The badge has no tap target on purpose — it is information, not a control,
+ * and a dead-looking icon is exactly the "did I tap it?" failure this feature
+ * set out to remove.
+ */
+@Composable
+private fun ConnectivityBadge() {
+    val context = LocalContext.current
+    // Start/stop with the composition that owns the badge, so the callback
+    // lives exactly as long as the wall surface is on screen.
+    androidx.compose.runtime.DisposableEffect(context) {
+        com.monthbird.app.data.Connectivity.start(context)
+        onDispose { com.monthbird.app.data.Connectivity.stop(context) }
+    }
+    val state by com.monthbird.app.data.Connectivity.state.collectAsState()
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (state.online) com.monthbird.app.ui.icons.WallIcons.Wifi
+            else com.monthbird.app.ui.icons.WallIcons.WifiOff,
+            contentDescription = stringResource(
+                if (state.online) R.string.net_online else R.string.net_offline
+            ),
+            tint = if (state.online) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(20.dp).padding(end = Spacing.xs),
+        )
+        // Bluetooth is hidden when unreadable rather than shown as "off":
+        // a wrong icon is worse than a missing one.
+        if (!state.bluetoothUnknown) {
+            Icon(
+                com.monthbird.app.ui.icons.WallIcons.Bluetooth,
+                contentDescription = stringResource(
+                    if (state.bluetooth) R.string.bt_on else R.string.bt_off
+                ),
+                tint = if (state.bluetooth) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(20.dp).padding(end = Spacing.xs),
+            )
+        }
     }
 }

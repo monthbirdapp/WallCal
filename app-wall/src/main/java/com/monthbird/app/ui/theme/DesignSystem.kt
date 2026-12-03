@@ -29,6 +29,65 @@ object Spacing {
 }
 
 /**
+ * Touch-target tokens.
+ *
+ * These exist because the wall is driven by a finger at arm's length on a
+ * panel whose edge is partly covered by the frame. Two rules follow, and both
+ * are release gates rather than style preferences:
+ *
+ *  - nothing interactive is smaller than [minTarget]. Drawn glyphs may be
+ *    smaller (a 16 dp icon is legible); the *hit* area is padded up to
+ *    [minTarget] by the parent.
+ *  - nothing interactive sits inside [EdgeInsets], because the shell eats
+ *    those touches before the system ever sees them.
+ *
+ * [minTarget] is deliberately **not** multiplied by the user font scale: a
+ * larger type size is a vision preference, a larger hit area is a finger
+ * requirement, and multiplying both makes a 1.3× setting drop half a row of
+ * content. It *does* ride along with [LocalUiScale], because that setting is a
+ * whole-UI density change (dp and sp grow together, like an OS resolution
+ * switch) — Compose handles that automatically through the scaled density.
+ */
+object Touch {
+    /** Smallest allowed hit area, in dp. */
+    val minTarget: Dp = 48.dp
+
+    /** Preferred size for a control a user aims at from across a room. */
+    val comfortableTarget: Dp = 56.dp
+
+    /** Minimum gap between two adjacent hit areas, to stop mis-taps. */
+    val minGap: Dp = 8.dp
+
+    /**
+     * [minTarget] in pixels for a classic View, which does its own hit maths
+     * and therefore has to apply the UI scale itself — unlike Compose, where
+     * the scaled density already turns `.dp` into the right pixel count.
+     */
+    fun minTargetPx(density: Float, uiScale: Float): Float = minTarget.value * density * uiScale
+}
+
+/**
+ * Per-edge insets (dp) that keep content clear of the physical frame.
+ *
+ * Measured on frame hardware: the shell covers 10–20 dp of the panel on each
+ * side, and touches there never reach the app. This is a physical property of
+ * one wall, not a global preference, so the value is stored per device and
+ * synced over the protocol — the phone shows what the wall reports.
+ */
+data class EdgeInsets(
+    val left: Dp,
+    val top: Dp,
+    val right: Dp,
+    val bottom: Dp,
+) {
+    companion object {
+        /** Default covers the measured 10–20 dp occlusion plus margin. */
+        val Default = EdgeInsets(24.dp, 24.dp, 24.dp, 24.dp)
+        val None = EdgeInsets(0.dp, 0.dp, 0.dp, 0.dp)
+    }
+}
+
+/**
  * Type-scale tokens (sp, at scale 1.0). Screens take values from here, not
  * literals; the user font-size setting multiplies them (see [LocalFontScale]).
  */

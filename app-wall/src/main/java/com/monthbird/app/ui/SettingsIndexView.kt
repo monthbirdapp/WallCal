@@ -3,8 +3,8 @@ package com.monthbird.app.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
-import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import com.monthbird.app.ui.theme.GridPalette
@@ -18,7 +18,7 @@ import kotlin.math.min
  * the same rows are a few hundred microseconds here. Tap targets and the
  * press-to-frame baseline come from the same hit test.
  */
-class SettingsIndexView(context: Context) : View(context) {
+class SettingsIndexView(context: Context) : View(context), RegionSource {
 
     interface Listener {
         fun onOpen(key: String)
@@ -53,24 +53,21 @@ class SettingsIndexView(context: Context) : View(context) {
     }
     private val card = RectF()
 
-    private val gestureDetector = GestureDetector(
-        context,
-        object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
+    private val touchSlop =
+        android.view.ViewConfiguration.get(context).scaledTouchSlop
 
-            override fun onSingleTapUp(e: MotionEvent): Boolean {
-                val m = model ?: return true
-                val index = rowAt(e.y)
-                if (index in m.rows.indices) listener?.onOpen(m.rows[index].key)
-                return true
-            }
-        },
-    )
+    /**
+     * Pressed-row wash. The index is the one surface where a mis-tap costs the
+     * most (it opens a whole settings page), so the tapped row must visibly
+     * respond before the page transition starts.
+     */
+    private var pressBg = 0x1A3E5A4B
 
     fun setPalette(p: GridPalette) {
         textColor = p.text
         mutedColor = p.muted
         accentColor = p.accent
+        pressBg = (p.accent and 0x00FFFFFF) or (0x18 shl 24)
         invalidate()
     }
 
@@ -98,7 +95,10 @@ class SettingsIndexView(context: Context) : View(context) {
         val preferred = 64f * density
         val total = height - gap() - 2f * cardPad() * 2f
         if (total <= 0f || m.rows.isEmpty()) return preferred
-        return min(preferred, total / m.rows.size).coerceAtLeast(40f * density)
+        // The floor is the touch target, not 40 dp: a short portrait window
+        // used to squeeze rows below what a finger can hit reliably.
+        val minRowH = com.monthbird.app.ui.theme.Touch.minTargetPx(density, m.uiScale)
+        return min(preferred, total / m.rows.size).coerceAtLeast(minRowH)
     }
 
     private fun rowAt(y: Float): Int {
@@ -141,6 +141,33 @@ class SettingsIndexView(context: Context) : View(context) {
 
     // ---- input -------------------------------------------------------------
 
+    // ---- region geometry (touch + press highlight) --------------------------
+
+    override fun regionAt(x: Float, y: Float): Int {
+        val index = rowAt(y)
+        return if (index >= 0) index else RegionSource.NO_REGION
+    }
+
+    override fun regionBounds(id: Int): Rect? {
+        val m = model ?: return null
+        if (id !in m.rows.indices) return null
+        val rh = rowH()
+        // Closed form matching rowAt(): the first card starts at cardPad(),
+        // and crossing into the second card adds the gap plus that card's own
+        // top padding. Written as arithmetic rather than as a second walk so
+        // the two can only disagree by changing this one line.
+        val top = cardPad() + id * rh +
+            if (id >= m.secondCardStart) gap() + cardPad() else 0f
+        return Rect(0, top.toInt(), width, (top + rh).toInt())
+    }
+
+    override fun isRegionClickable(id: Int): Boolean {
+        val m = model ?: return false
+        return id in m.rows.indices
+    }
+
+    private val press = RegionPressTracker(this, this)
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val index = rowAt(event.y)
@@ -148,10 +175,28 @@ class SettingsIndexView(context: Context) : View(context) {
             if (m != null && index in m.rows.indices) {
                 listener?.onPress(m.rows[index].key)
             }
+            press.onDown(event)
         }
-        gestureDetector.onTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> press.onMove(event)
+            MotionEvent.ACTION_UP -> {
+                if (press.onUp(event, touchSlop.toFloat())) {
+                    val index = rowAt(event.y)
+                    val m = model
+                    if (m != null && index in m.rows.indices) {
+                        listener?.onOpen(m.rows[index].key)
+                    }
+                    performClick()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> press.onCancel()
+        }
         return true
+    }
+
+    override fun onDetachedFromWindow() {
+        press.onCancel()
+        super.onDetachedFromWindow()
     }
 
     override fun performClick(): Boolean {
@@ -181,6 +226,13 @@ class SettingsIndexView(context: Context) : View(context) {
             if (i == firstCardRows) top += gap() + pad
             val row = m.rows[i]
             val centerY = top + rh / 2f
+
+            if (press.isPressed(i)) {
+                cardPaint.color = pressBg
+                canvas.drawRoundRect(
+                    pad / 2f, top, width - pad / 2f, top + rh, 12f * d, 12f * d, cardPaint,
+                )
+            }
 
             // Leading accent tick, no icon font or vector drawable.
             cardPaint.color = accentColor

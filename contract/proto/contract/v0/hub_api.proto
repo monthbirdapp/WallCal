@@ -335,6 +335,14 @@ message DisplayState {
   string week_start = 8;
   string temp_unit = 9;
   string motion = 10;      // empty means "derive from the panel's tier"
+  // Physical frame occlusion, in dp per edge. Frame hardware covers 10-20 dp
+  // of the panel and touches there never reach the app, so every screen
+  // insets its content by these amounts. Per device, not global: one wall's
+  // shell is not another's. 0 means "use the build default".
+  int32 edge_left = 11;
+  int32 edge_top = 12;
+  int32 edge_right = 13;
+  int32 edge_bottom = 14;
 }
 
 enum ViewMode {
@@ -536,6 +544,12 @@ message DesiredDisplay {
   optional string week_start = 6;
   optional string temp_unit = 7;
   optional string motion = 8;
+  // Frame occlusion per edge, in dp. Absent means "leave the wall's value
+  // alone"; present-and-0 means "remove the inset on this edge".
+  optional int32 edge_left = 9;
+  optional int32 edge_top = 10;
+  optional int32 edge_right = 11;
+  optional int32 edge_bottom = 12;
 }
 
 message SettingsWrite {

@@ -13,4 +13,18 @@ object HubProtocol {
     val MOTION = setOf("", "speed", "balanced", "comfort")
     val WEEK_START = setOf("", "monday", "sunday")
     val LANGUAGES = setOf("", "en", "zh-CN")
+
+    /**
+     * Frame occlusion limits, in dp. The upper bound is not a style choice:
+     * beyond ~96 dp a four-edge inset leaves no drawable area on the smallest
+     * supported panel, so a value above it is a typo rather than a layout.
+     */
+    const val MAX_EDGE_DP = 96
+
+    /**
+     * What an unconfigured wall reports. Matches `EdgeInsets.Default` in the
+     * app's design tokens; the two are asserted equal by a unit test because
+     * the hub is a data layer and must not import Compose types.
+     */
+    val DEFAULT_EDGE_INSETS = listOf(24, 24, 24, 24)
 }

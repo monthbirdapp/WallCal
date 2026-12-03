@@ -117,6 +117,9 @@ class AndroidHubStore(
     override suspend fun setTempUnit(unit: String) = settings.setTempUnit(unit)
     override suspend fun setMotionMode(mode: String) = settings.setMotionMode(mode)
 
+    override val edgeInsetsFlow: Flow<List<Int>> get() = settings.edgeInsetsFlow
+    override suspend fun setEdgeInsets(insets: List<Int>) = settings.setEdgeInsets(insets)
+
     // ---- message board ------------------------------------------------------
     override suspend fun addMessage(text: String, at: Long) = settings.addMessage(text, at)
 

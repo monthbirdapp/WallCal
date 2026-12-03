@@ -1,5 +1,6 @@
 package com.monthbird.app.hub.host
 
+import com.monthbird.app.hub.lan.EdgeInsetCodec
 import com.monthbird.app.hub.lan.FeedSnapshot
 import com.monthbird.app.hub.lan.FeedSource
 import com.monthbird.app.hub.lan.HubStore
@@ -63,6 +64,14 @@ class FileHubStore(private val dir: File) : HubStore {
     private val weekStart = MutableStateFlow(string("week_start", ""))
     private val tempUnit = MutableStateFlow(string("temp_unit", "C"))
     private val motionMode = MutableStateFlow(string("motion", ""))
+    // "l,t,r,b" in one string so the four values move atomically; a JSON array
+    // would need its own reader just for a four-int record.
+    private val edgeInsets = MutableStateFlow(
+        runCatching { readEdges() }.getOrDefault(emptyList())
+    )
+
+    private fun readEdges(): List<Int> =
+        EdgeInsetCodec.decode(state.optString("edge_insets", ""))
 
     // ---- small typed accessors over the JSON state -------------------------
 
@@ -402,6 +411,15 @@ class FileHubStore(private val dir: File) : HubStore {
 
     override suspend fun setMotionMode(mode: String) {
         put("motion", mode); motionMode.value = mode
+    }
+
+    override val edgeInsetsFlow: Flow<List<Int>> get() = edgeInsets.asStateFlow()
+
+    override suspend fun setEdgeInsets(insets: List<Int>) {
+        // Empty clears the key rather than writing a sentinel, so an
+        // unconfigured wall has no stored value at all.
+        put("edge_insets", EdgeInsetCodec.encode(insets))
+        edgeInsets.value = insets
     }
 
     // ---- message board ------------------------------------------------------

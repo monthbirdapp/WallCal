@@ -81,6 +81,7 @@ import com.monthbird.app.data.DeviceProfile
 import com.monthbird.app.ui.theme.AppType
 import com.monthbird.app.ui.theme.Skin
 import com.monthbird.app.ui.theme.Spacing
+import com.monthbird.app.ui.edgeNavigation
 import com.monthbird.app.ui.theme.MonthbirdTheme
 import com.monthbird.app.ui.theme.MotionProvider
 import com.monthbird.app.ui.icons.WallIcons
@@ -200,6 +201,16 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
     }
         val fontScale by vm.fontScale.collectAsState()
         val uiScale by vm.uiScale.collectAsState()
+        val edgeInsets by vm.edgeInsets.collectAsState()
+        // Frame occlusion: touches on the covered strip never arrive, so the
+        // content is inset instead of moved. Profile screens (role picker) are
+        // laid out pre-pairing and legitimately run edge to edge; only the
+        // wall's live surface is inset.
+        val insets = remember(edgeInsets) {
+            if (edgeInsets.size == 4) com.monthbird.app.ui.theme.EdgeInsets(
+                edgeInsets[0].dp, edgeInsets[1].dp, edgeInsets[2].dp, edgeInsets[3].dp,
+            ) else com.monthbird.app.ui.theme.EdgeInsets.Default
+        }
         MonthbirdTheme(
             skin = Skin.from(skin),
             fontScale = AppType.normalize(fontScale),
@@ -225,7 +236,22 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 if (!wizardDone && feeds.isEmpty()) {
                     FirstRunWizard(vm)
                 } else {
-                    WallRoleScreen(vm, onOpenDetail = openDetail)
+                    // Inset, not shifted: the frame covers this strip and
+                    // swallows the touch, so drawing there would be a dead
+                    // control. Only the wall surface is inset — the scrim
+                    // below still spans the whole window.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = insets.left,
+                                top = insets.top,
+                                end = insets.right,
+                                bottom = insets.bottom,
+                            )
+                    ) {
+                        WallRoleScreen(vm, onOpenDetail = openDetail)
+                    }
                 }
             }
             MonthbirdApp.ROLE_CONTROL -> {
@@ -420,7 +446,18 @@ private fun WallRoleScreen(
     // The screensaver is a real screensaver: the switch in Settings only
     // ENABLES it; it takes over after ssIdleMin minutes without any
     // interaction. Exiting returns to the calendar, feature still enabled.
+    // "home", or "settings" / "settings:<page>". The sub-page lives in the
+    // same string so BACK, the header arrow and the edge gesture all resolve
+    // through one `goBack` — the gesture must not skip the settings index and
+    // land on the calendar while the header arrow goes one level up.
     var screen by rememberSaveable { mutableStateOf("home") }
+    val goBack: () -> Unit = {
+        screen = when {
+            screen.startsWith("settings:") -> "settings"
+            screen == "settings" -> "home"
+            else -> "home"
+        }
+    }
     // A baseline run needs the wall visible; the debug card only requests it.
     var perfRequest by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(screen, perfRequest) {
@@ -476,6 +513,20 @@ private fun WallRoleScreen(
     androidx.compose.foundation.layout.Column(
         Modifier
             .fillMaxSize()
+            // Classic gesture navigation, in-app: edge swipe = back, bottom
+            // swipe up = home. The frame has no system UI, and a third-party
+            // app cannot inject system input, so these are the app's own
+            // callbacks. Enabled only on sub-screens: on home there is nothing
+            // to go back to, and swallowing the gesture there would break the
+            // grid's month swipe.
+            .edgeNavigation(
+                onBack = { if (screen != "home") goBack() },
+                onHome = {
+                    screen = "home"
+                    lastInteraction = System.currentTimeMillis()
+                },
+                enabled = screen != "home",
+            )
             // Any interaction on the home screen postpones the screensaver.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -505,8 +556,8 @@ private fun WallRoleScreen(
         } else {
             SettingsScreen(
                 vm,
-                onBack = { screen = "home" },
-                initialPage = if (screen == "settings:calendar") "calendar" else null,
+                page = screen.removePrefix("settings").removePrefix(":").ifEmpty { null },
+                onOpenPage = { page -> screen = if (page == null) "settings" else "settings:$page" },
                 onRunPerf = { perfRequest = it; screen = "home" },
             )
         }
@@ -520,17 +571,18 @@ private fun WallRoleScreen(
 @Composable
 private fun SettingsScreen(
     vm: MonthbirdViewModel,
-    onBack: () -> Unit,
-    initialPage: String? = null,
+    page: String?,
+    onOpenPage: (String?) -> Unit,
     onRunPerf: (String) -> Unit = {},
 ) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
-    var page by remember { mutableStateOf(initialPage) }
     // Section-page marks: a plain holder, not state — it is written during
     // draw and must not trigger recomposition.
     val pendingPageMark = remember { arrayOfNulls<String>(1) }
-    val goBack: () -> Unit = { if (page == null) onBack() else page = null }
+    // BACK is owned one level up (see goBack in WallRoleScreen): a sub-page
+    // returns to the index, the index returns home.
+    val goBack: () -> Unit = { onOpenPage(null) }
     androidx.activity.compose.BackHandler(onBack = goBack)
 
     val title = when (page) {
@@ -573,7 +625,7 @@ private fun SettingsScreen(
                     val mark = "settings:$target"
                     com.monthbird.app.perf.PerfBaseline.interactionStart(mark)
                     pendingPageMark[0] = mark
-                    page = target
+                    onOpenPage(target)
                 })
                 "calendar" -> FeedsScreen(vm)
                 "display" -> {

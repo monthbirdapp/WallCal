@@ -3,7 +3,7 @@ package com.monthbird.app.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.view.GestureDetector
+import android.graphics.Rect
 import android.view.MotionEvent
 import android.view.View
 import com.monthbird.app.ics.Occurrence
@@ -22,7 +22,7 @@ import kotlin.math.min
  *
  * [setModel] replaces the snapshot; [listener] reports row taps.
  */
-class AgendaListView(context: Context) : View(context) {
+class AgendaListView(context: Context) : View(context), RegionSource {
 
     interface Listener {
         fun onEventClick(occurrence: Occurrence)
@@ -52,6 +52,16 @@ class AgendaListView(context: Context) : View(context) {
     private var baseColor = 0xFF1C1B1F.toInt()
     private var mutedColor = 0xFF6B675E.toInt()
     private var accentColor = 0xFF3E5A4B.toInt()
+
+    private val touchSlop =
+        android.view.ViewConfiguration.get(context).scaledTouchSlop
+
+    private val cellBgPaint = Paint()
+    /**
+     * Pressed-row wash. A low-alpha accent reads as "held" on both skins and
+     * needs no ripple — the low-end tier disables ripples outright.
+     */
+    private var pressBg = 0x1A3E5A4B
     private var dotColors = intArrayOf()
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -60,22 +70,12 @@ class AgendaListView(context: Context) : View(context) {
         style = Paint.Style.STROKE
     }
 
-    private val gestureDetector = GestureDetector(
-        context,
-        object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-
-            override fun onSingleTapUp(e: MotionEvent): Boolean {
-                handleTap(e.y)
-                return true
-            }
-        },
-    )
 
     fun setPalette(p: GridPalette) {
         baseColor = p.text
         mutedColor = p.muted
         accentColor = p.accent
+        pressBg = (p.accent and 0x00FFFFFF) or (0x18 shl 24)
         dotColors = p.dots.toIntArray()
         textPaint.color = baseColor
         ringPaint.color = accentColor
@@ -93,25 +93,72 @@ class AgendaListView(context: Context) : View(context) {
         if (width <= 0 || height <= 0) return null
         val density = resources.displayMetrics.density * m.uiScale
         val textSize = (14f * density * m.fontScale).coerceAtLeast(12f * density)
-        val rowH = (44f * density).coerceAtLeast(36f * density)
+        // The floor is applied *after* the font multiplier: a 0.85× setting
+        // used to produce a 37 dp row, below the touch target. Enlarging text
+        // must not shrink the finger area.
+        val minRowH = com.monthbird.app.ui.theme.Touch.minTargetPx(
+            resources.displayMetrics.density, m.uiScale,
+        )
+        val rowH = (44f * density).coerceAtLeast(minRowH)
         val fit = (height / rowH).toInt().coerceAtLeast(1)
         return Triple(textSize, rowH, fit)
     }
 
-    private fun handleTap(y: Float) {
-        val m = model ?: return
-        val (_, rowH, _) = metrics() ?: return
-        val index = (y / rowH).toInt()
-        if (index in m.rows.indices) listener?.onEventClick(m.rows[index].occurrence)
+    // ---- region geometry (touch + press highlight) --------------------------
+
+    private fun visibleRows(): Int {
+        val m = model ?: return 0
+        val (_, rowH, fit) = metrics() ?: return 0
+        val needsMore = m.total > fit || m.rows.size > fit
+        return min(m.rows.size, if (needsMore) fit - 1 else fit).coerceAtLeast(0)
     }
+
+    override fun regionAt(x: Float, y: Float): Int? {
+        val (_, rowH, _) = metrics() ?: return null
+        val index = (y / rowH).toInt()
+        return if (index in 0 until visibleRows()) index else null
+    }
+
+    override fun regionBounds(id: Int): Rect? {
+        val (_, rowH, _) = metrics() ?: return null
+        return Rect(0, (id * rowH).toInt(), width, ((id + 1) * rowH).toInt())
+    }
+
+    override fun isRegionClickable(id: Int): Boolean = id in 0 until visibleRows()
+
+    private val press = RegionPressTracker(this, this)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             com.monthbird.app.perf.PerfBaseline.interactionStart("detail")
+            if (press.onDown(event)) {
+                // A row is a target: swallow the down so the scroll detector
+                // does not also try to interpret it, but keep feeding MOVE so
+                // slide-off clears the highlight.
+                return true
+            }
         }
-        if (gestureDetector.onTouchEvent(event)) return true
-        if (event.actionMasked == MotionEvent.ACTION_UP) performClick()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> press.onMove(event)
+            MotionEvent.ACTION_UP -> {
+                if (press.onUp(event, touchSlop.toFloat())) {
+                    visibleRowAt(event.y)?.let { listener?.onEventClick(it.occurrence) }
+                    performClick()
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> press.onCancel()
+        }
         return true
+    }
+
+    private fun visibleRowAt(y: Float): Row? {
+        val index = regionAt(0f, y) ?: return null
+        return model?.rows?.getOrNull(index)
+    }
+
+    override fun onDetachedFromWindow() {
+        press.onCancel()
+        super.onDetachedFromWindow()
     }
 
     override fun performClick(): Boolean {
@@ -136,6 +183,12 @@ class AgendaListView(context: Context) : View(context) {
         for (i in 0 until visible) {
             val row = m.rows[i]
             val centerY = i * rowH + rowH / 2f
+            // Pressed-row wash: same rectangle the tracker invalidates, so a
+            // slide-off only repaints this band rather than the whole list.
+            if (press.isPressed(i)) {
+                cellBgPaint.color = pressBg
+                canvas.drawRect(0f, i * rowH, width.toFloat(), (i + 1) * rowH, cellBgPaint)
+            }
             val baseline = centerY - (textPaint.descent() + textPaint.ascent()) / 2f
             dotPaint.color =
                 if (dotColors.isEmpty()) accentColor

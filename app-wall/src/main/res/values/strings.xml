@@ -190,6 +190,10 @@
     <string name="ics_error_network">network unreachable — showing cached events</string>
     <string name="ics_error_fetch">fetch failed</string>
     <string name="settings_cd">Settings</string>
+    <string name="net_online">Connected</string>
+    <string name="net_offline">No network</string>
+    <string name="bt_on">Bluetooth on</string>
+    <string name="bt_off">Bluetooth off</string>
     <string name="back_cd">Back</string>
     <string name="settings_title">Settings</string>
     <string name="message_board_empty">Notes from phone controllers appear here and on the screensaver.</string>

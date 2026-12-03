@@ -38,6 +38,10 @@ data class LocalEvent(
     val yearly: Boolean = false,
     val colorIndex: Int = 0,
     val note: String = "",
+    /** Calendar node this event belongs to; legacy events live on the family root. */
+    val calendarId: String = CalendarNode.ROOT_ID,
+    /** Controller that created it; null for wall-created events. */
+    val actorFp: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     fun toJson(): JSONObject = JSONObject()
@@ -51,6 +55,8 @@ data class LocalEvent(
         .put("yearly", yearly)
         .put("color_index", colorIndex)
         .put("note", note)
+        .put("calendar_id", calendarId)
+        .put("actor_fp", actorFp ?: "")
         .put("created_at", createdAt)
 
     companion object {
@@ -73,6 +79,9 @@ data class LocalEvent(
                 yearly = o.optBoolean("yearly", kind != LocalEventKind.EVENT),
                 colorIndex = o.optInt("color_index", 0).coerceAtLeast(0),
                 note = o.optString("note").take(500),
+                calendarId = o.optString("calendar_id").takeIf { it.isNotBlank() }
+                    ?: CalendarNode.ROOT_ID,
+                actorFp = o.optString("actor_fp").takeIf { it.isNotBlank() },
                 createdAt = o.optLong("created_at", System.currentTimeMillis()),
             )
         }.getOrNull()
@@ -106,9 +115,20 @@ object LocalEvents {
         events: List<LocalEvent>,
         anchor: YearMonth,
         displayZone: ZoneId,
+    ): List<Occurrence> = occurrencesBetween(
+        events,
+        anchor.atDay(1).minusDays(10),
+        anchor.plusMonths(1).atDay(1).plusDays(10),
+        displayZone,
+    )
+
+    /** Range form used by `/occurrences`; one pass over the local store. */
+    fun occurrencesBetween(
+        events: List<LocalEvent>,
+        windowStart: LocalDate,
+        windowEndExclusive: LocalDate,
+        displayZone: ZoneId,
     ): List<Occurrence> {
-        val windowStart = anchor.atDay(1).minusDays(10)
-        val windowEndExclusive = anchor.plusMonths(1).atDay(1).plusDays(10)
         val out = mutableListOf<Occurrence>()
         for (event in events) {
             if (event.yearly) {

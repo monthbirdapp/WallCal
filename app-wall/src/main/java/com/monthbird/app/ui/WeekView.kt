@@ -1,48 +1,30 @@
 package com.monthbird.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.monthbird.app.R
-import com.monthbird.app.ui.theme.Spacing
+import androidx.compose.ui.viewinterop.AndroidView
+import com.monthbird.app.PerfTrace
 import com.monthbird.app.ics.Occurrence
+import com.monthbird.app.ui.theme.LocalAppPalette
+import com.monthbird.app.ui.theme.LocalFontScale
+import com.monthbird.app.ui.theme.LocalUiScale
+import com.monthbird.app.ui.theme.gridPaletteOf
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
 /**
  * Week view: 7 day columns side by side, each listing its occurrences.
- * This is the wall unit's at-a-glance view (landscape). Event lists change
- * rarely — left in Compose; the month grid stays the classic-View hot path.
+ * The wall unit's second glance view (landscape).
+ *
+ * Rendering is a single [WeekGridView] — a classic View — like the month
+ * grid. A Compose `LazyColumn` per column spent ~830 ms per flip on the
+ * RK3566 reference panel because every visible `Text` is measured on the
+ * main thread; the classic View measures the same rows with one Paint in a
+ * single onDraw pass. State still flows from the ViewModel; this wrapper
+ * only builds the immutable snapshot.
  */
 @Composable
 fun WeekView(
@@ -56,147 +38,71 @@ fun WeekView(
     prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
     onSwipe: (Int) -> Unit = {},
 ) {
-    Row(
-        modifier
-            .fillMaxSize()
-            // Horizontal drag = slide the 7-day window; taps stay with the chips.
-            .pointerInput(Unit) {
-                var accumulated = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { accumulated = 0f },
-                    onDragEnd = {
-                        if (accumulated < -140f) onSwipe(1)
-                        else if (accumulated > 140f) onSwipe(-1)
-                    },
-                ) { _, dragAmount ->
-                    accumulated += dragAmount
-                }
-            },
-    ) {
-        val days = (0 until 7).map { weekStart.plusDays(it.toLong()) }
-        days.forEachIndexed { index, day ->
-            if (index > 0) {
-                androidx.compose.foundation.layout.Box(
-                    Modifier
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                )
-            }
-            val dayOccs = occurrences.filter { it.day == day }
-            DayColumn(
-                day = day,
-                occurrences = dayOccs,
-                isSelected = day == selected,
-                isToday = day == today,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelect(day) },
-                onSelectEvent = onSelectEvent,
-                prefs = prefs,
+    LaunchedEffect(selected) {
+        PerfTrace.end("week-draw")
+        PerfTrace.mark("week-drawn")
+    }
+
+    val palette = gridPaletteOf(LocalAppPalette.current)
+    val fontScale = LocalFontScale.current
+    val uiScale = LocalUiScale.current
+
+    val columns = remember(weekStart, occurrences, prefs) {
+        // Group once: filtering the full list inside each of seven columns is
+        // 7x the work and gets worse with every subscription.
+        val byDay = occurrences.groupBy { it.day }
+        (0 until 7).map { offset ->
+            val day = weekStart.plusDays(offset.toLong())
+            val all = byDay[day].orEmpty()
+            // The wall does not scroll a column; cap what we hand the
+            // renderer, the rest is a "+N" hint. 60 is well past what a
+            // 1080p column can show and keeps snapshot building linear.
+            val shown = all.take(MAX_ROWS_PER_DAY)
+            WeekGridView.Column(
+                date = day,
+                weekday = day.dayOfWeek
+                    .getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                    .uppercase(),
+                dayText = day.dayOfMonth.toString(),
+                rows = shown.map {
+                    WeekGridView.Row(
+                        label = if (it.allDay) it.title
+                        else timePrefix(it, prefs) + it.title,
+                        feedIndex = it.feedIndex,
+                        occurrence = it,
+                    )
+                },
+                total = all.size,
+                more = if (all.size > shown.size) "+${all.size - shown.size}" else null,
             )
         }
     }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context -> WeekGridView(context) },
+        update = { view ->
+            view.setPalette(palette)
+            view.listener = object : WeekGridView.Listener {
+                override fun onDaySelected(day: LocalDate) = onSelect(day)
+                override fun onEventSelected(occurrence: Occurrence) = onSelectEvent(occurrence)
+                override fun onSwipe(direction: Int) = onSwipe(direction)
+            }
+            view.setModel(
+                WeekGridView.Model(
+                    weekStart = weekStart,
+                    columns = columns,
+                    selected = selected,
+                    today = today,
+                    fontScale = fontScale,
+                    uiScale = uiScale,
+                )
+            )
+        },
+    )
 }
 
-@Composable
-private fun DayColumn(
-    day: LocalDate,
-    occurrences: List<Occurrence>,
-    isSelected: Boolean,
-    isToday: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-    onSelectEvent: (Occurrence) -> Unit,
-    prefs: com.monthbird.app.data.DisplayPrefs,
-) {
-    Column(
-        modifier
-            .fillMaxHeight()
-            // Selection is an accent rule under the day header — a column
-            // fill reads as a loading placeholder, not a selection.
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.m, vertical = Spacing.s),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                day.dayOfMonth.toString(),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                color = if (isToday) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        if (isSelected) {
-            androidx.compose.foundation.layout.Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-        } else {
-            Spacer(Modifier.height(2.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            occurrences.forEach { occ ->
-                // Flat agenda rows, not mini cards: seven columns of bordered
-                // tiles read as a demo, and the border is pure noise here.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 34.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onSelectEvent(occ) }
-                        .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
-                ) {
-                    Box(
-                        Modifier
-                            .size(6.dp)
-                            .background(feedColor(occ.feedIndex), CircleShape)
-                    )
-                    Spacer(Modifier.width(Spacing.xs))
-                    Text(
-                        timePrefix(occ, prefs) + occ.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        // One line keeps thirty rows scannable on a wall;
-                        // the agenda beside the month grid shows the rest.
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            // Only the selected column explains itself; seven "No events"
-            // labels would read as noise.
-            if (occurrences.isEmpty() && isSelected) {
-                Text(
-                    stringResource(R.string.no_events),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                )
-            }
-        }
-    }
-}
+private const val MAX_ROWS_PER_DAY = 60
 
 private fun timePrefix(occ: Occurrence, prefs: com.monthbird.app.data.DisplayPrefs): String {
     if (occ.allDay) return ""

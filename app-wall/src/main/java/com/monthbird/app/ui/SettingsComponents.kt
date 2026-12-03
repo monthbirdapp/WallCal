@@ -221,55 +221,7 @@ fun SectionHint(text: String) {
     )
 }
 
-/**
- * Index entry that opens a sub-page. Settings pages stay at 3–4 sections
- * (DESIGN §6); anything longer is split behind one of these rows.
- */
-@Composable
-fun SettingsNavRow(
-    title: String,
-    summary: String? = null,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    onClick: () -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = Spacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(Spacing.m))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (summary != null) {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    // Full token, no opacity: at 12–13sp the muted colour is
-                    // already low contrast (readable across a room).
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        com.monthbird.app.ui.icons.WallIcons.ChevronRight.let { chevron ->
-            Icon(
-                chevron,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
+
 
 /**
  * OS-style display-size picker, shared by the wall's own settings and the

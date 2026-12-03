@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -38,23 +36,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.monthbird.app.R
-import com.monthbird.app.ui.theme.Spacing
+import com.monthbird.app.data.FeedSubscription
+import com.monthbird.app.data.MemberProfile
 import com.monthbird.app.data.SettingsStore
+import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Skin
+import com.monthbird.app.ui.theme.Spacing
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import com.monthbird.app.ui.icons.WallIcons
 
-/** Calendar subscriptions + sync status. */
+/** Calendar subscriptions grouped by the member who added them. */
 @Composable
 fun FeedsScreen(vm: MonthbirdViewModel) {
-    val feeds by vm.feeds.collectAsState()
+    val subscriptions by vm.subscriptions.collectAsState()
+    val members by vm.memberProfiles.collectAsState()
     val feedErrors by vm.feedErrors.collectAsState()
     val lastSync by vm.lastSync.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     val displayZone by vm.displayPrefs.collectAsState()
     var newUrl by remember { mutableStateOf("") }
-    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    var newName by remember { mutableStateOf("") }
+    var owner by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<FeedSubscription?>(null) }
 
     SettingsSection(title = stringResource(R.string.feeds_title), icon = WallIcons.Calendar) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -86,56 +89,94 @@ fun FeedsScreen(vm: MonthbirdViewModel) {
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+
+        // Add form: URL + optional name + owner (family/public or a member).
+        OutlinedTextField(
+            value = newUrl,
+            onValueChange = { newUrl = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(stringResource(R.string.ics_url_label)) },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                value = newUrl,
-                onValueChange = { newUrl = it },
+                value = newName,
+                onValueChange = { newName = it },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                label = { Text(stringResource(R.string.ics_url_label)) },
+                label = { Text(stringResource(R.string.feed_name_label)) },
             )
             IconButton(
                 onClick = {
                     if (newUrl.isNotBlank()) {
-                        vm.addFeed(newUrl)
+                        vm.addFeed(newUrl, owner.takeIf { it.isNotBlank() }, newName)
                         newUrl = ""
+                        newName = ""
                     }
                 }
             ) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_feed_cd))
             }
         }
-        if (feeds.isEmpty()) {
+        SettingLabel(stringResource(R.string.feed_owner_label))
+        SettingChipRow(
+            options = listOf(ChipOption("", stringResource(R.string.feed_owner_family))) +
+                members.map { ChipOption(it.fingerprint, it.displayName) },
+            selected = owner,
+            onSelect = { owner = it },
+        )
+
+        if (subscriptions.isEmpty()) {
             SectionHint(stringResource(R.string.feeds_no_feeds))
         } else {
-            // Plain column: the page already scrolls, and a fixed-height
-            // LazyColumn clipped the last subscription.
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                feeds.forEachIndexed { index, feed ->
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                memberGroups(subscriptions, members, stringResource(R.string.feed_owner_family))
+                    .forEach { group ->
                     Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier
-                                    .size(8.dp)
-                                    .background(feedColor(index), CircleShape)
+                                    .size(9.dp)
+                                    .background(feedColor(group.colorIndex), CircleShape)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                feed,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 2,
+                                group.ownerName,
+                                style = MaterialTheme.typography.labelLarge,
                             )
-                            IconButton(onClick = { pendingDelete = feed }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_feed_cd))
+                            group.familyRole.takeIf { it.isNotBlank() }?.let {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
-                        feedErrors[feed]?.let { error ->
-                            Text(
-                                error,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                        group.feeds.forEach { sub ->
+                            Column(Modifier.fillMaxWidth().padding(start = 17.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        sub.name.ifBlank { sub.url },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 2,
+                                    )
+                                    IconButton(onClick = { pendingDelete = sub }) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = stringResource(R.string.remove_feed_cd),
+                                        )
+                                    }
+                                }
+                                feedErrors[sub.url]?.let { error ->
+                                    Text(
+                                        error,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -144,7 +185,7 @@ fun FeedsScreen(vm: MonthbirdViewModel) {
     }
 
     // A secret ICS address cannot be recovered once removed — confirm first.
-    pendingDelete?.let { url ->
+    pendingDelete?.let { sub ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text(stringResource(R.string.remove_feed_title)) },
@@ -152,12 +193,12 @@ fun FeedsScreen(vm: MonthbirdViewModel) {
                 Column {
                     Text(stringResource(R.string.remove_feed_body))
                     Spacer(Modifier.height(Spacing.s))
-                    Text(url, style = MaterialTheme.typography.bodySmall)
+                    Text(sub.url, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.removeFeed(url)
+                    vm.removeFeed(sub.id)
                     pendingDelete = null
                 }) { Text(stringResource(R.string.remove)) }
             },
@@ -170,14 +211,75 @@ fun FeedsScreen(vm: MonthbirdViewModel) {
     }
 }
 
-/** Device controls: screen behaviour, brightness, skin. */
+private data class FeedGroup(
+    val ownerName: String,
+    val familyRole: String,
+    val colorIndex: Int,
+    val feeds: List<FeedSubscription>,
+)
+
+/** Members first (in pairing order), then the family/public group. */
+private fun memberGroups(
+    feeds: List<FeedSubscription>,
+    members: List<MemberProfile>,
+    familyLabel: String,
+): List<FeedGroup> {
+    val groups = feeds.groupBy { it.ownerFingerprint }
+    val result = mutableListOf<FeedGroup>()
+    members.forEach { member ->
+        val owned = groups[member.fingerprint] ?: return@forEach
+        result += FeedGroup(
+            ownerName = member.displayName,
+            familyRole = member.familyRole,
+            colorIndex = member.colorIndex,
+            feeds = owned,
+        )
+    }
+    groups[null]?.let { family ->
+        result += FeedGroup(
+            ownerName = familyLabel,
+            familyRole = "",
+            colorIndex = family.firstOrNull()?.colorIndex ?: 0,
+            feeds = family,
+        )
+    }
+    // Feeds owned by a profile that is no longer in the member list.
+    groups.filterKeys { fp -> fp != null && members.none { it.fingerprint == fp } }
+        .forEach { (fp, owned) ->
+            result += FeedGroup(
+                ownerName = fp ?: familyLabel,
+                familyRole = "",
+                colorIndex = owned.firstOrNull()?.colorIndex ?: 0,
+                feeds = owned,
+            )
+        }
+    return result
+}
+
+/** Device controls: name, screen behaviour, brightness, skin. */
 @Composable
 fun DeviceSection(vm: MonthbirdViewModel) {
     val keepScreenOn by vm.keepScreenOn.collectAsState()
     val brightness by vm.brightness.collectAsState()
     val skin by vm.skin.collectAsState()
+    val savedName by vm.deviceName.collectAsState()
+    var nameDraft by remember(savedName) { mutableStateOf(savedName) }
 
     SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
+        SettingLabel(stringResource(R.string.device_name_label))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = nameDraft,
+                onValueChange = { nameDraft = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text(android.os.Build.MODEL ?: "Wall") },
+            )
+            TextButton(
+                onClick = { vm.setDeviceName(nameDraft) },
+                enabled = nameDraft.trim().isNotEmpty() && nameDraft != savedName,
+            ) { Text(stringResource(R.string.save)) }
+        }
         SettingSwitchRow(
             title = stringResource(R.string.keep_screen_on),
             checked = keepScreenOn,

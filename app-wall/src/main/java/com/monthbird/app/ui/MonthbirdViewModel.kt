@@ -3,6 +3,7 @@ package com.monthbird.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.monthbird.app.PerfTrace
 import com.monthbird.app.data.IcsRepository
 import com.monthbird.app.data.LocalEvent
 import com.monthbird.app.data.LocalEvents
@@ -17,12 +18,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+
+/** Quiet time after a flip before neighbouring months are expanded. */
+private const val PREFETCH_DELAY_MS = 400L
 
 class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -41,8 +48,37 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     val keepScreenOn: StateFlow<Boolean> = settings.keepScreenOnFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    val feeds: StateFlow<List<String>> = repo.feedsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /**
+     * Wall visibility sets. They start empty on purpose: until DataStore has
+     * emitted, the wall shows nothing rather than briefly painting a private
+     * calendar owned by a phone.
+     */
+    private val onWallUrls: StateFlow<Set<String>> =
+        settings.onWallFeedUrlsFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private val onWallIds: StateFlow<Set<String>> =
+        settings.onWallCalendarIdsFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val feeds: StateFlow<List<String>> =
+        combine(repo.feedsFlow, onWallUrls) { urls, onWall ->
+            urls.filter { it in onWall }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val subscriptions: StateFlow<List<com.monthbird.app.data.FeedSubscription>> =
+        combine(repo.subscriptionsFlow, onWallUrls) { subs, onWall ->
+            subs.filter { it.url in onWall }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Paired members and their per-wall appearance. */
+    val memberProfiles: StateFlow<List<com.monthbird.app.data.MemberProfile>> =
+        settings.memberProfilesFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Friendly wall name; blank falls back to the model name in the UI. */
+    val deviceName: StateFlow<String> = settings.deviceNameFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
     /** Per-feed last sync errors (URL → message); empty map = all healthy. */
     val feedErrors: StateFlow<Map<String, String>> = repo.feedErrors
@@ -54,8 +90,21 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     val brightness: StateFlow<Int> = settings.brightnessFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsStore.DEFAULT_BRIGHTNESS)
 
-    val viewMode: StateFlow<ViewMode> = settings.viewModeFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ViewMode.MONTH)
+    /**
+     * Memory-first: the UI flips modes immediately and the DataStore write
+     * follows. Reading the mode back through DataStore made a tap take ~800 ms
+     * on the reference panel (write + flow round trip before any recomposition).
+     */
+    private val _viewMode = MutableStateFlow(ViewMode.MONTH)
+    val viewMode: StateFlow<ViewMode> = _viewMode
+
+    /** Set while a local tap's write is in flight, so a stale stored value
+     *  cannot snap the UI back before DataStore catches up. */
+    private var pendingViewMode: ViewMode? = null
+
+    /** Motion level ("speed"/"balanced"/"comfort"); blank follows the tier. */
+    val motionMode: StateFlow<String> = settings.motionModeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
     /** Skin id string ("classic" / "mono"); resolved to [Skin] in the UI layer. */
     val skin: StateFlow<String> = settings.skinFlow
@@ -147,51 +196,109 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     private val refreshTick = MutableStateFlow(0L)
 
-    val localEvents: StateFlow<List<LocalEvent>> = settings.localEventsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Local events the shared wall may render; private calendars stay on phones. */
+    val localEvents: StateFlow<List<LocalEvent>> =
+        combine(settings.localEventsFlow, onWallIds) { events, onWall ->
+            events.filter { it.calendarId in onWall }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Nearest birthday/anniversary (today = 0 days). */
     val nextCountdown: StateFlow<LocalEvents.Countdown?> =
-        combine(settings.localEventsFlow, displayPrefs) { events, prefs ->
+        combine(localEvents, displayPrefs) { events, prefs ->
             LocalEvents.nextCountdown(events, LocalDate.now(prefs.zone))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /**
+     * ICS and local occurrences are kept as separate flows. A local add,
+     * update or delete only rebuilds the (small) local list and re-merges
+     * references; the month's ICS occurrences are not re-expanded and no
+     * Occurrence objects are re-allocated. That is the difference between a
+     * frame update and a full-list GC burst on the reference device.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val occurrences: StateFlow<List<Occurrence>> =
-        combine(
-            refreshTick, feeds, month, selectedDay, viewMode, displayPrefs,
-            settings.localEventsFlow,
-        ) { args ->
+    private val icsOccurrences =
+        combine(refreshTick, feeds, month, selectedDay, viewMode, displayPrefs, repo.changes) { args ->
+            val visibleUrls = (args[1] as List<String>).toSet()
             val m = args[2] as YearMonth
             val selected = args[3] as LocalDate
             val mode = args[4] as ViewMode
             val zone = (args[5] as com.monthbird.app.data.DisplayPrefs).zone
-            val local = args[6] as List<LocalEvent>
+            // repo.changes (index 6) is part of the trigger set, not the key:
+            // a LAN refresh/add/remove must re-read the new cache even when
+            // the visible month and zone did not move.
             // Week mode slides by selected day, so its expansion window anchors there.
-            val anchor = if (mode == ViewMode.WEEK) YearMonth.from(selected) else m
+            val anchor = if (mode == ViewMode.MONTH) m else YearMonth.from(selected)
+            Triple(anchor, zone, visibleUrls)
+        }.flatMapLatest { (anchor, zone, visibleUrls) ->
+            // No empty emit first: blanking the grid mid-load reads as
+            // "all events disappeared". Keep the last value until ready.
             flow {
-                // No empty emit first: parsing the cached ICS takes seconds on
-                // dense calendars, and blanking the grid mid-load reads as
-                // "all events disappeared". Keep the last value until the new
-                // one is ready.
-                val merged = repo.occurrencesFor(anchor, zone) +
-                    LocalEvents.occurrencesFor(local, anchor, zone)
-                emit(merged.sortedWith(
-                    compareBy<Occurrence> { it.day }
-                        .thenByDescending { it.allDay }
-                        .thenBy { it.startInstant ?: java.time.Instant.EPOCH }
-                ))
+                val list = repo.occurrencesFor(anchor, zone, visibleUrls)
+                PerfTrace.end("month-load", "n=${list.size}")
+                emit(list)
+                // Only after the visible page has its data: warming the
+                // neighbours earlier steals CPU from the frame being drawn.
+                schedulePrefetch(anchor, zone, visibleUrls)
             }
-        }.flatMapLatest { it }
+        }
+
+    /**
+     * ICS and local occurrences are merged in one combine on purpose. When
+     * the local list had its own month-dependent flow, a month flip made that
+     * flow emit a second time, so the grid recomposed and redrew twice per
+     * flip (measured as two `occurrences-emitted` ~17 ms apart). Deriving the
+     * local list from the same state as the anchor makes every emission
+     * self-consistent and halves the work per flip. A local edit still only
+     * rebuilds the (small) local list and re-merges references; the month's
+     * ICS occurrences are neither re-expanded nor re-allocated.
+     */
+    val occurrences: StateFlow<List<Occurrence>> =
+        combine(
+            icsOccurrences, settings.localEventsFlow, month, selectedDay, viewMode, displayPrefs,
+            onWallIds,
+        ) { args ->
+            val ics = args[0] as List<Occurrence>
+            val events = args[1] as List<LocalEvent>
+            val m = args[2] as YearMonth
+            val selected = args[3] as LocalDate
+            val mode = args[4] as ViewMode
+            val prefs = args[5] as com.monthbird.app.data.DisplayPrefs
+            val ids = args[6] as Set<String>
+            val anchor = if (mode == ViewMode.MONTH) m else YearMonth.from(selected)
+            val visibleEvents = events.filter { it.calendarId in ids }
+            val local = LocalEvents.occurrencesFor(visibleEvents, anchor, prefs.zone)
+            // With no local events (the common case) share the cached ICS
+            // list instead of copying thousands of references per emission.
+            if (local.isEmpty()) ics else mergeOccurrences(ics, local).also {
+                PerfTrace.mark("occurrences-emitted ics=${ics.size} local=${local.size}")
+            }
+        }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+            .onEach {
+                // Debug-only hook: the baseline harness timestamps "data on
+                // screen" from this emission. No-op outside BuildConfig.DEBUG.
+                com.monthbird.app.perf.PerfBaseline.onDataReady()
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         // The first cache load is a sync the user should see: same indicator
-        // as a manual refresh, and a tick afterwards so the grid redraws with
-        // anything the background refresh just downloaded.
+        // as a manual refresh. The grid re-reads by itself when refreshAll
+        // bumps repo.changes; a second tick here expanded the month twice.
         viewModelScope.launch {
+            // Follow the stored value (including LAN-driven changes); local
+            // taps already updated the flow optimistically.
+            settings.viewModeFlow.collect { stored ->
+                if (stored == pendingViewMode) {
+                    pendingViewMode = null
+                } else if (pendingViewMode == null) {
+                    _viewMode.value = stored
+                }
+            }
+        }
+        viewModelScope.launch {
+            runCatching { settings.ensureCalendarsMigrated() }
+            runCatching { settings.ensureMemberProfilesMigrated() }
             runCatching { repo.refreshAll(force = false) }
-            refreshTick.value = System.currentTimeMillis()
             _refreshing.value = false
         }
     }
@@ -205,6 +312,8 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
      * 1st makes the agenda look like the swipe also picked a date.
      */
     private fun moveMonth(delta: Long) {
+        PerfTrace.start("month-switch")
+        PerfTrace.start("month-load")
         val target = month.value.plusMonths(delta)
         val day = _selectedDay.value.dayOfMonth.coerceAtMost(target.lengthOfMonth())
         _month.value = target
@@ -216,6 +325,29 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         _selectedDay.value = LocalDate.now()
     }
 
+    private var prefetchJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Warm the neighbouring months so a wall user who waits a moment before
+     * the next flip lands in the page cache. Delayed on purpose: on a 4-core
+     * panel an eager prefetch competes with the frame currently being drawn,
+     * and a fling would queue expansions nobody reads. Re-triggering cancels
+     * the pending warm-up.
+     */
+    private fun schedulePrefetch(
+        anchor: YearMonth,
+        zone: ZoneId,
+        visibleUrls: Set<String>,
+    ) {
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(PREFETCH_DELAY_MS)
+            runCatching { repo.occurrencesFor(anchor.plusMonths(1), zone, visibleUrls) }
+            if (!isActive) return@launch
+            runCatching { repo.occurrencesFor(anchor.minusMonths(1), zone, visibleUrls) }
+        }
+    }
+
     fun select(day: LocalDate) {
         _selectedDay.value = day
     }
@@ -224,8 +356,10 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         if (refreshing.value) return
         _refreshing.value = true
         viewModelScope.launch {
+            // A successful refresh bumps repo.changes and the occurrence flow
+            // re-reads on its own; ticking here as well expanded the same
+            // month twice (visible as a double `repo-expand` on a slow panel).
             runCatching { repo.refreshAll(force = true) }
-            refreshTick.value = System.currentTimeMillis()
             // Feed content may have changed: reminder alarms re-derive from cache.
             runCatching {
                 com.monthbird.app.data.ReminderScheduler.reschedule(getApplication())
@@ -241,23 +375,32 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshIfStale() {
         if (refreshing.value) return
         viewModelScope.launch {
+            // repo.changes wakes the grid if anything was downloaded.
             runCatching { repo.refreshAll(force = false) }
-            refreshTick.value = System.currentTimeMillis()
         }
     }
 
-    fun addFeed(url: String) {
+    fun addFeed(
+        url: String,
+        ownerFingerprint: String? = null,
+        name: String = "",
+    ) {
         viewModelScope.launch {
-            runCatching { repo.addFeed(url) }
+            runCatching { repo.addFeed(url, ownerFingerprint, name) }
             refresh()
         }
     }
 
-    fun removeFeed(url: String) {
+    /** Remove by stable subscription id, or by URL for legacy callers. */
+    fun removeFeed(idOrUrl: String) {
         viewModelScope.launch {
-            runCatching { repo.removeFeed(url) }
+            runCatching { repo.removeFeed(idOrUrl) }
             refresh()
         }
+    }
+
+    fun setDeviceName(name: String) {
+        viewModelScope.launch { settings.setDeviceName(name) }
     }
 
     fun setKeepScreenOn(enabled: Boolean) {
@@ -269,9 +412,16 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setViewMode(mode: ViewMode) {
+        if (_viewMode.value == mode) return
+        pendingViewMode = mode
+        _viewMode.value = mode
         viewModelScope.launch { settings.setViewMode(mode) }
         // View switch is a natural moment to pick up new events.
         refreshIfStale()
+    }
+
+    fun setMotionMode(id: String) {
+        viewModelScope.launch { settings.setMotionMode(id) }
     }
 
     fun setSkin(id: String) {
@@ -317,17 +467,13 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addLocalEvent(event: LocalEvent) {
-        viewModelScope.launch {
-            settings.addLocalEvent(event)
-            refreshTick.value = System.currentTimeMillis()
-        }
+        // localEventsFlow already carries this edit into localOccurrences;
+        // ticking the ICS trigger too only re-expanded the month for nothing.
+        viewModelScope.launch { settings.addLocalEvent(event) }
     }
 
     fun removeLocalEvent(id: String) {
-        viewModelScope.launch {
-            settings.removeLocalEvent(id)
-            refreshTick.value = System.currentTimeMillis()
-        }
+        viewModelScope.launch { settings.removeLocalEvent(id) }
     }
 
     fun setFontScale(raw: String) {
@@ -379,10 +525,40 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Week-mode navigation: slide the whole 7-day window. */
     fun prevWeek() {
+        PerfTrace.start("month-switch")
+        PerfTrace.start("month-load")
+        PerfTrace.start("week-draw")
         _selectedDay.value = selectedDay.value.minusDays(7)
     }
 
     fun nextWeek() {
+        PerfTrace.start("month-switch")
+        PerfTrace.start("month-load")
+        PerfTrace.start("week-draw")
         _selectedDay.value = selectedDay.value.plusDays(7)
     }
+
+    /** Debug-only entry point for the scripted performance baseline. */
+    fun runPerfBaseline(scenario: String) {
+        if (!com.monthbird.app.BuildConfig.DEBUG) return
+        viewModelScope.launch {
+            com.monthbird.app.perf.PerfBaseline.run(this@MonthbirdViewModel, scenario)
+        }
+    }
+}
+
+/**
+ * Merge local and ICS occurrences without re-allocating either side's
+ * Occurrence objects. The combined list is references only; the comparator is
+ * the shared, singleton instance.
+ */
+private fun mergeOccurrences(
+    ics: List<Occurrence>,
+    local: List<Occurrence>,
+): List<Occurrence> {
+    val out = ArrayList<Occurrence>(ics.size + local.size)
+    out.addAll(ics)
+    out.addAll(local)
+    out.sortWith(com.monthbird.app.data.occurrenceOrder)
+    return out
 }

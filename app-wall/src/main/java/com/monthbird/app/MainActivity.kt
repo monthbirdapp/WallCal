@@ -42,9 +42,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -64,7 +67,6 @@ import com.monthbird.app.ui.AboutSettings
 import com.monthbird.app.ui.DeviceSection
 import com.monthbird.app.ui.SettingsHeader
 import com.monthbird.app.ui.SettingsSection
-import com.monthbird.app.ui.SettingsNavRow
 import com.monthbird.app.ui.Hairline
 import com.monthbird.app.ui.SettingSwitchRow
 import com.monthbird.app.ui.CrashCard
@@ -75,16 +77,30 @@ import com.monthbird.app.ui.ScreensaverScreen
 import com.monthbird.app.ui.WeatherCard
 import com.monthbird.app.ui.FeedsScreen
 import com.monthbird.app.ui.MonthbirdViewModel
+import com.monthbird.app.data.DeviceProfile
 import com.monthbird.app.ui.theme.AppType
 import com.monthbird.app.ui.theme.Skin
 import com.monthbird.app.ui.theme.Spacing
 import com.monthbird.app.ui.theme.MonthbirdTheme
+import com.monthbird.app.ui.theme.MotionProvider
 import com.monthbird.app.ui.icons.WallIcons
 
 class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The activity handles orientation itself (manifest configChanges), so
+        // this is the rotation start; the root Box ends it on its first draw.
+        com.monthbird.app.perf.PerfBaseline.interactionStart("rotate")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            // Recreate (rotation, language, UI-scale): measure until the new
+            // activity's first wall frame. No-op unless a baseline is running.
+            com.monthbird.app.perf.PerfBaseline.interactionStart("rotate")
+        }
         // Re-assert the stored per-app language before the first frame; on
         // API 33+ this only sticks when called from an activity context.
         val storedLanguage = runCatching {
@@ -136,14 +152,95 @@ class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
 @Composable
 private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
+    val context = LocalContext.current
+    // Debug-only performance-baseline plumbing: frame metrics for the
+    // "finger-follow" signal and an adb trigger for the scripted suites.
+    // Release builds never register either.
+    if (BuildConfig.DEBUG) {
+        val window = (context as? Activity)?.window
+        androidx.compose.runtime.DisposableEffect(window) {
+            val frameListener =
+                if (window != null && android.os.Build.VERSION.SDK_INT >= 24) {
+                    android.view.Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+                        com.monthbird.app.perf.PerfBaseline.onFrameMetric(
+                            metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION)
+                        )
+                    }.also {
+                        window.addOnFrameMetricsAvailableListener(
+                            it, android.os.Handler(android.os.Looper.getMainLooper())
+                        )
+                    }
+                } else {
+                    null
+                }
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(ctx: android.content.Context, intent: android.content.Intent) {
+                    when (intent.action) {
+                        ACTION_PERF_START -> vm.runPerfBaseline(
+                            intent.getStringExtra("scenario") ?: "all"
+                        )
+                        ACTION_PERF_STOP -> com.monthbird.app.perf.PerfBaseline.reportFrames(
+                            intent.getStringExtra("label") ?: "swipe"
+                        )
+                        ACTION_PERF_SETUP -> {
+                            // Test-rig bootstrap: after a fresh install the app
+                            // sits on the onboarding screen, where no suite can run.
+                            intent.getStringExtra("role")?.let { vm.setRole(it) }
+                            intent.getStringExtra("url")?.let { vm.addFeed(it) }
+                            vm.completeWizard()
+                        }
+                        ACTION_PERF_LOG_ON -> com.monthbird.app.perf.PerfBaseline.setEnabled(true)
+                        ACTION_PERF_LOG_OFF -> com.monthbird.app.perf.PerfBaseline.setEnabled(false)
+                    }
+                }
+            }
+            val filter = android.content.IntentFilter().apply {
+                addAction(ACTION_PERF_START)
+                addAction(ACTION_PERF_SETUP)
+                addAction(ACTION_PERF_STOP)
+                addAction(ACTION_PERF_LOG_ON)
+                addAction(ACTION_PERF_LOG_OFF)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+            )
+            onDispose {
+                runCatching { context.unregisterReceiver(receiver) }
+                if (window != null && frameListener != null) {
+                    window.removeOnFrameMetricsAvailableListener(frameListener)
+                }
+            }
+        }
+    }
+
     val skin by vm.skin.collectAsState()
     val role by vm.role.collectAsState()
+    val detailPrefs by vm.displayPrefs.collectAsState()
+    val detailState = remember { mutableStateOf<com.monthbird.app.ics.Occurrence?>(null) }
+    val openDetail: (com.monthbird.app.ics.Occurrence) -> Unit = { occ ->
+        // Timed from the real click handler; the overlay's first draw ends it.
+        com.monthbird.app.perf.PerfBaseline.interactionStart("detail")
+        detailState.value = occ
+    }
         val fontScale by vm.fontScale.collectAsState()
         val uiScale by vm.uiScale.collectAsState()
         MonthbirdTheme(
             skin = Skin.from(skin),
             fontScale = AppType.normalize(fontScale),
             uiScale = com.monthbird.app.data.DisplayScale.parseScale(uiScale),
+        ) {
+        // Motion level: user choice, defaulted from the hardware tier.
+        val tier = remember { DeviceProfile.tier(context) }
+        val motionMode by vm.motionMode.collectAsState()
+        MotionProvider(com.monthbird.app.ui.theme.MotionMode.from(motionMode, tier)) {
+        // Ends the "recreate → first wall frame" baseline on the first draw.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame("rotate")
+                    drawContent()
+                }
         ) {
         when (role) {
             MonthbirdApp.ROLE_WALL -> {
@@ -152,7 +249,7 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 if (!wizardDone && feeds.isEmpty()) {
                     FirstRunWizard(vm)
                 } else {
-                    WallRoleScreen(vm)
+                    WallRoleScreen(vm, onOpenDetail = openDetail)
                 }
             }
             MonthbirdApp.ROLE_CONTROL -> {
@@ -160,6 +257,15 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 ControlScreen(controlVm)
             }
             else -> OnboardingScreen(vm)
+        }
+        detailState.value?.let { occ ->
+            com.monthbird.app.ui.EventDetailOverlay(
+                occ = occ,
+                prefs = detailPrefs,
+                onDismiss = { detailState.value = null },
+            )
+        }
+        }
         }
     }
 }
@@ -290,7 +396,10 @@ private fun FirstRunWizard(vm: MonthbirdViewModel) {
 
 /** Wall-unit role: kiosk flags + calendar tabs. */
 @Composable
-private fun WallRoleScreen(vm: MonthbirdViewModel) {
+private fun WallRoleScreen(
+    vm: MonthbirdViewModel,
+    onOpenDetail: (com.monthbird.app.ics.Occurrence) -> Unit = {},
+) {
     val keepScreenOn by vm.keepScreenOn.collectAsState()
     val brightness by vm.brightness.collectAsState()
     val context = LocalContext.current
@@ -336,6 +445,17 @@ private fun WallRoleScreen(vm: MonthbirdViewModel) {
     // ENABLES it; it takes over after ssIdleMin minutes without any
     // interaction. Exiting returns to the calendar, feature still enabled.
     var screen by rememberSaveable { mutableStateOf("home") }
+    // A baseline run needs the wall visible; the debug card only requests it.
+    var perfRequest by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(screen, perfRequest) {
+        val req = perfRequest ?: return@LaunchedEffect
+        if (screen == "home") {
+            perfRequest = null
+            // One beat for the wall to compose before the first gesture.
+            kotlinx.coroutines.delay(600)
+            vm.runPerfBaseline(req)
+        }
+    }
     val ssIdleMin by vm.ssIdleMin.collectAsState()
     var lastInteraction by remember { mutableStateOf(System.currentTimeMillis()) }
     var screensaverShowing by rememberSaveable { mutableStateOf(false) }
@@ -393,7 +513,10 @@ private fun WallRoleScreen(vm: MonthbirdViewModel) {
         if (screen == "home") {
             // Kiosk: BACK must not drop the wall out to the launcher.
             androidx.activity.compose.BackHandler { }
-            com.monthbird.app.ui.WallStatusBar(vm, onOpenSettings = { screen = "settings" })
+            com.monthbird.app.ui.WallStatusBar(
+                vm,
+                onOpenSettings = { screen = "settings" },
+            )
             Spacer(Modifier.height(Spacing.s))
             CalendarScreen(
                 vm,
@@ -401,12 +524,14 @@ private fun WallRoleScreen(vm: MonthbirdViewModel) {
                 // The empty state jumps straight to subscriptions — the
                 // setup card is the onboarding, no dead-end index page.
                 onOpenSettings = { screen = "settings:calendar" },
+                onOpenDetail = onOpenDetail,
             )
         } else {
             SettingsScreen(
                 vm,
                 onBack = { screen = "home" },
                 initialPage = if (screen == "settings:calendar") "calendar" else null,
+                onRunPerf = { perfRequest = it; screen = "home" },
             )
         }
     }
@@ -421,55 +546,16 @@ private fun SettingsScreen(
     vm: MonthbirdViewModel,
     onBack: () -> Unit,
     initialPage: String? = null,
+    onRunPerf: (String) -> Unit = {},
 ) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
-    val wide = com.monthbird.app.ui.theme.uiScreenWidthDp() >= 960
     var page by remember { mutableStateOf(initialPage) }
+    // Section-page marks: a plain holder, not state — it is written during
+    // draw and must not trigger recomposition.
+    val pendingPageMark = remember { arrayOfNulls<String>(1) }
     val goBack: () -> Unit = { if (page == null) onBack() else page = null }
     androidx.activity.compose.BackHandler(onBack = goBack)
-
-    if (wide) {
-        Column(Modifier.fillMaxSize()) {
-            SettingsHeader(stringResource(R.string.settings_title), onBack = onBack)
-            // One scroll for both columns: independent columns meant the page
-            // could look stuck (left at its end, right still at the top).
-            Column(
-                Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
-            ) {
-                // Cap the pair on TV-class widths (1920dp+): two 960dp columns
-                // stretched every row across the room instead of reading as a
-                // settings page. Below the cap this Box changes nothing.
-                Box(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .widthIn(max = 1400.dp)
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            FeedsScreen(vm)
-                            DisplaySettings(vm)
-                            RemindersSwitch(reminders) { vm.setReminders(it) }
-                            ScreensaverCard(vm)
-                            Spacer(Modifier.height(Spacing.l))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            MessagesSection(vm)
-                            WeatherCard(vm)
-                            DeviceSection(vm)
-                            RoleFooter(role) { vm.clearRole() }
-                            PairingCard()
-                            CrashCard(vm)
-                            AboutSettings(vm)
-                            Spacer(Modifier.height(Spacing.l))
-                        }
-                    }
-                }
-            }
-        }
-        return
-    }
 
     val title = when (page) {
         null -> stringResource(R.string.settings_title)
@@ -483,11 +569,36 @@ private fun SettingsScreen(
         "about" -> stringResource(R.string.about_title)
         else -> stringResource(R.string.settings_diagnostics)
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .drawWithContent {
+                com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame("settings")
+                pendingPageMark[0]?.let {
+                    com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame(it)
+                    pendingPageMark[0] = null
+                }
+                drawContent()
+            }
+    ) {
         SettingsHeader(title, onBack = goBack)
-        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())) {
+        Box(
+            Modifier.weight(1f).imePadding().fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Column(
+            Modifier
+                .widthIn(max = 900.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
             when (page) {
-                null -> SettingsIndex(onOpen = { page = it })
+                null -> SettingsIndex(onOpen = { target ->
+                    val mark = "settings:$target"
+                    com.monthbird.app.perf.PerfBaseline.interactionStart(mark)
+                    pendingPageMark[0] = mark
+                    page = target
+                })
                 "calendar" -> FeedsScreen(vm)
                 "display" -> {
                     DisplaySettings(vm)
@@ -502,9 +613,13 @@ private fun SettingsScreen(
                 }
                 "connection" -> PairingCard()
                 "about" -> AboutSettings(vm)
-                else -> CrashCard(vm)
+                else -> {
+                    CrashCard(vm)
+                    PerfBaselineCard(onRun = onRunPerf)
+                }
             }
             Spacer(Modifier.height(Spacing.l))
+        }
         }
     }
 }
@@ -546,62 +661,84 @@ private fun RoleFooter(role: String?, onChangeRole: () -> Unit) {
 
 @Composable
 private fun SettingsIndex(onOpen: (String) -> Unit) {
-    SettingsSection {
-        SettingsNavRow(
+    val rows = listOf(
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "calendar",
             stringResource(R.string.feeds_title),
             stringResource(R.string.settings_calendar_summary),
-            icon = WallIcons.Calendar,
-        ) { onOpen("calendar") }
-        Hairline()
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "display",
             stringResource(R.string.display_language),
             stringResource(R.string.settings_display_summary),
-            icon = WallIcons.Sliders,
-        ) { onOpen("display") }
-        Hairline()
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "screensaver",
             stringResource(R.string.screensaver_title),
             stringResource(R.string.settings_screensaver_summary),
-            icon = WallIcons.Photos,
-        ) { onOpen("screensaver") }
-        Hairline()
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "message",
             stringResource(R.string.message_board),
             stringResource(R.string.settings_message_summary),
-            icon = WallIcons.Message,
-        ) { onOpen("message") }
-    }
-    SettingsSection {
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "weather",
             stringResource(R.string.weather),
             stringResource(R.string.settings_weather_summary),
-            icon = WallIcons.Weather,
-        ) { onOpen("weather") }
-        Hairline()
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "device",
             stringResource(R.string.device_section),
             stringResource(R.string.settings_device_summary),
-            icon = WallIcons.Device,
-        ) { onOpen("device") }
-        Hairline()
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "connection",
             stringResource(R.string.pair_controller),
             stringResource(R.string.settings_connection_summary),
-            icon = WallIcons.Pair,
-        ) { onOpen("connection") }
-        Hairline()
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "diagnostics",
             stringResource(R.string.settings_diagnostics),
             stringResource(R.string.settings_diagnostics_summary),
-            icon = WallIcons.Diagnostics,
-        ) { onOpen("diagnostics") }
-        Hairline()
-        SettingsNavRow(
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "about",
             stringResource(R.string.about_title),
             stringResource(R.string.settings_about_summary),
-            icon = WallIcons.Info,
-        ) { onOpen("about") }
-    }
+        ),
+    )
+    val palette = com.monthbird.app.ui.theme.gridPaletteOf(
+        com.monthbird.app.ui.theme.LocalAppPalette.current
+    )
+    val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
+    val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
+    val cardColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f).toArgb()
+
+    // Classic View: nine rows are ~45 Compose text nodes, which measured the
+    // largest chunk of the settings-open frame on the reference panel.
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(604.dp),
+        factory = { context -> com.monthbird.app.ui.SettingsIndexView(context) },
+        update = { view ->
+            view.setPalette(palette)
+            view.listener = object : com.monthbird.app.ui.SettingsIndexView.Listener {
+                override fun onOpen(key: String) = onOpen(key)
+                override fun onPress(key: String) {
+                    com.monthbird.app.perf.PerfBaseline.interactionStart("settings:$key")
+                }
+            }
+            view.setModel(
+                com.monthbird.app.ui.SettingsIndexView.Model(
+                    rows = rows,
+                    secondCardStart = 4,
+                    cardColor = cardColor,
+                    fontScale = fontScale,
+                    uiScale = uiScale,
+                )
+            )
+        },
+    )
 }
 
 /** Wall unit pairing: shows this device's LAN address as text and a QR code,
@@ -677,5 +814,51 @@ private fun PairingCard() {
                     Text(stringResource(R.string.reset_pairing))
                 }
             }
+    }
+}
+
+// ---- debug-only performance baseline --------------------------------------
+
+private const val ACTION_PERF_START = "com.monthbird.app.PERF_START"
+private const val ACTION_PERF_STOP = "com.monthbird.app.PERF_STOP"
+private const val ACTION_PERF_SETUP = "com.monthbird.app.PERF_SETUP"
+private const val ACTION_PERF_LOG_ON = "com.monthbird.app.PERF_LOG_ON"
+private const val ACTION_PERF_LOG_OFF = "com.monthbird.app.PERF_LOG_OFF"
+
+/**
+ * Debug-only entry point for the scripted baseline. The suite needs the wall
+ * visible, so the buttons bounce back to the home screen and the run starts
+ * from there ([perfRequest]) rather than from inside Settings.
+ */
+@Composable
+private fun PerfBaselineCard(onRun: (String) -> Unit) {
+    if (!BuildConfig.DEBUG) return
+    var logging by remember { mutableStateOf(com.monthbird.app.perf.PerfBaseline.enabled) }
+    SettingsSection(title = "性能基线（调试）") {
+        SettingSwitchRow(
+            title = "基线日志开关",
+            checked = logging,
+            onChange = {
+                logging = it
+                com.monthbird.app.perf.PerfBaseline.setEnabled(it)
+            },
+            description = "开启后记录 MBPerf / MBBase 打点，供 adb 脚本采集；发布版无此开关",
+        )
+        Column(Modifier.fillMaxWidth().padding(top = Spacing.s)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                TextButton(onClick = { onRun("all") }) { Text("全部") }
+                TextButton(onClick = { onRun("month") }) { Text("月翻转") }
+                TextButton(onClick = { onRun("week") }) { Text("周翻转") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                TextButton(onClick = { onRun("crud") }) { Text("增删改") }
+                TextButton(onClick = { onRun("settings") }) { Text("设置项") }
+            }
+            Text(
+                "运行时会回到挂墙页并自动翻页，约 1–2 分钟；结束后结果在 logcat 的 MBBase 标签。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

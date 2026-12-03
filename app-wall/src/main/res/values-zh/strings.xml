@@ -42,6 +42,40 @@
 
     <!-- Feeds -->
     <string name="ics_url_label">ICS / iCal 链接</string>
+    <string name="feed_name_label">名称（可选）</string>
+    <string name="feed_owner_label">这是谁的日历？</string>
+    <string name="feed_owner_family">家庭共享 / 公共</string>
+    <string name="device_name_label">设备名称</string>
+    <string name="my_profile_title">我在这面墙上的资料</string>
+    <string name="my_profile_global_title">我在这台手机上的资料</string>
+    <string name="my_profile_global_hint">作为新配对时的默认名称和头像；每面墙可以在各自资料里单独修改。</string>
+    <string name="profile_edit">编辑</string>
+    <string name="profile_name_label">显示名称</string>
+    <string name="profile_avatar_label">头像</string>
+    <string name="profile_family_role_label">家庭角色（爸爸、妈妈、孩子…）</string>
+    <string name="profile_color_label">成员颜色</string>
+    <string name="wall_name_label">这面墙叫</string>
+    <string name="rename_wall">重命名</string>
+    <string name="feed_owner_unowned">共享 / 公共</string>
+    <string name="role_read_only_admin">你在这面墙上的角色是只读，请联系所有者开通编辑或管理权限。</string>
+    <string name="role_read_only_edit">你在这面墙上的角色不能添加事件，请联系所有者开通编辑权限。</string>
+    <string name="calendar_preview_title">月历预览</string>
+    <string name="calendar_prev_month">上个月</string>
+    <string name="calendar_next_month">下个月</string>
+    <string name="calendars_title">日历</string>
+    <string name="calendar_share">分享</string>
+    <string name="calendar_unbind">解绑</string>
+    <string name="calendar_owner_family">家庭主日历</string>
+    <string name="calendar_access_owner">所有者</string>
+    <string name="calendar_access_admin">管理员</string>
+    <string name="calendar_access_edit">可编辑</string>
+    <string name="calendar_access_read">只读</string>
+    <string name="calendar_on_wall">挂墙</string>
+    <string name="calendar_private">仅自己</string>
+    <string name="calendar_visibility_hint">关闭后这个日历不会出现在墙上，也不会同步到其他成员的手机；打开后家里所有人都能在墙和手机上看到。</string>
+    <string name="share_calendar_title">分享日历</string>
+    <string name="share_member_label">成员</string>
+    <string name="share_access_label">权限</string>
     <string name="feeds_title">日历订阅</string>
     <string name="feeds_never_synced">尚未同步</string>
     <string name="feeds_last_sync">上次同步：%1$s</string>
@@ -63,6 +97,11 @@
     <string name="display_size">显示大小</string>
     <string name="display_size_hint">只列出与当前屏幕同比例（%1$s）的档位。数字越小界面越大；字号是另一套独立设置。</string>
     <string name="sync_in_progress">同步中…</string>
+    <string name="motion_mode">动效</string>
+    <string name="motion_speed">极速</string>
+    <string name="motion_balanced">均衡</string>
+    <string name="motion_comfort">舒适</string>
+    <string name="motion_hint">极速关闭所有动画；均衡保留短淡入淡出；舒适启用完整动效。挂墙的老旧设备建议极速或均衡。</string>
     <string name="font_size">字号</string>
     <string name="font_small">小</string>
     <string name="font_standard">标准</string>
@@ -118,6 +157,8 @@
     <string name="today">今天</string>
     <string name="view_month">月</string>
     <string name="view_week">周</string>
+    <string name="view_timeline">时间轴</string>
+    <string name="timeline_empty">本周没有定时日程</string>
     <string name="prev_cd">上一个</string>
     <string name="next_cd">下一个</string>
     <string name="location">地点</string>
@@ -156,8 +197,14 @@
     <string name="status_connected">已连接</string>
     <string name="via_lan">直连</string>
     <string name="via_tunnel">隧道</string>
+    <string name="role_owner">所有者</string>
+    <string name="role_admin">管理员</string>
+    <string name="role_editor">编辑</string>
+    <string name="role_viewer">只读</string>
     <string name="status_offline">未连接</string>
     <string name="not_connected">未连接挂墙日历。</string>
+    <string name="offline_queued">未连接，改动已暂存，恢复连接后会自动同步。</string>
+    <string name="sync_conflict">挂墙日历已被其他设备修改，已显示最新版本。</string>
     <string name="status_failed">连不上这台挂历，请确认两台设备在同一个 Wi-Fi 下。</string>
     <string name="ss_interval">轮播间隔</string>
     <string name="ss_mode">轮播模式</string>
@@ -247,6 +294,7 @@ NanoHTTPD - BSD 3-Clause
         <item quantity="other">%1$d 张照片</item>
     </plurals>
     <string name="events_title">家庭日程</string>
+    <string name="event_calendar_label">日历</string>
     <string name="event_title_label">日程标题</string>
     <string name="event_date_label">日期 (YYYY-MM-DD)</string>
     <string name="event_time_label">时间 (HH:MM，可选)</string>

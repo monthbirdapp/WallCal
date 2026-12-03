@@ -42,6 +42,40 @@
 
     <!-- Feeds -->
     <string name="ics_url_label">ICS / iCal URL</string>
+    <string name="feed_name_label">Name (optional)</string>
+    <string name="feed_owner_label">Whose calendar is this?</string>
+    <string name="feed_owner_family">Family / public</string>
+    <string name="device_name_label">Wall name</string>
+    <string name="my_profile_title">My profile on this wall</string>
+    <string name="my_profile_global_title">My profile on this phone</string>
+    <string name="my_profile_global_hint">Default name and avatar for new pairings. Each wall can override them in its own profile.</string>
+    <string name="profile_edit">Edit</string>
+    <string name="profile_name_label">Display name</string>
+    <string name="profile_avatar_label">Avatar</string>
+    <string name="profile_family_role_label">Family role (Dad, Mom, Child…)</string>
+    <string name="profile_color_label">Member colour</string>
+    <string name="wall_name_label">This wall is called</string>
+    <string name="rename_wall">Rename</string>
+    <string name="feed_owner_unowned">Shared / public</string>
+    <string name="role_read_only_admin">Your role on this wall is read-only. Ask the owner for edit or admin access.</string>
+    <string name="role_read_only_edit">Your role on this wall cannot add events. Ask the owner for editor access.</string>
+    <string name="calendar_preview_title">Calendar preview</string>
+    <string name="calendar_prev_month">Previous month</string>
+    <string name="calendar_next_month">Next month</string>
+    <string name="calendars_title">Calendars</string>
+    <string name="calendar_share">Share</string>
+    <string name="calendar_unbind">Unbind</string>
+    <string name="calendar_owner_family">Family calendar</string>
+    <string name="calendar_access_owner">owner</string>
+    <string name="calendar_access_admin">admin</string>
+    <string name="calendar_access_edit">can edit</string>
+    <string name="calendar_access_read">read-only</string>
+    <string name="calendar_on_wall">on the wall</string>
+    <string name="calendar_private">just me</string>
+    <string name="calendar_visibility_hint">Off keeps it off the wall and off other members’ phones. On shares it with the household: it appears on the wall and in every member’s app.</string>
+    <string name="share_calendar_title">Share calendar</string>
+    <string name="share_member_label">Member</string>
+    <string name="share_access_label">Permission</string>
     <string name="feeds_title">Calendar subscriptions</string>
     <string name="feeds_never_synced">Not synced yet</string>
     <string name="feeds_last_sync">Last sync: %1$s</string>
@@ -63,6 +97,11 @@
     <string name="display_size">Display size</string>
     <string name="display_size_hint">Only modes matching the current aspect ratio (%1$s) are listed. Lower numbers make the whole interface larger; font size is a separate setting.</string>
     <string name="sync_in_progress">Syncing…</string>
+    <string name="motion_mode">Motion</string>
+    <string name="motion_speed">Fastest</string>
+    <string name="motion_balanced">Balanced</string>
+    <string name="motion_comfort">Comfort</string>
+    <string name="motion_hint">Fastest disables every animation; Balanced keeps short fades; Comfort enables all motion. Lower settings stay smooth on older panels.</string>
     <string name="font_size">Font size</string>
     <string name="font_small">Small</string>
     <string name="font_standard">Standard</string>
@@ -118,6 +157,8 @@
     <string name="today">Today</string>
     <string name="view_month">Month</string>
     <string name="view_week">Week</string>
+    <string name="view_timeline">Timeline</string>
+    <string name="timeline_empty">No timed events this week</string>
     <string name="prev_cd">Previous</string>
     <string name="next_cd">Next</string>
     <string name="location">Location</string>
@@ -156,8 +197,14 @@
     <string name="status_connected">Connected</string>
     <string name="via_lan">direct</string>
     <string name="via_tunnel">via tunnel</string>
+    <string name="role_owner">owner</string>
+    <string name="role_admin">admin</string>
+    <string name="role_editor">editor</string>
+    <string name="role_viewer">viewer</string>
     <string name="status_offline">Offline</string>
     <string name="not_connected">Not connected to the wall calendar.</string>
+    <string name="offline_queued">Not connected — your change is saved and will sync automatically.</string>
+    <string name="sync_conflict">Another device changed the wall first — showing the latest version.</string>
     <string name="status_failed">Can’t reach this wall calendar. Make sure both devices are on the same Wi-Fi.</string>
     <string name="ss_interval">Slideshow interval</string>
     <string name="ss_mode">Slide order</string>
@@ -247,6 +294,7 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
         <item quantity="other">%1$d photos</item>
     </plurals>
     <string name="events_title">Family events</string>
+    <string name="event_calendar_label">Calendar</string>
     <string name="event_title_label">Event title</string>
     <string name="event_date_label">Date (YYYY-MM-DD)</string>
     <string name="event_time_label">Time (HH:MM, optional)</string>

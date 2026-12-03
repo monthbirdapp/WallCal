@@ -6,15 +6,19 @@ import android.net.nsd.NsdServiceInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.monthbird.app.data.LocalEvent
+import com.monthbird.app.ics.Occurrence
+import com.monthbird.app.ics.OccurrenceExpander
 import com.monthbird.app.pro.ProModules
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType
@@ -24,6 +28,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 data class WallDevice(
@@ -40,16 +48,66 @@ data class WallDevice(
     val paired: Boolean get() = !wallSignKey.isNullOrBlank() && !wallSealKey.isNullOrBlank()
 }
 
+data class WallMember(
+    val fingerprint: String,
+    val displayName: String,
+    val avatar: String = "",
+    val familyRole: String = "",
+    val colorIndex: Int = 0,
+    val role: String = "viewer",
+)
+
+data class WallSubscription(
+    val id: String,
+    val url: String,
+    val name: String = "",
+    val ownerFingerprint: String? = null,
+    val ownerName: String = "",
+    val colorIndex: Int = 0,
+)
+
+data class WallCalendar(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val state: String,
+    val parentId: String? = null,
+    val ownerFingerprint: String? = null,
+    val colorIndex: Int = 0,
+    /** owner/admin/edit/read for this controller. */
+    val access: String = "read",
+    /** True when the shared wall renders this calendar. */
+    val onWall: Boolean = true,
+) {
+    val isRoot: Boolean
+        get() = id == com.monthbird.app.data.CalendarNode.ROOT_ID &&
+            parentId == null && state == "main"
+    val canManage: Boolean get() = access == "owner" || access == "admin"
+    val canToggleVisibility: Boolean get() = !isRoot && state == "main"
+}
+
 data class DeviceStatus(
     val revision: Long,
     /** Stable wall identity; null on older wall builds. */
     val unitId: String? = null,
+    /** This controller's role on the wall; null on older wall builds. */
+    val role: String? = null,
+    /** Friendly wall name set on the device; null on older wall builds. */
+    val deviceName: String? = null,
     val keepScreenOn: Boolean,
     val brightness: Int,
     val viewMode: String,
     val remindersEnabled: Boolean,
     val feeds: List<String>,
     val lastSync: Long,
+    /** Everyone paired to this wall, with per-wall appearance. */
+    val members: List<WallMember> = emptyList(),
+    /** This controller's own member profile on this wall. */
+    val me: WallMember? = null,
+    /** Structured ICS subscriptions, grouped by owner in the UI. */
+    val subscriptions: List<WallSubscription> = emptyList(),
+    /** Calendar tree as seen by this controller, with effective access. */
+    val calendars: List<WallCalendar> = emptyList(),
     /** Wall-side localization/display settings; null when the wall runs an older build. */
     val display: WallDisplay? = null,
     val screensaver: Boolean = false,
@@ -82,6 +140,19 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         const val DEFAULT_PORT = 8734
         private const val BOUND_PREFS = "bound_devices"
         private const val BOUND_KEY = "devices"
+        private const val PROFILE_PREFS = "controller_profile"
+        private const val PROFILE_NAME = "display_name"
+        private const val PROFILE_AVATAR = "avatar"
+
+        /** Mutations that must be based on the revision the caller saw. */
+        private val GUARDED_PATHS = setOf(
+            "/calendars/unbind",
+            "/calendars/share",
+            "/calendars/revoke",
+            "/controllers/role",
+            "/controllers/remove",
+            "/device/name",
+        )
     }
 
     private val client = OkHttpClient.Builder()
@@ -123,6 +194,30 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     /** Path that currently reaches the wall (LAN or tunnel); null before a probe wins. */
     private val _endpoint = MutableStateFlow<WallEndpoint?>(null)
     val endpoint: StateFlow<WallEndpoint?> = _endpoint.asStateFlow()
+    private var liveJob: kotlinx.coroutines.Job? = null
+    private var liveDevice: WallDevice? = null
+    private var liveBaseUrl: String? = null
+
+    /** Durable content writes made while the wall was unreachable. */
+    private val pendingOps by lazy { PendingOps(getApplication()) }
+    private val flushing = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Non-2xx reply; the wall's error text is already unsealed. */
+    private class HttpFailure(val code: Int, message: String) : Exception(message)
+
+    /**
+     * Pre-expanded month pages. The controller paints whatever is cached for
+     * the selected month immediately, then fetches the wall page; neighbours
+     * are prefetched so a swipe usually hits the cache.
+     */
+    private val pageCache = OccurrencePageCache(6)
+    private val _occurrences = MutableStateFlow<List<Occurrence>>(emptyList())
+    val occurrences: StateFlow<List<Occurrence>> = _occurrences.asStateFlow()
+    private val _occurrencesLoading = MutableStateFlow(false)
+    val occurrencesLoading: StateFlow<Boolean> = _occurrencesLoading.asStateFlow()
+    private var pageMonth: YearMonth? = null
+    private var pageJob: Job? = null
+    private val pageInFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private var nsdManager: NsdManager? = null
     private val discovered = LinkedHashMap<String, WallDevice>()
@@ -191,13 +286,14 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
      */
     fun pairAndBind(
         payload: com.monthbird.app.pairing.PairingPayload,
-        name: String = android.os.Build.MODEL ?: "Phone",
+        name: String = "",
     ) {
         val app = getApplication<android.app.Application>()
+        val effectiveName = name.ifBlank { globalProfileName() }
         viewModelScope.launch(Dispatchers.IO) {
             val request = try {
                 val identity = com.monthbird.app.data.SettingsStore.get(app).identity()
-                com.monthbird.app.pairing.Pairing.request(payload, identity, name)
+                com.monthbird.app.pairing.Pairing.request(payload, identity, effectiveName)
             } catch (e: Exception) {
                 _message.value = app.getString(com.monthbird.app.R.string.pairing_failed)
                 return@launch
@@ -249,7 +345,103 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         pairAndBind(payload)
     }
 
+    // ---------------------------------------------------------------- profile
+
+    /** Controller-wide default identity; used for new pairings. */
+    fun globalProfileName(): String {
+        val prefs = getApplication<android.app.Application>()
+            .getSharedPreferences(PROFILE_PREFS, android.content.Context.MODE_PRIVATE)
+        return prefs.getString(PROFILE_NAME, "").orEmpty().ifBlank {
+            android.os.Build.MODEL ?: "Phone"
+        }
+    }
+
+    fun globalProfileAvatar(): String {
+        val prefs = getApplication<android.app.Application>()
+            .getSharedPreferences(PROFILE_PREFS, android.content.Context.MODE_PRIVATE)
+        return prefs.getString(PROFILE_AVATAR, "").orEmpty()
+    }
+
+    fun setGlobalProfile(name: String, avatar: String) {
+        getApplication<android.app.Application>()
+            .getSharedPreferences(PROFILE_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit()
+            .putString(PROFILE_NAME, name.trim().take(32))
+            .putString(PROFILE_AVATAR, avatar.trim().take(8))
+            .apply()
+    }
+
+    /**
+     * Updates how this controller looks on the currently selected wall. Name,
+     * avatar, family role and colour are per wall; the local profile above is
+     * only the default for the next pairing.
+     */
+    fun updateMyProfile(
+        displayName: String,
+        avatar: String,
+        familyRole: String,
+        colorIndex: Int,
+    ) {
+        val device = _selected.value ?: return
+        val body = JSONObject()
+            .put("display_name", displayName.trim())
+            .put("avatar", avatar.trim())
+            .put("family_role", familyRole.trim())
+            .put("color_index", colorIndex)
+        post(device, "/profile", body) { refreshStatus() }
+    }
+
+    fun renameWall(name: String) {
+        val device = _selected.value ?: return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        post(device, "/device/name", JSONObject().put("name", trimmed)) { refreshStatus() }
+    }
+
+    /** Detaches a child calendar; the family root is refused by the wall. */
+    fun unbindCalendar(id: String) {
+        val device = _selected.value ?: return
+        post(device, "/calendars/unbind", JSONObject().put("id", id)) { refreshStatus() }
+    }
+
+    /**
+     * Moves a calendar between the shared wall and "just me". Binding is
+     * sharing: once on the wall, every member of this wall sees it.
+     */
+    fun setCalendarVisibility(id: String, onWall: Boolean) {
+        val device = _selected.value ?: return
+        post(
+            device,
+            "/calendars/visibility",
+            JSONObject().put("id", id).put("on_wall", onWall),
+        ) { refreshStatus() }
+    }
+
+    fun shareCalendar(id: String, granteeFingerprint: String, access: String) {
+        val device = _selected.value ?: return
+        post(
+            device,
+            "/calendars/share",
+            JSONObject()
+                .put("id", id)
+                .put("grantee_fp", granteeFingerprint)
+                .put("access", access),
+        ) { refreshStatus() }
+    }
+
+    fun revokeCalendar(id: String, granteeFingerprint: String) {
+        val device = _selected.value ?: return
+        post(
+            device,
+            "/calendars/revoke",
+            JSONObject().put("id", id).put("grantee_fp", granteeFingerprint),
+        ) { refreshStatus() }
+    }
+
     private fun bindDevice(device: WallDevice) {
+        liveJob?.cancel()
+        liveJob = null
+        resetPageCache()
         val updated = listOf(device) + _boundDevices.value.filter {
             it.host != device.host || it.port != device.port
         }
@@ -264,6 +456,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     }
 
     fun unbind(device: WallDevice) {
+        pendingOps.removeFor(device.host, device.port)
         val updated = _boundDevices.value.filter { it.host != device.host || it.port != device.port }
         _boundDevices.value = updated
         saveBoundDevices(updated)
@@ -313,6 +506,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     }
 
     fun select(device: WallDevice) {
+        liveJob?.cancel()
+        liveJob = null
+        resetPageCache()
         // Repair entries saved by older builds that stored "host:port" as host.
         val (h, p) = parseHostPort(device.host, device.port, DEFAULT_PORT)
         _selected.value = if (h == device.host && p == device.port) device
@@ -325,9 +521,132 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     }
 
     fun clearSelection() {
+        liveJob?.cancel()
+        liveJob = null
+        resetPageCache()
         _selected.value = null
         _status.value = null
         _endpoint.value = null
+    }
+
+    /**
+     * Show a month from the pre-expanded page cache. A hit paints immediately
+     * (the wall is not asked again); a miss fetches the range and prefetches
+     * the two neighbouring months in the background.
+     */
+    fun showMonth(month: YearMonth) {
+        pageMonth = month
+        requestMonth(month, prefetch = true)
+    }
+
+    fun refreshMonth() {
+        pageMonth?.let { requestMonth(it, prefetch = false) }
+    }
+
+    private fun zoneForPages(): String =
+        _status.value?.display?.timezone?.takeIf { it.isNotBlank() }
+            ?: ZoneId.systemDefault().id
+
+    private fun monthWindow(month: YearMonth): Pair<LocalDate, LocalDate> =
+        month.atDay(1).minusDays(10) to month.plusMonths(1).atDay(1).plusDays(10)
+
+    private fun requestMonth(month: YearMonth, prefetch: Boolean) {
+        val device = _selected.value ?: return
+        val endpoint = _endpoint.value ?: return
+        val revision = _status.value?.revision ?: return
+        val zone = zoneForPages()
+        val wallKey = device.unitId ?: "${device.host}:${device.port}"
+        val (from, to) = monthWindow(month)
+        val key = OccurrencePageKey(
+            wallKey, revision, OccurrenceExpander.VERSION, zone, from, to,
+        )
+
+        val cached = pageCache.get(key)
+        if (cached != null) {
+            if (pageMonth == month) _occurrences.value = cached
+            if (prefetch) prefetchNeighbours(month, device, endpoint, wallKey, zone, revision)
+            return
+        }
+        // Stale-but-same-range page: paint it so the swipe is immediate, then
+        // replace it when the fresh revision arrives.
+        pageCache.getAny(wallKey, zone, from, to)?.let {
+            if (pageMonth == month) _occurrences.value = it
+        }
+
+        pageJob?.cancel()
+        pageJob = viewModelScope.launch(Dispatchers.IO) {
+            _occurrencesLoading.value = true
+            try {
+                val path = occurrencesPath(from, to, zone)
+                val text = runCatching {
+                    execute(client, device, endpoint.baseUrl, "GET", path)
+                }.getOrNull() ?: return@launch
+                val page = OccurrencePage.parse(text) ?: return@launch
+                pageCache.put(
+                    OccurrencePageKey(
+                        wallKey, page.revision, page.algo, page.zone, page.from, page.to,
+                    ),
+                    page.occurrences,
+                )
+                if (pageMonth == month) _occurrences.value = page.occurrences
+                if (prefetch) {
+                    prefetchNeighbours(month, device, endpoint, wallKey, zone, page.revision)
+                }
+            } finally {
+                _occurrencesLoading.value = false
+            }
+        }
+    }
+
+    private fun prefetchNeighbours(
+        month: YearMonth,
+        device: WallDevice,
+        endpoint: WallEndpoint,
+        wallKey: String,
+        zone: String,
+        revision: Long,
+    ) {
+        for (delta in longArrayOf(-1, 1)) {
+            val target = month.plusMonths(delta)
+            val (from, to) = monthWindow(target)
+            val key = OccurrencePageKey(
+                wallKey, revision, OccurrenceExpander.VERSION, zone, from, to,
+            )
+            if (pageCache.get(key) != null) continue
+            val flight = "$wallKey|$revision|$zone|$from|$to"
+            if (!pageInFlight.add(flight)) continue
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val text = runCatching {
+                        execute(
+                            client, device, endpoint.baseUrl, "GET",
+                            occurrencesPath(from, to, zone),
+                        )
+                    }.getOrNull() ?: return@launch
+                    val page = OccurrencePage.parse(text) ?: return@launch
+                    pageCache.put(
+                        OccurrencePageKey(
+                            wallKey, page.revision, page.algo, page.zone, page.from, page.to,
+                        ),
+                        page.occurrences,
+                    )
+                } finally {
+                    pageInFlight.remove(flight)
+                }
+            }
+        }
+    }
+
+    private fun occurrencesPath(from: LocalDate, to: LocalDate, zone: String): String =
+        "/occurrences?from=$from&to=$to&zone=${URLEncoder.encode(zone, "UTF-8")}"
+
+    private fun resetPageCache() {
+        pageJob?.cancel()
+        pageJob = null
+        pageMonth = null
+        _occurrences.value = emptyList()
+        pageCache.clear()
+        pageInFlight.clear()
     }
 
     fun refreshStatus() {
@@ -388,14 +707,72 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         winner.await()
     }
 
+    private fun parseMember(o: JSONObject): WallMember = WallMember(
+        fingerprint = o.optString("fingerprint"),
+        displayName = o.optString("display_name").ifBlank { "Member" },
+        avatar = o.optString("avatar"),
+        familyRole = o.optString("family_role"),
+        colorIndex = o.optInt("color_index", 0)
+            .mod(com.monthbird.app.data.MemberProfile.COLOR_COUNT),
+        role = o.optString("role", "viewer"),
+    )
+
     private fun applyStatus(device: WallDevice, body: JSONObject) {
-        _online.value = true
         _message.value = null
         val reported = body.getJSONObject("reported")
         val unitId = body.optString("unit_id").takeIf { it.isNotBlank() }
+        val previousRevision = _status.value?.revision
+        val reportedEvents = reported.optJSONArray("local_events")?.let { arr ->
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let(LocalEvent::fromJson)
+            }
+        } ?: emptyList()
         _status.value = DeviceStatus(
             revision = body.getLong("revision"),
             unitId = unitId,
+            role = body.optString("role").takeIf { it.isNotBlank() },
+            deviceName = body.optString("device_name").takeIf { it.isNotBlank() },
+            members = body.optJSONArray("members")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let(::parseMember)
+                }
+            } ?: emptyList(),
+            me = body.optJSONObject("me")?.let(::parseMember),
+            subscriptions = body.optJSONArray("subscriptions")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val url = o.optString("url")
+                    if (url.isBlank()) return@mapNotNull null
+                    WallSubscription(
+                        id = o.optString("id").ifBlank { url },
+                        url = url,
+                        name = o.optString("name"),
+                        ownerFingerprint = o.optString("owner_fp").takeIf { it.isNotBlank() },
+                        ownerName = o.optString("owner_name"),
+                        colorIndex = o.optInt("color_index", 0)
+                            .mod(com.monthbird.app.data.MemberProfile.COLOR_COUNT),
+                    )
+                }
+            } ?: emptyList(),
+            calendars = body.optJSONArray("calendars")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optString("id")
+                    if (id.isBlank()) return@mapNotNull null
+                    WallCalendar(
+                        id = id,
+                        name = o.optString("name").ifBlank { "Calendar" },
+                        kind = o.optString("kind", "local"),
+                        state = o.optString("state", "main"),
+                        parentId = o.optString("parent_id").takeIf { it.isNotBlank() },
+                        ownerFingerprint = o.optString("owner_fp").takeIf { it.isNotBlank() },
+                        colorIndex = o.optInt("color_index", 0)
+                            .mod(com.monthbird.app.data.MemberProfile.COLOR_COUNT),
+                        access = o.optString("access", "read"),
+                        onWall = o.optBoolean("on_wall", true),
+                    )
+                }
+            } ?: emptyList(),
             keepScreenOn = reported.getBoolean("keep_screen_on"),
             brightness = reported.optInt("brightness", 100),
             viewMode = reported.optString("view_mode", "month"),
@@ -409,11 +786,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             screensaverIntervalS = reported.optInt("screensaver_interval_s", 300),
             screensaverMode = reported.optString("screensaver_mode", "sequence"),
             screensaverPhotos = reported.optInt("screensaver_photos", 0),
-            localEvents = reported.optJSONArray("local_events")?.let { arr ->
-                (0 until arr.length()).mapNotNull { i ->
-                    arr.optJSONObject(i)?.let(LocalEvent::fromJson)
-                }
-            } ?: emptyList(),
+            localEvents = mergePending(reportedEvents, device),
             display = reported.optJSONObject("display")?.let { d ->
                 WallDisplay(
                     fontScale = d.optString("font_scale", "1.0"),
@@ -428,16 +801,139 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 )
             },
         )
+        // Publish the parsed snapshot before flipping the online flag: readers
+        // that wait for "online" must always see a non-null status.
+        _online.value = true
+        // A live revision change (another controller edited an event) refreshes
+        // the visible page without the user tapping anything.
+        val visibleMonth = pageMonth
+        if (visibleMonth != null &&
+            (previousRevision != _status.value?.revision || _occurrences.value.isEmpty())
+        ) {
+            requestMonth(visibleMonth, prefetch = false)
+        }
         // Learn the wall identity once and persist it: it is what the tunnel
-        // provider uses to hand back a local endpoint.
-        if (unitId != null && unitId != device.unitId) {
-            val updated = device.copy(unitId = unitId)
+        // provider uses to hand back a local endpoint. A friendly wall name
+        // learned later also replaces the mDNS/unit-id label.
+        val friendlyName = body.optString("device_name").takeIf { it.isNotBlank() }
+        if (unitId != null &&
+            (unitId != device.unitId || (friendlyName != null && friendlyName != device.name))
+        ) {
+            val updated = device.copy(
+                unitId = unitId,
+                name = friendlyName ?: device.name,
+            )
             if (_selected.value == device) _selected.value = updated
             val list = _boundDevices.value.map {
                 if (it.host == device.host && it.port == device.port) updated else it
             }
             _boundDevices.value = list
             saveBoundDevices(list)
+        }
+        startLiveSync(device)
+        flushPending(device)
+    }
+
+    /**
+     * Overlay queued event writes on the wall snapshot. Without this, a status
+     * refresh between "queued" and "replayed" would make the user's event
+     * disappear even though it is still in the queue.
+     */
+    private fun mergePending(events: List<LocalEvent>, device: WallDevice): List<LocalEvent> {
+        var out = events
+        for (op in pendingOps.forDevice(device.host, device.port)) {
+            if (op.path != "/events") continue
+            val body = runCatching { JSONObject(op.body) }.getOrNull() ?: continue
+            body.optJSONObject("add")?.let { add ->
+                LocalEvent.fromJson(add)?.let { event ->
+                    out = out.filterNot { it.id == event.id } + event
+                }
+            }
+            body.optString("remove").takeIf { it.isNotBlank() }?.let { id ->
+                out = out.filterNot { it.id == id }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Replays queued writes for [device] in order. Repeated op ids are safe:
+     * the wall returns the revision it already produced instead of applying the
+     * mutation twice. A 4xx answer means the op can never succeed now (access
+     * revoked, calendar unbound), so it is dropped and the refreshed status is
+     * treated as the truth; a network error keeps the rest for the next
+     * reconnect.
+     */
+    private fun flushPending(device: WallDevice) {
+        if (pendingOps.forDevice(device.host, device.port).isEmpty()) return
+        if (!flushing.compareAndSet(false, true)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            var applied = false
+            try {
+                val endpoint = _endpoint.value ?: return@launch
+                for (op in pendingOps.forDevice(device.host, device.port)) {
+                    val result = runCatching {
+                        execute(
+                            client, device, endpoint.baseUrl, "POST", op.path,
+                            op.body.toByteArray(Charsets.UTF_8),
+                        )
+                    }
+                    when (val failure = result.exceptionOrNull()) {
+                        null -> {
+                            pendingOps.remove(op.id)
+                            applied = true
+                        }
+                        is HttpFailure -> {
+                            // Permanent refusal: drop the op, keep the queue moving.
+                            pendingOps.remove(op.id)
+                            applied = true
+                        }
+                        else -> break
+                    }
+                }
+            } finally {
+                flushing.set(false)
+            }
+            if (applied) withContext(Dispatchers.Main) {
+                if (_selected.value?.host == device.host &&
+                    _selected.value?.port == device.port
+                ) {
+                    refreshStatus()
+                }
+            }
+        }
+    }
+
+    /**
+     * Long-polls `/live` while this wall is selected. A revision change pulls a
+     * fresh `/status`; this is what makes a second controller see edits without
+     * tapping refresh. Reconnects back off and retries instead of giving up.
+     */
+    private fun startLiveSync(device: WallDevice) {
+        val endpoint = _endpoint.value ?: return
+        if (liveJob?.isActive == true &&
+            liveDevice?.host == device.host &&
+            liveDevice?.port == device.port &&
+            liveBaseUrl == endpoint.baseUrl
+        ) return
+        liveJob?.cancel()
+        liveDevice = device
+        liveBaseUrl = endpoint.baseUrl
+        liveJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                if (_selected.value?.host != device.host || _selected.value?.port != device.port) break
+                val rev = _status.value?.revision ?: break
+                val text = runCatching {
+                    execute(client, device, endpoint.baseUrl, "GET", "/live?since=$rev&wait=8")
+                }.getOrNull()
+                if (text == null) {
+                    delay(2_500)
+                    continue
+                }
+                val changed = runCatching { JSONObject(text).optBoolean("changed") }
+                    .getOrDefault(false)
+                if (changed) refreshStatus() else delay(250)
+            }
         }
     }
 
@@ -471,23 +967,44 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
 
     fun addLocalEvent(event: LocalEvent) {
         val device = _selected.value ?: return
-        post(device, "/events", JSONObject().put("add", event.toJson())) { refreshStatus() }
+        // The wall is authoritative, but the controller paints first: assign
+        // the id here, show the row immediately, then let /status confirm it.
+        val isUpdate = event.id.isNotBlank()
+        val saved = if (isUpdate) event else
+            event.copy(id = java.util.UUID.randomUUID().toString())
+        _status.value = _status.value?.let { s ->
+            s.copy(localEvents = s.localEvents.filterNot { it.id == saved.id } + saved)
+        }
+        val body = JSONObject().put(if (isUpdate) "update" else "add", saved.toJson())
+        post(device, "/events", body, queueOffline = true) { refreshStatus() }
     }
 
     fun removeLocalEvent(id: String) {
         val device = _selected.value ?: return
-        post(device, "/events", JSONObject().put("remove", id)) { refreshStatus() }
+        _status.value = _status.value?.let { s ->
+            s.copy(localEvents = s.localEvents.filterNot { it.id == id })
+        }
+        post(device, "/events", JSONObject().put("remove", id), queueOffline = true) {
+            refreshStatus()
+        }
     }
 
-    fun addFeed(url: String) {
+    fun addFeed(
+        url: String,
+        ownerFingerprint: String? = null,
+        name: String = "",
+    ) {
         val device = _selected.value ?: return
         if (url.isBlank()) return
-        post(device, "/feeds", JSONObject().put("add", url.trim())) { refreshStatus() }
+        val body = JSONObject().put("url", url.trim()).put("name", name.trim())
+        if (!ownerFingerprint.isNullOrBlank()) body.put("owner_fp", ownerFingerprint)
+        post(device, "/feeds", body) { refreshStatus() }
     }
 
-    fun removeFeed(url: String) {
+    /** Remove by stable id, or by URL for entries created by older builds. */
+    fun removeFeed(idOrUrl: String) {
         val device = _selected.value ?: return
-        post(device, "/feeds", JSONObject().put("remove", url)) { refreshStatus() }
+        post(device, "/feeds", JSONObject().put("remove", idOrUrl)) { refreshStatus() }
     }
 
     /** Message board: leaves a note on the wall unit (home strip + screensaver). */
@@ -591,12 +1108,37 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         post(device, "/refresh", JSONObject()) { refreshStatus() }
     }
 
-    private fun post(device: WallDevice, path: String, body: JSONObject, onDone: () -> Unit) {
+    private fun post(
+        device: WallDevice,
+        path: String,
+        body: JSONObject,
+        queueOffline: Boolean = false,
+        onDone: () -> Unit,
+    ) {
+        // Every mutation carries an op id; a replay after a lost reply (or a
+        // queued offline write) must not apply the change twice.
+        if (body.optString("op_id").isBlank()) {
+            body.put("op_id", java.util.UUID.randomUUID().toString())
+        }
+        // Management changes state the caller already saw: if the wall moved on
+        // in the meantime (another phone changed the same resource), a 409 is
+        // better than silently overwriting. Data-plane writes stay
+        // last-write-wins: two phones typing different events never conflict.
+        if (path in GUARDED_PATHS && !body.has("base_rev")) {
+            body.put("base_rev", _status.value?.revision ?: 0L)
+        }
         // Disconnected wall unit: fail fast with a clear prompt instead of
-        // attempting a doomed request and showing a network error.
+        // attempting a doomed request and showing a network error. Durable
+        // content (events) is queued instead of thrown away.
         if (_online.value != true) {
-            _message.value = getApplication<android.app.Application>()
-                .getString(com.monthbird.app.R.string.not_connected)
+            if (queueOffline) {
+                queue(device, path, body)
+                _message.value = getApplication<android.app.Application>()
+                    .getString(com.monthbird.app.R.string.offline_queued)
+            } else {
+                _message.value = getApplication<android.app.Application>()
+                    .getString(com.monthbird.app.R.string.not_connected)
+            }
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -615,14 +1157,59 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 _online.value = true
                 _message.value = null
                 withContext(Dispatchers.Main) { onDone() }
-            }.onFailure {
+            }.onFailure { error ->
                 if (_selected.value != device) return@onFailure
-                _online.value = false
-                _endpoint.value = null
-                _message.value = getApplication<android.app.Application>()
-                    .getString(com.monthbird.app.R.string.not_connected)
+                when {
+                    // The wall changed first: keep the connection, show its
+                    // revision, and let the refresh paint the new truth.
+                    error is HttpFailure && error.code == 409 -> {
+                        _message.value = getApplication<android.app.Application>()
+                            .getString(com.monthbird.app.R.string.sync_conflict)
+                        withContext(Dispatchers.Main) { refreshStatus() }
+                    }
+                    error is HttpFailure -> {
+                        _message.value = httpMessage(error)
+                        withContext(Dispatchers.Main) { refreshStatus() }
+                    }
+                    queueOffline -> {
+                        _online.value = false
+                        _endpoint.value = null
+                        queue(device, path, body)
+                        _message.value = getApplication<android.app.Application>()
+                            .getString(com.monthbird.app.R.string.offline_queued)
+                    }
+                    else -> {
+                        _online.value = false
+                        _endpoint.value = null
+                        _message.value = getApplication<android.app.Application>()
+                            .getString(com.monthbird.app.R.string.not_connected)
+                    }
+                }
             }
         }
+    }
+
+    private fun queue(device: WallDevice, path: String, body: JSONObject) {
+        pendingOps.add(
+            PendingOps.Op(
+                id = body.optString("op_id"),
+                host = device.host,
+                port = device.port,
+                path = path,
+                body = body.toString(),
+                createdAt = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    /** Wall error text from the sealer's plaintext JSON, or a generic prompt. */
+    private fun httpMessage(error: HttpFailure): String {
+        val detail = runCatching {
+            JSONObject(error.message.orEmpty()).optString("error")
+        }.getOrNull()
+        return detail?.takeIf { it.isNotBlank() }
+            ?: getApplication<android.app.Application>()
+                .getString(com.monthbird.app.R.string.not_connected)
     }
 
     /**
@@ -640,27 +1227,70 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         contentType: MediaType = jsonType,
     ): String {
         val builder = Request.Builder().url("$baseUrl$path")
+        // Query params (since/wait) are pagination hints; sign/seal the path.
+        val signedPath = path.substringBefore('?')
+        val identity = if (device.paired) {
+            com.monthbird.app.data.SettingsStore.get(getApplication()).identity()
+        } else null
+        val fingerprint = identity?.publicIdentity()?.fingerprint()
+        val sealable = identity != null &&
+            !device.wallSealKey.isNullOrBlank() &&
+            path != "/pair"
+
+        // Request bodies travel sealed (except /pair bootstrap and /photo,
+        // whose payload is a binary image by design). Signatures cover the
+        // bytes on the wire; the wall unseals before routing.
+        var wireBody = body
+        if (sealable && method == "POST" && path != "/photo") {
+            val recipient = com.monthbird.app.crypto.PublicIdentity(
+                device.wallSignKey.orEmpty(), device.wallSealKey.orEmpty(),
+            )
+            val cipher = identity!!.seal(
+                recipient, body,
+                com.monthbird.app.pairing.SealedEnvelope
+                    .requestContext(method, signedPath, fingerprint!!),
+            )
+            wireBody = com.monthbird.app.pairing.SealedEnvelope
+                .wrap(cipher).toByteArray(Charsets.UTF_8)
+        }
+
         var nonce: String? = null
-        if (device.paired) {
-            val identity = com.monthbird.app.data.SettingsStore.get(getApplication()).identity()
-            val signed = com.monthbird.app.pairing.RequestAuth.sign(identity, method, path, body)
+        if (identity != null && fingerprint != null) {
+            val signed = com.monthbird.app.pairing.RequestAuth.sign(
+                identity, method, signedPath, wireBody,
+            )
             nonce = signed.nonce
             builder.addHeader("X-MB-FP", signed.fingerprint)
             builder.addHeader("X-MB-TS", signed.timestamp.toString())
             builder.addHeader("X-MB-NONCE", signed.nonce)
             builder.addHeader("X-MB-SIG", signed.signature)
+            if (sealable) builder.addHeader(com.monthbird.app.pairing.SealedEnvelope.HEADER, "1")
         }
         if (method == "GET") {
             builder.get()
         } else {
-            builder.method(method, body.toRequestBody(contentType))
+            builder.method(method, wireBody.toRequestBody(contentType))
         }
         http.newCall(builder.build()).execute().use { resp ->
-            val text = resp.body?.string() ?: ""
-            check(resp.isSuccessful) { "HTTP ${resp.code}" }
+            val rawText = resp.body?.string() ?: ""
+            // Error bodies are sealed and signed too, so open and verify them
+            // before deciding: a 409 carries the revision the caller must see.
+            val text = if (
+                identity != null && fingerprint != null &&
+                resp.header(com.monthbird.app.pairing.SealedEnvelope.HEADER) == "1"
+            ) {
+                val cipher = com.monthbird.app.pairing.SealedEnvelope.ciphertext(rawText)
+                    ?: error("sealed response malformed")
+                identity.open(
+                    cipher,
+                    com.monthbird.app.pairing.SealedEnvelope
+                        .responseContext(method, signedPath, fingerprint),
+                )?.toString(Charsets.UTF_8) ?: error("cannot open sealed response")
+            } else rawText
             if (device.paired && !verifyWallSignature(device, resp, text, nonce.orEmpty())) {
                 error("wall signature invalid")
             }
+            if (!resp.isSuccessful) throw HttpFailure(resp.code, text)
             return text
         }
     }
@@ -689,6 +1319,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     }
 
     override fun onCleared() {
+        liveJob?.cancel()
+        liveJob = null
         nsdManager?.let { runCatching { it.stopServiceDiscovery(placeholderListener()) } }
         super.onCleared()
     }

@@ -38,6 +38,13 @@ data class Occurrence(
 object OccurrenceExpander {
 
     /**
+     * Bump when expansion semantics change. Expanded pages are cached by
+     * (revision, zone, algorithm version), so a version change invalidates
+     * every network cache.
+     */
+    const val VERSION = 1
+
+    /**
      * Expands [events] into occurrences shown on days in [windowStart, windowEndExclusive),
      * projected into [displayZone]. Recurring series are expanded in their own zone,
      * then projected (spec chapter 02). Unsupported RRULE parts degrade to a single
@@ -48,11 +55,14 @@ object OccurrenceExpander {
         windowStart: LocalDate,
         windowEndExclusive: LocalDate,
         displayZone: ZoneId,
+        feedIndex: Int = 0,
     ): List<Occurrence> {
         val out = mutableListOf<Occurrence>()
         for (event in events) {
             if (event.isOverride) continue // v1: overrides are not merged; masters only
-            runCatching { expandEvent(event, windowStart, windowEndExclusive, displayZone, out) }
+            runCatching {
+                expandEvent(event, windowStart, windowEndExclusive, displayZone, feedIndex, out)
+            }
         }
         return out
     }
@@ -62,12 +72,13 @@ object OccurrenceExpander {
         windowStart: LocalDate,
         windowEndExclusive: LocalDate,
         displayZone: ZoneId,
+        feedIndex: Int,
         out: MutableList<Occurrence>,
     ) {
         if (event.start is DtValue.AllDay) {
-            expandAllDay(event, windowStart, windowEndExclusive, out)
+            expandAllDay(event, windowStart, windowEndExclusive, feedIndex, out)
         } else {
-            expandTimed(event, windowStart, windowEndExclusive, displayZone, out)
+            expandTimed(event, windowStart, windowEndExclusive, displayZone, feedIndex, out)
         }
     }
 
@@ -77,14 +88,18 @@ object OccurrenceExpander {
         event: IcsEvent,
         windowStart: LocalDate,
         windowEndExclusive: LocalDate,
+        feedIndex: Int,
         out: MutableList<Occurrence>,
     ) {
         val startDate = (event.start as DtValue.AllDay).date
         val spanDays = allDaySpanDays(event, startDate)
+        // A spanning event that starts before the window can still occupy its
+        // first days, so the scan may begin up to spanDays-1 earlier.
+        val scanStart = windowStart.minusDays((spanDays - 1).toLong())
         val seriesDates = if (event.rrule == null) {
             listOf(startDate)
         } else {
-            dateSeries(startDate, event.rrule, event.exDates, windowEndExclusive)
+            dateSeries(startDate, event.rrule, event.exDates, scanStart, windowEndExclusive)
         }
         for (d in seriesDates) {
             var day = d
@@ -96,6 +111,7 @@ object OccurrenceExpander {
                             allDay = true, startInstant = null, endInstant = null, zone = null,
                             description = event.description, location = event.location,
                             reminderMinutes = emptyList(), // all-day v1: no timed anchor to remind on
+                            feedIndex = feedIndex,
                         )
                     )
                 }
@@ -123,19 +139,24 @@ object OccurrenceExpander {
         startDate: LocalDate,
         rrule: Rrule,
         exDates: List<DtValue>,
-        hardStop: LocalDate,
+        scanStart: LocalDate,
+        windowEndExclusive: LocalDate,
     ): List<LocalDate> {
         if (rrule.freq == RruleFreq.UNSUPPORTED) return listOf(startDate)
         val exSet = exDates.filterIsInstance<DtValue.AllDay>().map { it.date }.toSet()
         val out = mutableListOf<LocalDate>()
         var generated = 0
         val cap = rrule.count ?: Int.MAX_VALUE
-        val maxScan = hardStop.plusYears(1)
+        // COUNT is defined from DTSTART, so a COUNT-limited series must still
+        // be walked from its start. Unbounded series jump straight to the
+        // window: this is the difference between 5000 events in milliseconds
+        // and a multi-second freeze on the reference device.
+        val countLimited = rrule.count != null
 
         when (rrule.freq) {
             RruleFreq.DAILY -> {
-                var d = startDate
-                while (d < maxScan && generated < cap) {
+                var d = if (countLimited) startDate else firstDailyAtOrAfter(startDate, rrule.interval, scanStart)
+                while (d < windowEndExclusive && generated < cap) {
                     if (!excluded(d, exSet, rrule)) {
                         out.add(d); generated++
                     }
@@ -144,9 +165,13 @@ object OccurrenceExpander {
             }
             RruleFreq.WEEKLY -> {
                 val wanted = rrule.byDay.ifEmpty { listOf(Weekday.fromJava(startDate.dayOfWeek)) }
-                var d = startDate
                 val anchorWeek = startOfWeek(startDate)
-                while (d < maxScan && generated < cap) {
+                var d = if (countLimited) {
+                    startDate
+                } else {
+                    maxOf(startDate, scanStart)
+                }
+                while (d < windowEndExclusive && generated < cap) {
                     val weekIndex = ChronoUnit.WEEKS.between(anchorWeek, startOfWeek(d))
                     if (wanted.contains(Weekday.fromJava(d.dayOfWeek)) &&
                         weekIndex % rrule.interval == 0L
@@ -159,9 +184,13 @@ object OccurrenceExpander {
                 }
             }
             RruleFreq.MONTHLY -> {
-                var ym = YearMonth.from(startDate)
-                val maxMonths = maxScan.year * 12 + maxScan.monthValue
-                while (ym.year * 12 + ym.monthValue <= maxMonths && generated < cap) {
+                var i = if (countLimited) 0L else ceilSteps(
+                    monthsBetween(YearMonth.from(startDate), YearMonth.from(scanStart)),
+                    rrule.interval,
+                )
+                while (generated < cap) {
+                    val ym = YearMonth.from(startDate).plusMonths(i * rrule.interval)
+                    if (ym.atDay(1) >= windowEndExclusive) break
                     val len = ym.lengthOfMonth()
                     if (startDate.dayOfMonth <= len) {
                         val d = ym.atDay(startDate.dayOfMonth)
@@ -169,23 +198,47 @@ object OccurrenceExpander {
                             out.add(d); generated++
                         }
                     }
-                    ym = ym.plusMonths(rrule.interval.toLong())
+                    i++
                 }
             }
             RruleFreq.YEARLY -> {
-                var year = startDate.year
-                while (year <= maxScan.year && generated < cap) {
+                var i = if (countLimited) 0L else ceilSteps(
+                    (scanStart.year - startDate.year).toLong(),
+                    rrule.interval,
+                )
+                while (generated < cap) {
+                    val year = startDate.year + (i * rrule.interval).toInt()
+                    if (year >= windowEndExclusive.year + 1) break
                     val d = runCatching { LocalDate.of(year, startDate.month, startDate.dayOfMonth) }.getOrNull()
                     if (d != null && d >= startDate && !excluded(d, exSet, rrule)) {
                         out.add(d); generated++
                     }
-                    year += rrule.interval
+                    i++
                 }
             }
             RruleFreq.UNSUPPORTED -> return listOf(startDate)
         }
-        if (out.isEmpty()) out.add(startDate)
+        if (out.isEmpty() && startDate >= scanStart && startDate < windowEndExclusive) out.add(startDate)
         return out
+    }
+
+    /** First multiple of [interval] days from [start] that is >= [target]. */
+    private fun firstDailyAtOrAfter(start: LocalDate, interval: Int, target: LocalDate): LocalDate {
+        if (start >= target) return start
+        val days = ChronoUnit.DAYS.between(start, target)
+        val steps = days / interval
+        var d = start.plusDays(steps * interval)
+        while (d < target) d = d.plusDays(interval.toLong())
+        return d
+    }
+
+    private fun monthsBetween(from: YearMonth, to: YearMonth): Long =
+        (to.year.toLong() * 12 + to.monthValue) - (from.year.toLong() * 12 + from.monthValue)
+
+    /** First multiple of [interval] that is >= [value]; never negative. */
+    private fun ceilSteps(value: Long, interval: Int): Long {
+        if (value <= 0L) return 0L
+        return (value + interval - 1L) / interval
     }
 
     private fun excluded(date: LocalDate, exSet: Set<LocalDate>, rrule: Rrule): Boolean {
@@ -210,6 +263,7 @@ object OccurrenceExpander {
         windowStart: LocalDate,
         windowEndExclusive: LocalDate,
         displayZone: ZoneId,
+        feedIndex: Int,
         out: MutableList<Occurrence>,
     ) {
         val zone: ZoneId
@@ -245,11 +299,14 @@ object OccurrenceExpander {
             else -> baseStart
         }
         val duration = Duration.between(baseStart, baseEnd).coerceAtLeast(Duration.ZERO)
+        // An event that starts before the window can still occupy its first
+        // days; scan from far enough back to cover the duration.
+        val scanStart = windowStart.minusDays(duration.toDays() + 1)
 
         val instants: List<Instant> = if (event.rrule == null) {
             listOf(baseStart)
         } else {
-            timedSeries(anchorLocal, zone, event.rrule, event.exDates, windowEndExclusive)
+            timedSeries(anchorLocal, zone, event.rrule, event.exDates, scanStart, windowEndExclusive)
         }
 
         for (start in instants) {
@@ -265,6 +322,7 @@ object OccurrenceExpander {
                             allDay = false, startInstant = start, endInstant = end, zone = zone,
                             description = event.description, location = event.location,
                             reminderMinutes = event.reminderMinutes,
+                            feedIndex = feedIndex,
                         )
                     )
                 }
@@ -278,7 +336,8 @@ object OccurrenceExpander {
         zone: ZoneId,
         rrule: Rrule,
         exDates: List<DtValue>,
-        hardStop: LocalDate,
+        scanStart: LocalDate,
+        windowEndExclusive: LocalDate,
     ): List<Instant> {
         if (rrule.freq == RruleFreq.UNSUPPORTED) return listOf(TimeResolver.toInstant(zone, anchorLocal) ?: return emptyList())
         val exInstants = exDates.filterIsInstance<DtValue.Utc>().map { it.instant }.toSet()
@@ -286,10 +345,11 @@ object OccurrenceExpander {
         val out = mutableListOf<Instant>()
         var generated = 0
         val cap = rrule.count ?: Int.MAX_VALUE
-        val maxScan = hardStop.plusYears(1)
+        val countLimited = rrule.count != null
+        val anchorDate = anchorLocal.toLocalDate()
 
         fun emit(local: LocalDateTime): Boolean {
-            if (local.toLocalDate() > maxScan) return false
+            if (local.toLocalDate() >= windowEndExclusive) return false
             if (rrule.untilDate != null && local.toLocalDate() > rrule.untilDate) return false
             val instant = TimeResolver.toInstant(zone, local) ?: return true // SKIP policy: no occurrence, still counts
             if (rrule.untilInstant != null && instant > rrule.untilInstant) return false
@@ -301,7 +361,10 @@ object OccurrenceExpander {
 
         when (rrule.freq) {
             RruleFreq.DAILY -> {
-                var i = 0L
+                var i = if (countLimited) 0L else {
+                    val days = ChronoUnit.DAYS.between(anchorDate, scanStart)
+                    if (days <= 0) 0L else ceilSteps(days, rrule.interval)
+                }
                 while (generated < cap) {
                     if (!emit(anchorLocal.plusDays(i * rrule.interval))) break
                     i++
@@ -309,9 +372,9 @@ object OccurrenceExpander {
             }
             RruleFreq.WEEKLY -> {
                 val wanted = rrule.byDay.ifEmpty { listOf(Weekday.fromJava(anchorLocal.dayOfWeek)) }
-                val anchorWeek = startOfWeek(anchorLocal.toLocalDate())
-                var d = anchorLocal.toLocalDate()
-                while (generated < cap && d < maxScan) {
+                val anchorWeek = startOfWeek(anchorDate)
+                var d = if (countLimited) anchorDate else maxOf(anchorDate, scanStart)
+                while (generated < cap && d < windowEndExclusive) {
                     val weekIndex = ChronoUnit.WEEKS.between(anchorWeek, startOfWeek(d))
                     if (wanted.contains(Weekday.fromJava(d.dayOfWeek)) &&
                         weekIndex % rrule.interval == 0L
@@ -322,27 +385,32 @@ object OccurrenceExpander {
                 }
             }
             RruleFreq.MONTHLY -> {
-                var i = 0L
+                var i = if (countLimited) 0L else ceilSteps(
+                    monthsBetween(YearMonth.from(anchorLocal), YearMonth.from(scanStart)),
+                    rrule.interval,
+                )
                 while (generated < cap) {
                     val ym = YearMonth.from(anchorLocal).plusMonths(i * rrule.interval)
+                    if (ym.atDay(1) >= windowEndExclusive) break
                     if (anchorLocal.dayOfMonth <= ym.lengthOfMonth()) {
                         val local = ym.atDay(anchorLocal.dayOfMonth).atTime(anchorLocal.toLocalTime())
-                        if (local.toLocalDate() > maxScan) break
                         if (!emit(local)) break
                     }
                     i++
                 }
             }
             RruleFreq.YEARLY -> {
-                var i = 0L
+                var i = if (countLimited) 0L else ceilSteps(
+                    (scanStart.year - anchorLocal.year).toLong(),
+                    rrule.interval,
+                )
                 while (generated < cap) {
-                    val local = runCatching {
-                        anchorLocal.plusYears(i * rrule.interval)
-                    }.getOrNull() ?: break
-                    if (local.toLocalDate() > maxScan) break
+                    val year = anchorLocal.year + (i * rrule.interval).toInt()
+                    if (year >= windowEndExclusive.year + 1) break
+                    val local = runCatching { anchorLocal.plusYears(i * rrule.interval) }.getOrNull() ?: break
                     if (!emit(local)) break
+                    i++
                 }
-                i++
             }
             RruleFreq.UNSUPPORTED -> {}
         }

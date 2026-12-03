@@ -65,6 +65,32 @@
       ]
     },
     {
+      "id": "timeline_view",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "周时间轴",
+        "en": "Week timeline"
+      },
+      "desc": {
+        "zh": "按天分组的成员列：每人一窄列（成员颜色唯一，已占用的颜色不可再选），事件按时间纵向排布，重叠自动分道，超过三路合并为 +N。全天事件置顶，时间轴可上下滚动、双指缩放，点事件打开详情。",
+        "en": "Day groups with one narrow column per member (member colours are unique, taken colours cannot be picked again): events run down the clock, overlaps pack into lanes, and more than three lanes collapse into +N. All-day events sit in a top band; the time axis scrolls and pinch-zooms. Tap an event for details."
+      },
+      "code": [
+        "ui/TimelineGridView.kt",
+        "ui/TimelineWeekView.kt",
+        "ui/CalendarScreen.kt"
+      ],
+      "protocol": [
+        "view_mode"
+      ],
+      "strings": [
+        "view_timeline",
+        "timeline_empty"
+      ]
+    },
+    {
       "id": "view_switch",
       "surface": "wall",
       "scope": "free",
@@ -74,8 +100,8 @@
         "en": "Month/week toggle"
       },
       "desc": {
-        "zh": "状态栏右侧可随时切换月视图与周视图；切换时自动检查订阅是否需要刷新。手机控制端也能远程切换。",
-        "en": "Switch between month and week from the status bar; a stale-check refresh runs on switch. The phone controller can switch remotely."
+        "zh": "状态栏右侧可随时切换月视图、周视图与周时间轴；切换时自动检查订阅是否需要刷新。手机控制端也能远程切换。",
+        "en": "Switch between month, week and the week timeline from the status bar; a stale-check refresh runs on switch. The phone controller can switch remotely."
       },
       "code": [
         "ui/WallStatusBar.kt",
@@ -86,7 +112,8 @@
       ],
       "strings": [
         "view_month",
-        "view_week"
+        "view_week",
+        "view_timeline"
       ]
     },
     {
@@ -242,8 +269,8 @@
         "en": "Event details"
       },
       "desc": {
-        "zh": "点日程条目弹出详情：日期时间（按时区与 12/24 小时显示）、地点、备注与提醒设置。",
-        "en": "Tapping an event opens a sheet with time range (timezone and 12/24h aware), location, notes and reminder settings."
+        "zh": "点日程条目弹出居中详情卡片：日期时间（按时区与 12/24 小时显示）、地点、备注与提醒设置。卡片按内容自适应，只有一条日程时不会在底部留一条宽横幅；内容过长时卡片内滚动，右上角可关闭。",
+        "en": "Tapping an event opens a centred card with time range (timezone and 12/24h aware), location, notes and reminder settings. The card hugs its content, so a one-line event does not leave a full-width strip at the bottom; long notes scroll inside it and the close button sits top-right."
       },
       "code": [
         "ui/CalendarScreen.kt"
@@ -901,6 +928,115 @@
       ]
     },
     {
+      "id": "offline_sync",
+      "surface": "both",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "离线暂存与幂等重放",
+        "en": "Offline queue and idempotent replay"
+      },
+      "desc": {
+        "zh": "手机暂时连不上墙时，新增或删除日程先存在本机并立即显示；恢复连接后按顺序重放，op_id 保证不会重复写入。改角色、分享、解绑等管理操作带 base_rev，墙已被其他设备修改时返回 409 并刷新，而不是覆盖别人的改动。",
+        "en": "Event edits made while the wall is unreachable are saved on the phone and shown immediately, then replayed in order on reconnect; op_id makes the replay idempotent. Management actions (role, sharing, unbinding) carry base_rev, so a wall changed by another device answers 409 and the controller refreshes instead of overwriting."
+      },
+      "code": [
+        "control/PendingOps.kt",
+        "control/ControlViewModel.kt",
+        "lan/ControlServer.kt",
+        "data/RevisionJournal.kt"
+      ],
+      "protocol": [
+        "events",
+        "settings",
+        "sync",
+        "live"
+      ],
+      "strings": [
+        "offline_queued",
+        "sync_conflict"
+      ],
+      "acceptance": [
+        "POST /events repeated with the same op_id applies once and returns the revision produced by the first application.",
+        "POST /settings with a base_rev older than the wall returns 409 with the current revision and leaves the setting unchanged.",
+        "An event created while the wall is unreachable survives a process restart and is replayed on reconnect.",
+        "A queued op refused by the wall with a 4xx is dropped and the refreshed status is shown instead of retrying forever.",
+        "With two controllers online, an edit on one appears on the other within about one second without tapping refresh."
+      ],
+      "tests": [
+        "app-wall/src/androidTest/java/com/monthbird/app/lan/OpSemanticsTest.kt",
+        "app-wall/src/androidTest/java/com/monthbird/app/control/PendingOpsTest.kt",
+        "manual: stop Wi-Fi -> add event -> restore -> event appears once on the wall"
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      }
+    },
+    {
+      "id": "calendar_visibility",
+      "surface": "both",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "挂墙 / 仅自己",
+        "en": "On the wall or just me"
+      },
+      "desc": {
+        "zh": "每个日历只有两种可见状态：显示在挂墙上（全家在墙和手机上都能看到），或仅自己（只出现在本人手机）。手机自建的日历默认仅自己；绑定到家庭日历即随父级共享。墙端只渲染挂墙日历，其他成员的私有日历不会下发。",
+        "en": "A calendar is either shown on the shared wall (the whole household sees it on the wall and their phones) or kept private to the owner (only their phone shows it). A phone's own calendar starts private; binding it into the family calendar shares it. The wall renders only on-wall calendars, and other members' private calendars are never sent."
+      },
+      "code": [
+        "data/CalendarNode.kt",
+        "lan/ControlServer.kt",
+        "control/ControlScreen.kt",
+        "ui/MonthbirdViewModel.kt"
+      ],
+      "protocol": [
+        "calendars"
+      ],
+      "strings": [
+        "calendar_on_wall",
+        "calendar_private",
+        "calendar_visibility_hint"
+      ],
+      "acceptance": [
+        "A phone-created MAIN calendar starts private and is absent from another member's /status, /events and /occurrences.",
+        "Turning visibility on makes the calendar and its events visible to every member; turning it off hides them again.",
+        "Child calendars follow their parent; the family root cannot be hidden.",
+        "The wall's month/week/timeline, feeds list and countdown render only on-wall calendars.",
+        "A feed URL is returned only to that calendar's owner or admin; other members receive an empty string."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/androidTest/java/com/monthbird/app/lan/CalendarVisibilityTest.kt",
+        "manual: bind calendar on phone -> hidden on wall -> toggle on -> appears on wall and other phones"
+      ]
+    },
+    {
       "id": "countdowns",
       "surface": "both",
       "scope": "free",
@@ -1003,6 +1139,53 @@
       },
       "tests": [
         "manual: push PNG -> count +1, push again -> +2, oversized file -> 400"
+      ]
+    },
+    {
+      "id": "motion_modes",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "三档动效",
+        "en": "Three motion levels"
+      },
+      "desc": {
+        "zh": "极速关闭全部动画与水波纹，按压只走纯色反馈；均衡保留短淡入淡出、关闭水波纹；舒适启用完整动效。默认按设备性能分级选择，用户可随时覆盖；挂墙的老旧设备建议极速或均衡。",
+        "en": "Fastest disables every animation and ripple; Balanced keeps short fades and drops ripple; Comfort enables all motion. The default follows the hardware tier and the user can override it; wall installs on older panels should stay on Fastest or Balanced."
+      },
+      "code": [
+        "ui/theme/Motion.kt",
+        "ui/DisplaySettings.kt",
+        "data/SettingsStore.kt"
+      ],
+      "protocol": [
+        "motion"
+      ],
+      "strings": [
+        "motion_mode",
+        "motion_speed",
+        "motion_balanced",
+        "motion_comfort",
+        "motion_hint"
+      ],
+      "acceptance": [
+        "Fastest never runs a ripple or transition; press feedback is a 12% solid overlay.",
+        "Balanced allows short fades but no ripple.",
+        "Comfort allows ripple and transitions.",
+        "The stored value is exposed as display.motion (empty = follow the tier) and is validated to speed/balanced/comfort.",
+        "The default is speed on LOW-tier panels, balanced on MID, comfort on HIGH."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: switch all three modes on the reference panel; verify no ripple under speed/balanced and ripple under comfort"
       ]
     }
   ]

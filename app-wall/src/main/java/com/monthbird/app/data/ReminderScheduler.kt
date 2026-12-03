@@ -53,7 +53,12 @@ object ReminderScheduler {
         val now = Instant.now()
         val repo = IcsRepository.get(context)
         val month = LocalDate.now(zone).plusDays(MAX_LEAD_DAYS).let { java.time.YearMonth.from(it) }
-        val due = repo.occurrencesFor(month, zone).filter { occ ->
+        // A private calendar must not ring on the shared wall: its reminders
+        // would leak the title to everyone in the room.
+        settings.ensureCalendarsMigrated()
+        val nodes = settings.calendars()
+        val onWallUrls = nodes.filter { it.isOnWall(nodes) }.mapNotNull { it.url }.toSet()
+        val due = repo.occurrencesFor(month, zone, onWallUrls).filter { occ ->
             val start = occ.startInstant ?: return@filter false
             occ.reminderMinutes.isNotEmpty() &&
                 start.minusSeconds((occ.reminderMinutes.max() * 60L)) > now.minus(java.time.Duration.ofHours(1))

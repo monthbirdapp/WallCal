@@ -27,6 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -131,11 +134,25 @@ fun WallStatusBar(
             listOf(
                 ViewMode.MONTH to R.string.view_month,
                 ViewMode.WEEK to R.string.view_week,
+                ViewMode.TIMELINE to R.string.view_timeline,
             ).forEach { (mode, labelRes) ->
                 val active = mode == viewMode
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
+                        // Press-time start: the mode-switch baseline includes
+                        // the finger-down half of the gesture.
+                        .pointerInput(mode, viewMode) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Press && mode != viewMode) {
+                                        com.monthbird.app.perf.PerfBaseline
+                                            .interactionStart("mode")
+                                    }
+                                }
+                            }
+                        }
                         .clickable { vm.setViewMode(mode) }
                         .padding(horizontal = if (compact) Spacing.s else Spacing.m),
                     contentAlignment = Alignment.Center,
@@ -159,12 +176,27 @@ fun WallStatusBar(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    com.monthbird.app.ui.icons.WallIcons.Sliders,
-                    contentDescription = stringResource(R.string.settings_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // The settings baseline starts at finger-down, not onClick: the
+            // press part of the gesture is time the user feels too.
+            androidx.compose.foundation.layout.Box(
+                Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press) {
+                                com.monthbird.app.perf.PerfBaseline.interactionStart("settings")
+                            }
+                        }
+                    }
+                }
+            ) {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        com.monthbird.app.ui.icons.WallIcons.Sliders,
+                        contentDescription = stringResource(R.string.settings_cd),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         Hairline()

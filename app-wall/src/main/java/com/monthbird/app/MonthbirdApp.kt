@@ -21,6 +21,19 @@ class MonthbirdApp : Application() {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /**
+     * The wall is normally the foreground app, but on a shared or low-RAM
+     * device it can sit in the background while another app runs. Parsed feeds
+     * and expanded pages are pure caches, so hand them back under pressure and
+     * rebuild them when the wall is visible again.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            com.monthbird.app.data.IcsRepository.get(this).releaseCaches()
+        }
+    }
+
     private lateinit var nsdManager: NsdManager
 
     override fun onCreate() {

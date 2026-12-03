@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +20,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +80,7 @@ fun CalendarScreen(
     vm: MonthbirdViewModel,
     modifier: Modifier = Modifier.fillMaxSize(),
     onOpenSettings: () -> Unit = {},
+    onOpenDetail: (Occurrence) -> Unit = {},
 ) {
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
@@ -82,6 +89,8 @@ fun CalendarScreen(
     val viewMode by vm.viewMode.collectAsState()
     val prefs by vm.displayPrefs.collectAsState()
     val feeds by vm.feeds.collectAsState()
+    val subscriptions by vm.subscriptions.collectAsState()
+    val members by vm.memberProfiles.collectAsState()
     val messages by vm.messages.collectAsState()
     val localEvents by vm.localEvents.collectAsState()
     val countdown by vm.nextCountdown.collectAsState()
@@ -96,14 +105,6 @@ fun CalendarScreen(
     // panels 320dp left titles truncated while the grid was enormous.
     val listWidth = if (widthDp >= 1600) 420.dp else 320.dp
 
-    // Event detail: tapping an occurrence in the day agenda opens the sheet.
-    val detailState = androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf<Occurrence?>(null)
-    }
-    val detailFor = detailState.value
-    if (detailFor != null) {
-        EventDetailSheet(detailFor!!, prefs = prefs, onDismiss = { detailState.value = null })
-    }
 
     val week = selected.minusDays(
         (selected.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L
@@ -142,7 +143,19 @@ fun CalendarScreen(
             onToday = vm::goToday,
         )
         Spacer(Modifier.height(Spacing.s))
-        if (viewMode == ViewMode.WEEK) {
+        if (viewMode == ViewMode.TIMELINE) {
+            TimelineWeekView(
+                weekStart = week,
+                occurrences = occurrences,
+                subscriptions = subscriptions,
+                members = members,
+                today = LocalDate.now(prefs.zone),
+                onSelectDay = vm::select,
+                onSelectEvent = onOpenDetail,
+                modifier = Modifier.fillMaxSize(),
+                prefs = prefs,
+            )
+        } else if (viewMode == ViewMode.WEEK) {
             WeekView(
                 weekStart = week,
                 occurrences = occurrences,
@@ -150,7 +163,7 @@ fun CalendarScreen(
                 today = LocalDate.now(prefs.zone),
                 onSelect = vm::select,
                 modifier = Modifier.fillMaxSize(),
-                onSelectEvent = { detailState.value = it },
+                onSelectEvent = onOpenDetail,
                 prefs = prefs,
                 onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
             )
@@ -165,7 +178,7 @@ fun CalendarScreen(
                     selected,
                     occurrences.filter { it.day == selected },
                     Modifier.width(listWidth).fillMaxHeight(),
-                    onEventClick = { detailState.value = it },
+                    onEventClick = onOpenDetail,
                     prefs = prefs,
                 )
             }
@@ -180,7 +193,7 @@ fun CalendarScreen(
             DayList(
                 selected, occurrences.filter { it.day == selected },
                 Modifier.fillMaxWidth().weight(if (shortWindow) 0.8f else 0.45f),
-                onEventClick = { detailState.value = it },
+                onEventClick = onOpenDetail,
                 prefs = prefs,
             )
         }
@@ -197,7 +210,7 @@ private fun MonthHeader(
     onNext: () -> Unit,
     onToday: () -> Unit,
 ) {
-    val title = if (viewMode == ViewMode.WEEK) {
+    val title = if (viewMode != ViewMode.MONTH) {
         val weekEnd = weekStart.plusDays(6)
         "${weekStart.monthValue}/${weekStart.dayOfMonth} – ${weekEnd.monthValue}/${weekEnd.dayOfMonth}"
     } else {
@@ -234,7 +247,7 @@ private fun MonthHeader(
 }
 
 @Composable
-private fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
+internal fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
     Row(Modifier.fillMaxWidth()) {
         for (i in 0 until 7) {
             val day = firstDay.plus(i.toLong())
@@ -251,7 +264,7 @@ private fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
 }
 
 @Composable
-private fun MonthGrid(
+internal fun MonthGrid(
     showEventText: Boolean,
     month: YearMonth,
     occurrences: List<Occurrence>,
@@ -267,22 +280,28 @@ private fun MonthGrid(
     val firstOfMonth = month.atDay(1)
     val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
 
-    // Dot color index per visible day (only occurrences inside this month —
-    // the window includes neighbor months and day-of-month would collide).
-    val dots: Map<Int, List<Int>> = occurrences
-        .filter { YearMonth.from(it.day) == month }
-        .groupBy { it.day.dayOfMonth }
-        .mapValues { (_, occs) -> occs.map { it.feedIndex } }
-
-    // Titles give the month cells their information — a grid of bare dots
-    // reads as a placeholder on a large wall display.
-    val events: Map<Int, List<MonthGridView.DayEvent>> = occurrences
-        .filter { YearMonth.from(it.day) == month }
-        .groupBy { it.day.dayOfMonth }
-        .mapValues { (_, occs) ->
-            // All events (not three): the grid fits as many lines as the cell
-            // allows and renders "+N" for the remainder.
-            occs.map {
+    // Group once per month. The grid draws at most three titles per day, so
+    // formatting every occurrence in a 7000-occurrence month would allocate
+    // thousands of strings that are never drawn.
+    val dayIndex: Map<Int, List<Occurrence>> = remember(occurrences, month) {
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val grouped = occurrences
+            .filter { YearMonth.from(it.day) == month }
+            .groupBy { it.day.dayOfMonth }
+        com.monthbird.app.PerfTrace.mark(
+            "day-index ${android.os.SystemClock.uptimeMillis() - t0}ms n=${grouped.size}"
+        )
+        grouped
+    }
+    val counts: Map<Int, Int> = remember(dayIndex) {
+        dayIndex.mapValues { (_, occs) -> occs.size }
+    }
+    val dots: Map<Int, List<Int>> = remember(dayIndex) {
+        dayIndex.mapValues { (_, occs) -> occs.take(3).map { it.feedIndex } }
+    }
+    val events: Map<Int, List<MonthGridView.DayEvent>> = remember(dayIndex, prefs) {
+        dayIndex.mapValues { (_, occs) ->
+            occs.take(3).map {
                 MonthGridView.DayEvent(
                     title = if (it.allDay) it.title
                     else "${timePrefix(it, prefs)}${it.title}".trim(),
@@ -290,6 +309,7 @@ private fun MonthGrid(
                 )
             }
         }
+    }
 
     // Hot path: one traditional View, a single onDraw over ~42 cells — no
     // recomposition, no JIT-bound framework machinery on low-end devices.
@@ -320,6 +340,7 @@ private fun MonthGrid(
                     today = if (YearMonth.from(today) == month) today.dayOfMonth else null,
                     dots = dots,
                     events = events,
+                    counts = counts,
                     fontScale = fontScale,
                     uiScale = uiScale,
                     showTitles = showEventText,
@@ -456,7 +477,7 @@ private fun DayList(
     onEventClick: (Occurrence) -> Unit,
     prefs: com.monthbird.app.data.DisplayPrefs,
 ) {
-    Surface(
+    androidx.compose.material3.Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -465,8 +486,8 @@ private fun DayList(
         ),
     ) {
         Column(Modifier.fillMaxSize().padding(Spacing.m)) {
-            // Micro weekday over a localized date — an ISO "2026-10-17"
-            // header reads like a debug dump, not a product.
+            // Micro weekday over a localized date — an ISO "2026-10-17" header
+            // reads like a debug dump, not a product.
             val locale = Locale.getDefault()
             Text(
                 day.dayOfWeek.getDisplayName(TextStyle.FULL, locale).uppercase(locale),
@@ -514,130 +535,183 @@ private fun DayList(
                     }
                 }
             } else {
-                // Agenda body scrolls: a busy day must not strand events
-                // outside a fixed-height panel. A soft fade at whichever edge
-                // still has content says "there is more" without a scrollbar.
-                val scroll = rememberScrollState()
-                Box(Modifier.weight(1f)) {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(scroll)
-                            .padding(bottom = Spacing.s),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        occurrences.forEach { occ ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 44.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onEventClick(occ) }
-                                    .padding(vertical = Spacing.xs),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(6.dp)
-                                        .background(feedColor(occ.feedIndex), CircleShape)
-                                )
-                                Spacer(Modifier.width(Spacing.s))
-                                Text(
-                                    timePrefix(occ, prefs) + occ.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (occ.reminderMinutes.isNotEmpty()) {
-                                    Spacer(Modifier.width(Spacing.xs))
-                                    Icon(
-                                        WallIcons.Bell,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val surface = MaterialTheme.colorScheme.surface
-                    if (scroll.canScrollBackward) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(24.dp)
-                                .align(Alignment.TopCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(surface, surface.copy(alpha = 0f))
-                                    )
-                                )
-                        )
-                    }
-                    if (scroll.canScrollForward) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(24.dp)
-                                .align(Alignment.BottomCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(surface.copy(alpha = 0f), surface)
-                                    )
-                                )
+                // Classic View, same reason as the week columns: Compose text
+                // measured ~35 ms per agenda row here, so eleven rows cost
+                // ~400 ms on every recomposition. The wall does not scroll an
+                // agenda; it draws what fits and reports "+N".
+                val palette = com.monthbird.app.ui.theme.gridPaletteOf(
+                    com.monthbird.app.ui.theme.LocalAppPalette.current
+                )
+                val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
+                val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
+                val rows = remember(occurrences, prefs) {
+                    occurrences.take(MAX_AGENDA_ROWS).map { occ ->
+                        AgendaListView.Row(
+                            label = if (occ.allDay) occ.title
+                            else timePrefix(occ, prefs) + occ.title,
+                            feedIndex = occ.feedIndex,
+                            reminder = occ.reminderMinutes.isNotEmpty(),
+                            occurrence = occ,
                         )
                     }
                 }
+                androidx.compose.ui.viewinterop.AndroidView(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    factory = { context -> AgendaListView(context) },
+                    update = { view ->
+                        view.setPalette(palette)
+                        view.listener = object : AgendaListView.Listener {
+                            override fun onEventClick(occurrence: Occurrence) =
+                                onEventClick(occurrence)
+                        }
+                        view.setModel(
+                            AgendaListView.Model(
+                                rows = rows,
+                                total = occurrences.size,
+                                more = null,
+                                fontScale = fontScale,
+                                uiScale = uiScale,
+                            )
+                        )
+                    },
+                )
             }
         }
     }
 }
 
+private const val MAX_AGENDA_ROWS = 24
+
 /** Full event details for one occurrence: time range, location, description. */
+/**
+ * Event detail as an in-window overlay, not a `ModalBottomSheet`.
+ *
+ * The M3 sheet measured 600+ ms from tap to first content frame on the
+ * RK3566 panel: it creates a separate window and runs its own enter
+ * animation. The wall is a kiosk surface, so a scrim + bottom card composed
+ * into the same window gets the same interaction for a fraction of the cost.
+ * Hosted at the window root so the scrim covers the status bar too.
+ */
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-private fun EventDetailSheet(occ: Occurrence, prefs: com.monthbird.app.data.DisplayPrefs, onDismiss: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-            Text(
-                occ.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
+internal fun EventDetailOverlay(
+    occ: Occurrence,
+    prefs: com.monthbird.app.data.DisplayPrefs,
+    onDismiss: () -> Unit,
+) {
+    // BACK closes the overlay, like the sheet it replaced.
+    androidx.activity.compose.BackHandler { onDismiss() }
+    // Ends the "click → detail visible" baseline on the card's first draw.
+    val firstDraw = androidx.compose.runtime.remember {
+        java.util.concurrent.atomic.AtomicBoolean(true)
+    }
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f))
+            // Tapping the scrim closes.
+            .clickable(
+                indication = null,
+                interactionSource = androidx.compose.runtime.remember {
+                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                },
+            ) { onDismiss() },
+        // A bottom sheet with one line of text is a sliver at the bottom of a
+        // 1080p wall. A centred, content-sized card reads the same whether the
+        // event has one field or ten.
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Surface(
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            modifier = Modifier
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+                // widthIn must come first: fillMaxWidth fixes an exact width,
+                // and a later max constraint cannot shrink it.
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(0.92f)
+                // Long descriptions scroll inside the card; the card itself
+                // never grows past the window.
+                .heightIn(max = 600.dp)
+                // Consume clicks so they do not dismiss through the card.
+                .clickable(
+                    indication = null,
+                    interactionSource = androidx.compose.runtime.remember {
+                        androidx.compose.foundation.interaction.MutableInteractionSource()
+                    },
+                ) {},
+        ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 24.dp)
+                .drawWithContent {
+                    if (firstDraw.compareAndSet(true, false)) {
+                        com.monthbird.app.perf.PerfBaseline
+                            .interactionEndOnNextFrame("detail")
+                    }
+                    drawContent()
+                }
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    occ.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(top = 10.dp),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.close),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Spacer(Modifier.height(Spacing.s))
             Text(
                 if (occ.allDay) {
                     occ.day.toString()
                 } else {
                     val zone = occ.zone ?: prefs.zone
-                    val start = occ.startInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
-                    val end = occ.endInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
+                    val startTime = occ.startInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
+                    val endTime = occ.endInstant?.let { java.time.LocalDateTime.ofInstant(it, zone) }
                     buildString {
                         append(occ.day).append(' ')
-                        if (start != null) append(prefs.timeText(start))
-                        if (end != null && end != start) {
+                        if (startTime != null) append(prefs.timeText(startTime))
+                        if (endTime != null && endTime != startTime) {
                             append(" – ")
-                            if (!end.toLocalDate().equals(start?.toLocalDate())) {
-                                append(end.toLocalDate()).append(' ')
+                            if (!endTime.toLocalDate().equals(startTime?.toLocalDate())) {
+                                append(endTime.toLocalDate()).append(' ')
                             }
-                            if (end != null) append(prefs.timeText(end))
+                            append(prefs.timeText(endTime))
                         }
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp),
             )
             if (occ.location.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(R.string.location), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(occ.location, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    occ.location,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
             }
             if (occ.description.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(R.string.notes), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(occ.description, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    occ.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
             }
             if (occ.reminderMinutes.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
@@ -652,9 +726,11 @@ private fun EventDetailSheet(occ: Occurrence, prefs: com.monthbird.app.data.Disp
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 12.dp),
                 )
             }
         }
+    }
     }
 }
 

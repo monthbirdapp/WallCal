@@ -38,6 +38,11 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
     val clock24 by vm.clock24.collectAsState()
     val weekStart by vm.weekStart.collectAsState()
     val tempUnit by vm.tempUnit.collectAsState()
+    val motionMode by vm.motionMode.collectAsState()
+    val context = LocalContext.current
+    val motionTier = remember { com.monthbird.app.data.DeviceProfile.tier(context) }
+    val effectiveMotion =
+        com.monthbird.app.ui.theme.MotionMode.from(motionMode, motionTier).id
     var tzInput by remember(timezone) { mutableStateOf(timezone) }
     var tzError by remember { mutableStateOf(false) }
 
@@ -51,6 +56,22 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
             panelHeightDp = config.screenHeightDp,
             uiScale = uiScale,
             onChange = vm::setUiScale,
+        )
+
+        SettingLabel(stringResource(R.string.motion_mode))
+        SettingChipRow(
+            options = listOf(
+                ChipOption("speed", stringResource(R.string.motion_speed)),
+                ChipOption("balanced", stringResource(R.string.motion_balanced)),
+                ChipOption("comfort", stringResource(R.string.motion_comfort)),
+            ),
+            selected = effectiveMotion,
+            onSelect = { vm.setMotionMode(it) },
+        )
+        Text(
+            stringResource(R.string.motion_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         SettingLabel(stringResource(R.string.font_size))

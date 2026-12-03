@@ -1,5 +1,7 @@
 package com.monthbird.app.ui
 
+import com.monthbird.app.PerfTrace
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -52,6 +54,11 @@ class MonthGridView(context: Context) : View(context) {
         val dots: Map<Int, List<Int>> = emptyMap(),
         /** day -> event titles, max 3 drawn under the day number. */
         val events: Map<Int, List<DayEvent>> = emptyMap(),
+        /**
+         * Total events per day. [events] is capped at the number the grid can
+         * draw, so "+N" must use the real count, not the list size.
+         */
+        val counts: Map<Int, Int> = emptyMap(),
         /** User font-size multiplier, same knob the Compose typography uses. */
         val fontScale: Float = 1.0f,
         /** Whole-UI scale from the display-size picker. The View's own pixel
@@ -255,15 +262,31 @@ class MonthGridView(context: Context) : View(context) {
         invalidate()
     }
 
+    private var lastPerfMonth: YearMonth? = null
+    private var lastDrawnModel: Model? = null
+
     fun setModel(model: Model) {
         if (this.model == model) return
+        if (model.month != lastPerfMonth) {
+            lastPerfMonth = model.month
+            PerfTrace.start("month-draw")
+        }
         this.model = model
         invalidate()
         a11yHelper.invalidateRoot()
     }
 
     override fun onDraw(canvas: Canvas) {
+        val drawT0 = android.os.SystemClock.uptimeMillis()
         val m = model ?: return
+        val freshModel = m !== lastDrawnModel
+        if (freshModel) {
+            lastDrawnModel = m
+            PerfTrace.end("month-draw")
+            PerfTrace.mark("grid-drawn")
+            com.monthbird.app.perf.PerfBaseline.onFrameDrawn()
+            com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame("mode")
+        }
         val met = metrics() ?: return
         val daysInMonth = m.month.lengthOfMonth()
         val usedRows = met.usedRows
@@ -334,7 +357,8 @@ class MonthGridView(context: Context) : View(context) {
                     // Overflow goes to a small "+N" badge at the cell's top
                     // right, so all fitted lines stay available for titles.
                     val shownCount = min(events.size, linesFit)
-                    val hidden = events.size - shownCount
+                    val total = m.counts[day] ?: events.size
+                    val hidden = total - shownCount
                     if (hidden > 0) {
                         titlePaint.textAlign = Paint.Align.RIGHT
                         titlePaint.color = mutedColor
@@ -360,7 +384,7 @@ class MonthGridView(context: Context) : View(context) {
                 } else {
                     // A single dot row still marks busy-but-untitled days.
                     val dots = m.dots[day]
-                    val total = events?.size ?: dots?.size ?: 0
+                    val total = m.counts[day] ?: events?.size ?: dots?.size ?: 0
                     if (!dots.isNullOrEmpty() && dotColors.isNotEmpty()) {
                         val count = min(dots.size, 3)
                         val spacing = dotRadius * 3.2f
@@ -390,6 +414,9 @@ class MonthGridView(context: Context) : View(context) {
                 }
             }
         }
+        if (freshModel) {
+            PerfTrace.mark("grid-onDraw ${android.os.SystemClock.uptimeMillis() - drawT0}ms")
+        }
     }
 
     private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -398,6 +425,9 @@ class MonthGridView(context: Context) : View(context) {
     private var dragged = false
 
     override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            com.monthbird.app.perf.PerfBaseline.interactionStart("detail")
+        }
         // The fling detector still sees every event (it changes months), but
         // selection is decided here: a swipe must never pick a random day.
         flingDetector.onTouchEvent(event)

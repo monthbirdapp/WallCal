@@ -3,6 +3,22 @@ package com.monthbird.app.pairing
 import com.monthbird.app.crypto.DeviceIdentity
 import com.monthbird.app.crypto.PublicIdentity
 
+/** What a paired phone is allowed to do on the wall. */
+enum class ControllerRole(val rank: Int) {
+    VIEWER(0),
+    EDITOR(1),
+    ADMIN(2),
+    OWNER(3);
+
+    fun atLeast(other: ControllerRole): Boolean = rank >= other.rank
+
+    companion object {
+        /** Unknown or missing role falls back to the least privileged role. */
+        fun parse(raw: String?): ControllerRole =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: VIEWER
+    }
+}
+
 /**
  * A phone the wall has accepted. Stored by the wall and used to verify every
  * later request from that phone.
@@ -13,6 +29,7 @@ data class PairedController(
     val sealKey: String,
     val name: String,
     val pairedAt: Long,
+    val role: ControllerRole = ControllerRole.EDITOR,
 ) {
     fun publicIdentity(): PublicIdentity = PublicIdentity(signKey, sealKey)
 }
@@ -73,6 +90,7 @@ object Pairing {
         wall: DeviceIdentity,
         request: PairingRequest,
         nowSeconds: Long = System.currentTimeMillis() / 1000,
+        role: ControllerRole = ControllerRole.EDITOR,
     ): PairedController? {
         if (request.unitId != payload.unitId) return null
         if (kotlin.math.abs(nowSeconds - request.timestamp) > RequestAuth.MAX_SKEW_SECONDS) return null
@@ -91,6 +109,7 @@ object Pairing {
             sealKey = phone.sealKey,
             name = request.name.take(PairingRequest.MAX_NAME).ifEmpty { "Phone" },
             pairedAt = nowSeconds,
+            role = role,
         )
     }
 }

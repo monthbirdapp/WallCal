@@ -8,16 +8,27 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.monthbird.app.crypto.DeviceIdentity
+import com.monthbird.app.data.db.LocalEventEntity
+import com.monthbird.app.data.db.MonthbirdDatabase
+import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.PairedController
 import com.monthbird.app.pairing.PairingPayload
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 private val Context.dataStore by preferencesDataStore(name = "monthbird")
 
 /** Wall display view mode; every value here is also settable over the LAN protocol. */
-enum class ViewMode { MONTH, WEEK;
+enum class ViewMode { MONTH, WEEK, TIMELINE;
 
     companion object {
         fun from(raw: String?): ViewMode =
@@ -27,12 +38,80 @@ enum class ViewMode { MONTH, WEEK;
 
 class SettingsStore private constructor(private val context: Context) {
 
+    /**
+     * Local events are memory-first. A controller POST must reach the wall's
+     * grid in the next frame, not after a DataStore round-trip; the disk write
+     * follows behind. The in-memory list is the single read path for the UI
+     * and the LAN server, so both see a mutation immediately.
+     */
+    private val localEventsState = MutableStateFlow<List<LocalEvent>>(emptyList())
+    private val localEventsReady = CompletableDeferred<Unit>()
+    private val localEventsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val localEventDao by lazy { MonthbirdDatabase.get(context).localEvents() }
+
+    /**
+     * Persistence is a single writer queue. Memory is updated under a short
+     * monitor lock and the row write is handed off; a slow SQLite commit can
+     * never hold up the next UI-visible mutation. Callers that need
+     * durability (the LAN server) await the per-op completion.
+     */
+    private sealed interface EventWrite {
+        val done: CompletableDeferred<Unit>
+        data class Upsert(val row: LocalEventEntity, override val done: CompletableDeferred<Unit>) : EventWrite
+        data class Delete(val id: String, override val done: CompletableDeferred<Unit>) : EventWrite
+    }
+
+    private val localEventsMemory = Any()
+    private val localEventsQueue = kotlinx.coroutines.channels.Channel<EventWrite>(
+        kotlinx.coroutines.channels.Channel.UNLIMITED,
+    )
+
+    init {
+        localEventsScope.launch {
+            for (op in localEventsQueue) {
+                runCatching {
+                    when (op) {
+                        is EventWrite.Upsert -> localEventDao.upsert(op.row)
+                        is EventWrite.Delete -> localEventDao.delete(op.id)
+                    }
+                }.fold(
+                    onSuccess = { op.done.complete(Unit) },
+                    onFailure = { op.done.completeExceptionally(it) },
+                )
+            }
+        }
+        localEventsScope.launch {
+            runCatching {
+                var rows = localEventDao.all()
+                if (rows.isEmpty()) {
+                    // One-time move from the old JSON blob. The key is removed
+                    // only after the rows are committed.
+                    val legacy = context.dataStore.data.first()[KEY_LOCAL_EVENTS]
+                    val migrated = LocalEvent.listFromJson(legacy)
+                    if (migrated.isNotEmpty()) {
+                        rows = migrated.map(LocalEventEntity::from)
+                        localEventDao.insertAll(rows)
+                        context.dataStore.edit { it.remove(KEY_LOCAL_EVENTS) }
+                    }
+                }
+                localEventsState.value = rows.map { it.toModel() }
+            }
+            localEventsReady.complete(Unit)
+        }
+    }
+
     companion object {
         private val KEY_FEEDS = stringPreferencesKey("feeds")
+        private val KEY_SUBSCRIPTIONS = stringPreferencesKey("feed_subscriptions")
+        private val KEY_CALENDARS = stringPreferencesKey("calendars")
+        private val KEY_CALENDAR_GRANTS = stringPreferencesKey("calendar_grants")
+        private val KEY_MEMBER_PROFILES = stringPreferencesKey("member_profiles")
+        private val KEY_DEVICE_NAME = stringPreferencesKey("device_name")
         private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         private val KEY_LAST_SYNC = longPreferencesKey("last_sync")
         private val KEY_BRIGHTNESS = intPreferencesKey("brightness")
         private val KEY_VIEW_MODE = stringPreferencesKey("view_mode")
+        private val KEY_MOTION_MODE = stringPreferencesKey("motion_mode")
         private val KEY_SKIN = stringPreferencesKey("skin")
         private val KEY_ROLE = stringPreferencesKey("role")
         private val KEY_REMINDERS = booleanPreferencesKey("reminders")
@@ -56,6 +135,8 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_UNIT_ID = stringPreferencesKey("unit_id")
         private val KEY_IDENTITY_SIGN = stringPreferencesKey("identity_sign")
         private val KEY_IDENTITY_SEAL = stringPreferencesKey("identity_seal")
+        private val KEY_IDENTITY_SIGN_SEALED = stringPreferencesKey("identity_sign_sealed")
+        private val KEY_IDENTITY_SEAL_SEALED = stringPreferencesKey("identity_seal_sealed")
         private val KEY_PAIRED_CONTROLLERS = stringPreferencesKey("paired_controllers")
         private val KEY_PAIRING_SECRET = stringPreferencesKey("pairing_secret")
         private val KEY_PAIRING_SECRET_AT = longPreferencesKey("pairing_secret_at")
@@ -76,9 +157,234 @@ class SettingsStore private constructor(private val context: Context) {
             }
     }
 
-    /** Feed URLs, newline-joined (URLs cannot contain newlines). */
-    val feedsFlow: Flow<List<String>> = context.dataStore.data.map { prefs ->
-        prefs[KEY_FEEDS]?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+    /** Calendar tree; empty only before [ensureCalendarsMigrated] has run. */
+    val calendarsFlow: Flow<List<CalendarNode>> = context.dataStore.data.map { prefs ->
+        CalendarNode.listFromJson(prefs[KEY_CALENDARS]).filterNot { it.deleted }
+    }
+
+    val calendarGrantsFlow: Flow<List<CalendarGrant>> = context.dataStore.data.map { prefs ->
+        CalendarGrant.listFromJson(prefs[KEY_CALENDAR_GRANTS])
+    }
+
+    /** Structured subscriptions derived from ICS child calendars. */
+    val subscriptionsFlow: Flow<List<FeedSubscription>> = context.dataStore.data.map { prefs ->
+        val raw = prefs[KEY_CALENDARS]
+        if (raw == null) {
+            FeedSubscription.listFromJson(prefs[KEY_SUBSCRIPTIONS])
+                .ifEmpty { legacySubscriptions(prefs[KEY_FEEDS]) }
+        } else {
+            CalendarNode.listFromJson(raw)
+                .filter { !it.deleted && it.kind == CalendarKind.ICS && it.state == CalendarState.CHILD }
+                .mapNotNull { node ->
+                    val url = node.url ?: return@mapNotNull null
+                    FeedSubscription(
+                        id = node.id,
+                        url = url,
+                        name = node.name,
+                        ownerFingerprint = node.ownerFp,
+                        colorIndex = node.colorIndex,
+                        addedAt = node.createdAt,
+                    )
+                }
+        }
+    }
+
+    /** Feed URLs, kept for older controllers and the existing refresh paths. */
+    val feedsFlow: Flow<List<String>> = subscriptionsFlow.map { list -> list.map { it.url } }
+
+    /** Calendars (and their children) the shared wall is allowed to render. */
+    val onWallCalendarIdsFlow: Flow<Set<String>> = calendarsFlow.map { nodes ->
+        nodes.filter { it.isOnWall(nodes) }.map { it.id }.toSet()
+    }
+
+    /** ICS URLs whose calendars are on the wall; null-free and stable for filtering. */
+    val onWallFeedUrlsFlow: Flow<Set<String>> = calendarsFlow.map { nodes ->
+        nodes.filter { it.isOnWall(nodes) }.mapNotNull { it.url }.toSet()
+    }
+
+    private fun legacySubscriptions(raw: String?): List<FeedSubscription> =
+        raw?.split('\n')?.filter { it.isNotBlank() }?.mapIndexedNotNull { index, url ->
+            FeedSubscription.create(url, colorIndex = index % MemberProfile.COLOR_COUNT)
+        } ?: emptyList()
+
+    /**
+     * One-time conversion: create the wall's MAIN "Family" calendar and hang
+     * every existing subscription below it as a CHILD ICS node.
+     */
+    suspend fun ensureCalendarsMigrated() {
+        context.dataStore.edit { prefs ->
+            if (prefs[KEY_CALENDARS] != null) return@edit
+            val subscriptions = FeedSubscription.listFromJson(prefs[KEY_SUBSCRIPTIONS])
+                .ifEmpty { legacySubscriptions(prefs[KEY_FEEDS]) }
+            val now = System.currentTimeMillis()
+            val root = CalendarNode.root(now)
+            val children = subscriptions.map { sub ->
+                CalendarNode(
+                    id = sub.id,
+                    name = sub.name.ifBlank { sub.url },
+                    kind = CalendarKind.ICS,
+                    state = CalendarState.CHILD,
+                    parentId = root.id,
+                    sourceKey = sub.id,
+                    url = sub.url,
+                    ownerFp = sub.ownerFingerprint,
+                    colorIndex = sub.colorIndex,
+                    createdAt = sub.addedAt.takeIf { it > 0 } ?: now,
+                    updatedAt = now,
+                )
+            }
+            prefs[KEY_CALENDARS] = CalendarNode.listToJson(listOf(root) + children)
+            prefs.remove(KEY_SUBSCRIPTIONS)
+            prefs.remove(KEY_FEEDS)
+        }
+    }
+
+    /** Legacy setter used by the ICS repository; keeps ICS children in sync. */
+    suspend fun setSubscriptions(feeds: List<FeedSubscription>) {
+        ensureCalendarsMigrated()
+        val now = System.currentTimeMillis()
+        val existing = calendars()
+        val root = existing.firstOrNull { it.isRoot } ?: CalendarNode.root(now)
+        val nonIcs = existing.filterNot {
+            it.kind == CalendarKind.ICS && it.state == CalendarState.CHILD
+        }
+        val icsNodes = feeds.map { sub ->
+            CalendarNode(
+                id = sub.id,
+                name = sub.name.ifBlank { sub.url },
+                kind = CalendarKind.ICS,
+                state = CalendarState.CHILD,
+                parentId = root.id,
+                sourceKey = sub.id,
+                url = sub.url,
+                ownerFp = sub.ownerFingerprint,
+                colorIndex = sub.colorIndex,
+                createdAt = sub.addedAt.takeIf { it > 0 } ?: now,
+                updatedAt = now,
+            )
+        }
+        setCalendars((nonIcs + icsNodes).ifEmpty { listOf(root) })
+    }
+
+    suspend fun calendars(): List<CalendarNode> =
+        CalendarNode.listFromJson(context.dataStore.data.first()[KEY_CALENDARS])
+
+    /** Drops the tree and its grants; the next read rebuilds the root. */
+    suspend fun resetCalendars() {
+        context.dataStore.edit {
+            it.remove(KEY_CALENDARS)
+            it.remove(KEY_CALENDAR_GRANTS)
+            it.remove(KEY_SUBSCRIPTIONS)
+            it.remove(KEY_FEEDS)
+        }
+    }
+
+    suspend fun setCalendars(nodes: List<CalendarNode>) {
+        context.dataStore.edit { it[KEY_CALENDARS] = CalendarNode.listToJson(nodes) }
+    }
+
+    suspend fun upsertCalendar(node: CalendarNode) {
+        ensureCalendarsMigrated()
+        val updated = calendars().filterNot { it.id == node.id } + node
+        setCalendars(updated)
+    }
+
+    /** Soft-deletes a node; children of a removed parent are removed too. */
+    suspend fun deleteCalendar(id: String) {
+        ensureCalendarsMigrated()
+        val now = System.currentTimeMillis()
+        setCalendars(
+            calendars().map {
+                if (it.id == id || it.parentId == id) {
+                    it.copy(deleted = true, updatedAt = now)
+                } else it
+            }
+        )
+        setCalendarGrants(calendarGrants().filterNot { it.calendarId == id })
+    }
+
+    suspend fun calendarGrants(): List<CalendarGrant> =
+        CalendarGrant.listFromJson(context.dataStore.data.first()[KEY_CALENDAR_GRANTS])
+
+    suspend fun setCalendarGrants(grants: List<CalendarGrant>) {
+        context.dataStore.edit { it[KEY_CALENDAR_GRANTS] = CalendarGrant.listToJson(grants) }
+    }
+
+    suspend fun upsertCalendarGrant(grant: CalendarGrant) {
+        val updated = calendarGrants()
+            .filterNot { it.calendarId == grant.calendarId && it.granteeFp == grant.granteeFp } +
+            grant
+        setCalendarGrants(updated)
+    }
+
+    suspend fun removeCalendarGrant(calendarId: String, granteeFp: String) {
+        setCalendarGrants(
+            calendarGrants().filterNot {
+                it.calendarId == calendarId && it.granteeFp == granteeFp
+            }
+        )
+    }
+
+    /** Per-wall member appearance; missing entries fall back to the paired name. */
+    val memberProfilesFlow: Flow<List<MemberProfile>> = context.dataStore.data.map { prefs ->
+        MemberProfile.listFromJson(prefs[KEY_MEMBER_PROFILES])
+    }
+
+    suspend fun memberProfiles(): List<MemberProfile> =
+        MemberProfile.listFromJson(context.dataStore.data.first()[KEY_MEMBER_PROFILES])
+
+    suspend fun memberProfile(fingerprint: String): MemberProfile? =
+        memberProfiles().firstOrNull { it.fingerprint == fingerprint }
+
+    suspend fun upsertMemberProfile(profile: MemberProfile) {
+        val updated = memberProfiles().filterNot { it.fingerprint == profile.fingerprint } + profile
+        context.dataStore.edit {
+            it[KEY_MEMBER_PROFILES] = MemberProfile.listToJson(updated)
+        }
+    }
+
+    /** Backfills profiles for controllers paired before profiles existed. */
+    suspend fun ensureMemberProfilesMigrated() {
+        val controllers = pairedControllers()
+        if (controllers.isEmpty()) return
+        var profiles = memberProfiles()
+        val missing = controllers.filter { c -> profiles.none { it.fingerprint == c.fingerprint } }
+        if (missing.isEmpty()) return
+        missing.forEach { c ->
+            profiles = profiles + MemberProfile(
+                fingerprint = c.fingerprint,
+                displayName = c.name.ifBlank { "Member" },
+                colorIndex = MemberProfile.nextColor(profiles),
+                updatedAt = c.pairedAt,
+            )
+        }
+        context.dataStore.edit {
+            it[KEY_MEMBER_PROFILES] = MemberProfile.listToJson(profiles)
+        }
+    }
+
+    suspend fun removeMemberProfile(fingerprint: String) {
+        val updated = memberProfiles().filterNot { it.fingerprint == fingerprint }
+        context.dataStore.edit {
+            it[KEY_MEMBER_PROFILES] = MemberProfile.listToJson(updated)
+        }
+    }
+
+    /** Test isolation / factory-style reset: forget every per-wall profile. */
+    suspend fun clearMemberProfiles() {
+        context.dataStore.edit { it.remove(KEY_MEMBER_PROFILES) }
+    }
+
+    /** Friendly name shown on controllers; empty means "use the model name". */
+    val deviceNameFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_DEVICE_NAME] ?: ""
+    }
+
+    suspend fun deviceName(): String =
+        context.dataStore.data.first()[KEY_DEVICE_NAME] ?: ""
+
+    suspend fun setDeviceName(name: String) {
+        context.dataStore.edit { it[KEY_DEVICE_NAME] = name.trim().take(32) }
     }
 
     val keepScreenOnFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -96,6 +402,11 @@ class SettingsStore private constructor(private val context: Context) {
 
     val viewModeFlow: Flow<ViewMode> = context.dataStore.data.map { prefs ->
         ViewMode.from(prefs[KEY_VIEW_MODE])
+    }
+
+    /** Motion level id ("speed"/"balanced"/"comfort"); blank = device default. */
+    val motionModeFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_MOTION_MODE] ?: ""
     }
 
     /** Skin id; unknown values fall back to CLASSIC. */
@@ -217,22 +528,39 @@ class SettingsStore private constructor(private val context: Context) {
     }
 
     /** Locally-created events, birthdays and anniversaries (JSON array). */
-    val localEventsFlow: Flow<List<LocalEvent>> = context.dataStore.data.map { prefs ->
-        LocalEvent.listFromJson(prefs[KEY_LOCAL_EVENTS])
-    }
+    /** Memory-first: emits before the disk write completes. */
+    val localEventsFlow: StateFlow<List<LocalEvent>> = localEventsState
+
+    /** Synchronous snapshot for LAN handlers and optimistic reads. */
+    fun localEventsSnapshot(): List<LocalEvent> = localEventsState.value
 
     suspend fun addLocalEvent(event: LocalEvent) {
-        context.dataStore.edit { prefs ->
-            val current = LocalEvent.listFromJson(prefs[KEY_LOCAL_EVENTS])
-            prefs[KEY_LOCAL_EVENTS] = LocalEvent.listToJson(current + event)
+        localEventsReady.await()
+        val done = CompletableDeferred<Unit>()
+        synchronized(localEventsMemory) {
+            // Idempotent by id: a retried op must not duplicate the event.
+            localEventsState.value =
+                localEventsState.value.filterNot { it.id == event.id } + event
+            localEventsQueue.trySend(EventWrite.Upsert(LocalEventEntity.from(event), done))
         }
+        // Memory is already visible; wait only for the row to be durable.
+        done.await()
     }
 
     suspend fun removeLocalEvent(id: String) {
-        context.dataStore.edit { prefs ->
-            val current = LocalEvent.listFromJson(prefs[KEY_LOCAL_EVENTS])
-            prefs[KEY_LOCAL_EVENTS] = LocalEvent.listToJson(current.filterNot { it.id == id })
+        localEventsReady.await()
+        val done = CompletableDeferred<Unit>()
+        var enqueued = false
+        synchronized(localEventsMemory) {
+            val current = localEventsState.value
+            val updated = current.filterNot { it.id == id }
+            if (updated.size != current.size) {
+                localEventsState.value = updated
+                localEventsQueue.trySend(EventWrite.Delete(id, done))
+                enqueued = true
+            }
         }
+        if (enqueued) done.await()
     }
 
     suspend fun setClock24(on: Boolean) {
@@ -310,8 +638,13 @@ class SettingsStore private constructor(private val context: Context) {
         context.dataStore.edit { it[KEY_SKIN] = id }
     }
 
+    /** Legacy URL-list setter; owner-less subscriptions are family/public. */
     suspend fun setFeeds(feeds: List<String>) {
-        context.dataStore.edit { it[KEY_FEEDS] = feeds.joinToString("\n") }
+        setSubscriptions(
+            feeds.mapIndexedNotNull { index, url ->
+                FeedSubscription.create(url, colorIndex = index % MemberProfile.COLOR_COUNT)
+            }
+        )
     }
 
     suspend fun setKeepScreenOn(enabled: Boolean) {
@@ -330,21 +663,62 @@ class SettingsStore private constructor(private val context: Context) {
         context.dataStore.edit { it[KEY_VIEW_MODE] = mode.name }
     }
 
+    suspend fun setMotionMode(id: String) {
+        context.dataStore.edit { it[KEY_MOTION_MODE] = id }
+    }
+
     // --- Pairing / device identity -------------------------------------------
 
+    private val identityLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile
+    private var cachedIdentity: DeviceIdentity? = null
+    private val vault by lazy { IdentityVault() }
+
     /**
-     * This device's long-lived identity, generated on first use. Stored in
-     * app-private DataStore for now; wrapping these keys with an Android
-     * Keystore key is the next hardening step.
+     * This device's long-lived identity, generated on first use.
+     *
+     * The two Tink keysets are wrapped by [IdentityVault] with a non-exportable
+     * Android Keystore key before they reach DataStore. Keysets written by older
+     * builds in plain text are migrated on first read. The decrypted identity is
+     * cached in memory: every authenticated LAN request needs it, and Keystore
+     * unwrap is far too slow for that path.
      */
     suspend fun identity(): DeviceIdentity {
+        cachedIdentity?.let { return it }
+        return identityLock.withLock {
+            cachedIdentity ?: loadIdentity().also { cachedIdentity = it }
+        }
+    }
+
+    private suspend fun loadIdentity(): DeviceIdentity {
         val prefs = context.dataStore.data.first()
+        val sealedSign = prefs[KEY_IDENTITY_SIGN_SEALED]
+        val sealedSeal = prefs[KEY_IDENTITY_SEAL_SEALED]
+        if (!sealedSign.isNullOrBlank() && !sealedSeal.isNullOrBlank()) {
+            val sign = vault.unwrap(sealedSign)
+            val seal = vault.unwrap(sealedSeal)
+            if (sign != null && seal != null) {
+                val restored = runCatching { DeviceIdentity.restore(sign, seal) }.getOrNull()
+                if (restored != null) return restored
+            }
+            // The Keystore key is gone (factory reset, keystore reset) or the
+            // blobs are corrupt. Pairing must keep working, so rotate and let
+            // controllers re-pair; the wall UI shows the new QR.
+            android.util.Log.w(
+                "MBIdentity",
+                "sealed identity unreadable; rotating — paired controllers must re-pair",
+            )
+            return DeviceIdentity.generate().also { storeIdentity(it) }
+        }
+
+        // Legacy plaintext keysets: wrap, store, and drop the plain copy.
         val sign = prefs[KEY_IDENTITY_SIGN]
         val seal = prefs[KEY_IDENTITY_SEAL]
         if (!sign.isNullOrBlank() && !seal.isNullOrBlank()) {
-            return runCatching { DeviceIdentity.restore(sign, seal) }.getOrElse {
-                // A corrupt keyset must not brick pairing; rotate it.
-                DeviceIdentity.generate().also { fresh -> storeIdentity(fresh) }
+            val legacy = runCatching { DeviceIdentity.restore(sign, seal) }.getOrNull()
+            if (legacy != null) {
+                storeIdentity(legacy)
+                return legacy
             }
         }
         return DeviceIdentity.generate().also { storeIdentity(it) }
@@ -352,50 +726,87 @@ class SettingsStore private constructor(private val context: Context) {
 
     private suspend fun storeIdentity(identity: DeviceIdentity) {
         val (sign, seal) = identity.exportPrivate()
+        val sealedSign = runCatching { vault.wrap(sign) }.getOrNull()
+        val sealedSeal = runCatching { vault.wrap(seal) }.getOrNull()
+        if (sealedSign == null || sealedSeal == null) {
+            // A device with a broken Keystore still has to pair; keep the old
+            // plaintext behaviour and retry the wrap on the next launch.
+            context.dataStore.edit {
+                it[KEY_IDENTITY_SIGN] = sign
+                it[KEY_IDENTITY_SEAL] = seal
+            }
+            return
+        }
         context.dataStore.edit {
-            it[KEY_IDENTITY_SIGN] = sign
-            it[KEY_IDENTITY_SEAL] = seal
+            it[KEY_IDENTITY_SIGN_SEALED] = sealedSign
+            it[KEY_IDENTITY_SEAL_SEALED] = sealedSeal
+            it.remove(KEY_IDENTITY_SIGN)
+            it.remove(KEY_IDENTITY_SEAL)
         }
     }
 
     suspend fun pairedControllers(): List<PairedController> {
         val raw = context.dataStore.data.first()[KEY_PAIRED_CONTROLLERS] ?: return emptyList()
-        return runCatching {
+        val parsed = runCatching {
             val arr = org.json.JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val hasRole = o.has("role")
                 PairedController(
                     fingerprint = o.getString("fingerprint"),
                     signKey = o.getString("sign_key"),
                     sealKey = o.getString("seal_key"),
                     name = o.optString("name", "Phone"),
                     pairedAt = o.optLong("paired_at", 0L),
-                )
+                    role = ControllerRole.parse(o.optString("role")),
+                ) to hasRole
             }
         }.getOrDefault(emptyList())
+        // Pre-role installs had no access control. Keep them working by making
+        // the first record the owner and the rest editors, then persist once.
+        if (parsed.any { !it.second }) {
+            var ownerAssigned = parsed.any { it.second && it.first.role == ControllerRole.OWNER }
+            val fixed = parsed.map { (controller, hasRole) ->
+                if (hasRole) controller
+                else controller.copy(
+                    role = if (!ownerAssigned) {
+                        ownerAssigned = true
+                        ControllerRole.OWNER
+                    } else ControllerRole.EDITOR
+                )
+            }
+            saveControllers(fixed)
+            return fixed
+        }
+        return parsed.map { it.first }
     }
 
     suspend fun addPairedController(controller: PairedController) {
         val updated = (pairedControllers().filterNot { it.fingerprint == controller.fingerprint } +
             controller)
-        val arr = org.json.JSONArray()
-        updated.forEach {
-            arr.put(
-                org.json.JSONObject()
-                    .put("fingerprint", it.fingerprint)
-                    .put("sign_key", it.signKey)
-                    .put("seal_key", it.sealKey)
-                    .put("name", it.name)
-                    .put("paired_at", it.pairedAt)
-            )
-        }
-        context.dataStore.edit { it[KEY_PAIRED_CONTROLLERS] = arr.toString() }
+        saveControllers(updated)
     }
 
     suspend fun removePairedController(fingerprint: String) {
-        val updated = pairedControllers().filterNot { it.fingerprint == fingerprint }
+        saveControllers(pairedControllers().filterNot { it.fingerprint == fingerprint })
+    }
+
+    /**
+     * Changes one controller's role. Returns false when the fingerprint is not
+     * paired; callers must enforce who may change whom before calling.
+     */
+    suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean {
+        val controllers = pairedControllers()
+        if (controllers.none { it.fingerprint == fingerprint }) return false
+        saveControllers(controllers.map {
+            if (it.fingerprint == fingerprint) it.copy(role = role) else it
+        })
+        return true
+    }
+
+    private suspend fun saveControllers(controllers: List<PairedController>) {
         val arr = org.json.JSONArray()
-        updated.forEach {
+        controllers.forEach {
             arr.put(
                 org.json.JSONObject()
                     .put("fingerprint", it.fingerprint)
@@ -403,6 +814,7 @@ class SettingsStore private constructor(private val context: Context) {
                     .put("seal_key", it.sealKey)
                     .put("name", it.name)
                     .put("paired_at", it.pairedAt)
+                    .put("role", it.role.name.lowercase())
             )
         }
         context.dataStore.edit { it[KEY_PAIRED_CONTROLLERS] = arr.toString() }
@@ -427,7 +839,11 @@ class SettingsStore private constructor(private val context: Context) {
             it.remove(KEY_PAIRING_SECRET_AT)
             it.remove(KEY_IDENTITY_SIGN)
             it.remove(KEY_IDENTITY_SEAL)
+            it.remove(KEY_IDENTITY_SIGN_SEALED)
+            it.remove(KEY_IDENTITY_SEAL_SEALED)
         }
+        // Next identity() generates and stores a fresh keypair.
+        cachedIdentity = null
     }
 
     /**

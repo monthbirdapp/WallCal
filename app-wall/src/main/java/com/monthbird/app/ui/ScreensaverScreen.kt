@@ -44,6 +44,7 @@ import com.monthbird.app.R
 import com.monthbird.app.data.WeatherStore
 import com.monthbird.app.ui.theme.AppType
 import com.monthbird.app.ui.theme.LocalFontScale
+import com.monthbird.app.ui.theme.LocalMotion
 import com.monthbird.app.ui.theme.Spacing
 import kotlinx.coroutines.delay
 import java.io.File
@@ -75,6 +76,7 @@ fun ScreensaverScreen(
     val now = rememberNow(prefs.zone, intervalMs = 20_000)
     val currentWeather by weather.current.collectAsState()
     val fontScale = LocalFontScale.current
+    val motion = LocalMotion.current
 
     // Kiosk etiquette: BACK always leaves the screensaver, no tap needed.
     androidx.activity.compose.BackHandler(onBack = onExit)
@@ -103,13 +105,26 @@ fun ScreensaverScreen(
             .clickable(onClick = onExit),
     ) {
         if (photos.isNotEmpty()) {
-            // Gentle crossfade between slides instead of a hard cut.
-            androidx.compose.animation.Crossfade(
-                targetState = index,
-                animationSpec = androidx.compose.animation.core.tween(700),
-                label = "screensaver-slide",
-            ) { slide ->
-                val bitmap = photos.getOrNull(slide % photos.size)
+            if (motion.transitionsEnabled) {
+                // Gentle crossfade between slides instead of a hard cut.
+                androidx.compose.animation.Crossfade(
+                    targetState = index,
+                    animationSpec = androidx.compose.animation.core.tween(700),
+                    label = "screensaver-slide",
+                ) { slide ->
+                    val bitmap = photos.getOrNull(slide % photos.size)
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            } else {
+                // LOW tier: hard cut, no animation runner, no extra frame.
+                val bitmap = photos.getOrNull(index % photos.size)
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),

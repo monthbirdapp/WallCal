@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -29,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,8 +40,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -52,9 +57,12 @@ import com.monthbird.app.R
 import com.monthbird.app.data.CrashReporter
 import com.monthbird.app.data.LocalEvent
 import com.monthbird.app.data.LocalEventKind
+import com.monthbird.app.data.DisplayPrefs
 import com.monthbird.app.ui.AboutContent
 import com.monthbird.app.ui.ChipOption
+import com.monthbird.app.ui.MonthGrid
 import com.monthbird.app.ui.SectionHint
+import com.monthbird.app.ui.WeekdaysHeader
 import com.monthbird.app.ui.SettingChipRow
 import com.monthbird.app.ui.SettingLabel
 import com.monthbird.app.ui.SettingSwitchRow
@@ -67,6 +75,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import com.monthbird.app.ui.icons.WallIcons
 
@@ -88,7 +97,6 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val notice by vm.notice.collectAsState()
     val online by vm.online.collectAsState()
     val endpoint by vm.endpoint.collectAsState()
-    var newUrl by remember { mutableStateOf("") }
     var manualHost by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 
@@ -133,6 +141,21 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                             stringResource(
                                 if (ep.kind == EndpointKind.TUNNEL) R.string.via_tunnel
                                 else R.string.via_lan
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.xs),
+                        )
+                    }
+                    status?.role?.let { role ->
+                        Text(
+                            stringResource(
+                                when (role) {
+                                    "owner" -> R.string.role_owner
+                                    "admin" -> R.string.role_admin
+                                    "editor" -> R.string.role_editor
+                                    else -> R.string.role_viewer
+                                }
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -187,6 +210,7 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
             }
 
             if (current == null) {
+                GlobalProfileSection(vm)
                 ConnectionsSection(
                     boundDevices = boundDevices,
                     devices = devices,
@@ -258,8 +282,6 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     PublishedDeviceSections(
                         st = st,
                         vm = vm,
-                        newUrl = newUrl,
-                        onNewUrl = { newUrl = it },
                         note = note,
                         onNote = { note = it },
                     )
@@ -272,6 +294,35 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
 }
 
 /** Pairing/binding surface shown when no wall unit is selected. */
+@Composable
+private fun GlobalProfileSection(vm: ControlViewModel) {
+    var name by remember { mutableStateOf(vm.globalProfileName()) }
+    var avatar by remember { mutableStateOf(vm.globalProfileAvatar()) }
+    SettingsSection(title = stringResource(R.string.my_profile_global_title), icon = WallIcons.Device) {
+        SectionHint(stringResource(R.string.my_profile_global_hint))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(32) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text(stringResource(R.string.profile_name_label)) },
+            )
+            Spacer(Modifier.width(Spacing.s))
+            OutlinedTextField(
+                value = avatar,
+                onValueChange = { avatar = it.take(8) },
+                modifier = Modifier.width(110.dp),
+                singleLine = true,
+                label = { Text(stringResource(R.string.profile_avatar_label)) },
+            )
+            TextButton(onClick = { vm.setGlobalProfile(name, avatar) }) {
+                Text(stringResource(R.string.save))
+            }
+        }
+    }
+}
+
 @Composable
 private fun ConnectionsSection(
     boundDevices: List<WallDevice>,
@@ -402,8 +453,6 @@ private fun DeviceRow(
 private fun PublishedDeviceSections(
     st: DeviceStatus,
     vm: ControlViewModel,
-    newUrl: String,
-    onNewUrl: (String) -> Unit,
     note: String,
     onNote: (String) -> Unit,
 ) {
@@ -417,6 +466,9 @@ private fun PublishedDeviceSections(
     if (wide) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
+                ProfileSection(st, vm)
+                MonthPreviewSection(st, vm)
+                CalendarSection(st, vm)
                 DeviceSection(st, vm)
                 DisplaySection(st, vm)
             }
@@ -424,19 +476,22 @@ private fun PublishedDeviceSections(
                 ScreensaverSection(st, vm)
                 PhotoSection(st, vm)
                 EventsSection(st, vm)
-                FeedsSection(st, newUrl, onNewUrl, vm)
-                MessageSection(note, onNote, vm)
+                FeedsSection(st, vm)
+                MessageSection(st, note, onNote, vm)
                 AboutForController(st, hasCrash)
             }
         }
     } else {
+        ProfileSection(st, vm)
+        MonthPreviewSection(st, vm)
+        CalendarSection(st, vm)
         DeviceSection(st, vm)
         DisplaySection(st, vm)
         ScreensaverSection(st, vm)
         PhotoSection(st, vm)
         EventsSection(st, vm)
-        FeedsSection(st, newUrl, onNewUrl, vm)
-        MessageSection(note, onNote, vm)
+        FeedsSection(st, vm)
+        MessageSection(st, note, onNote, vm)
         AboutForController(st, hasCrash)
     }
     RevisionFooter(st.revision)
@@ -457,8 +512,404 @@ private fun AboutForController(st: DeviceStatus, hasCrash: Boolean) {
 }
 
 @Composable
+private fun roleLabel(role: String): String = stringResource(
+    when (role) {
+        "owner" -> R.string.role_owner
+        "admin" -> R.string.role_admin
+        "editor" -> R.string.role_editor
+        else -> R.string.role_viewer
+    }
+)
+
+/**
+ * How this controller appears on this wall. Name/avatar/family role/colour are
+ * per wall; the wall shows them next to events and in the member list.
+ */
+@Composable
+private fun ProfileSection(st: DeviceStatus, vm: ControlViewModel) {
+    val me = st.me ?: return
+    var editing by remember { mutableStateOf(false) }
+    SettingsSection(title = stringResource(R.string.my_profile_title), icon = WallIcons.Device) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .size(40.dp)
+                    .background(com.monthbird.app.ui.feedColor(me.colorIndex), androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    me.avatar.ifBlank { me.displayName.take(1) },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = androidx.compose.ui.graphics.Color.White,
+                )
+            }
+            Spacer(Modifier.width(Spacing.s))
+            Column(Modifier.weight(1f)) {
+                Text(me.displayName, style = MaterialTheme.typography.titleSmall)
+                val subtitle = listOf(me.familyRole, roleLabel(me.role))
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { editing = true }) {
+                Text(stringResource(R.string.profile_edit))
+            }
+        }
+    }
+    if (editing) {
+        ProfileEditDialog(
+            member = me,
+            usedColors = st.members
+                .filter { it.fingerprint != me.fingerprint }
+                .map { it.colorIndex }
+                .toSet(),
+            onDismiss = { editing = false },
+            onSave = { name, avatar, familyRole, color ->
+                vm.updateMyProfile(name, avatar, familyRole, color)
+                editing = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProfileEditDialog(
+    member: WallMember,
+    usedColors: Set<Int>,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, Int) -> Unit,
+) {
+    var name by remember(member) { mutableStateOf(member.displayName) }
+    var avatar by remember(member) { mutableStateOf(member.avatar) }
+    var familyRole by remember(member) { mutableStateOf(member.familyRole) }
+    var color by remember(member) { mutableStateOf(member.colorIndex) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.my_profile_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(32) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.profile_name_label)) },
+                )
+                OutlinedTextField(
+                    value = avatar,
+                    onValueChange = { avatar = it.take(8) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.profile_avatar_label)) },
+                )
+                OutlinedTextField(
+                    value = familyRole,
+                    onValueChange = { familyRole = it.take(24) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.profile_family_role_label)) },
+                )
+                Spacer(Modifier.height(Spacing.s))
+                Text(
+                    stringResource(R.string.profile_color_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row {
+                    repeat(com.monthbird.app.data.MemberProfile.COLOR_COUNT) { index ->
+                        // One member per colour: a taken slot stays visible but
+                        // is not selectable, so two people never share a colour
+                        // (and the timeline never merges their columns).
+                        val taken = index in usedColors && index != color
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .padding(end = Spacing.xs)
+                                .size(28.dp)
+                                .alpha(if (taken) 0.3f else 1f)
+                                .background(
+                                    com.monthbird.app.ui.feedColor(index),
+                                    androidx.compose.foundation.shape.CircleShape,
+                                )
+                                .clickable(enabled = !taken) { if (!taken) color = index },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (color == index) {
+                                Text(
+                                    "✓",
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (name.isNotBlank()) onSave(name.trim(), avatar.trim(), familyRole.trim(), color)
+                }
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+private fun canAdmin(st: DeviceStatus): Boolean =
+    st.role == "owner" || st.role == "admin"
+
+private fun canEdit(st: DeviceStatus): Boolean =
+    canAdmin(st) || st.role == "editor"
+
+@Composable
+private fun MonthPreviewSection(st: DeviceStatus, vm: ControlViewModel) {
+    val occurrences by vm.occurrences.collectAsState()
+    var monthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val month = runCatching { YearMonth.parse(monthText) }.getOrDefault(YearMonth.now())
+    val display = st.display
+    val zone = display?.timezone?.takeIf { it.isNotBlank() }
+        ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+        ?: ZoneId.systemDefault()
+    val prefs = DisplayPrefs(
+        zone = zone,
+        clock24 = display?.clock24 ?: true,
+        firstDayOfWeek = DisplayPrefs.firstDay(display?.weekStart),
+        tempUnit = display?.tempUnit ?: "C",
+    )
+
+    LaunchedEffect(month, st.unitId, display?.timezone) { vm.showMonth(month) }
+
+    SettingsSection(
+        title = stringResource(R.string.calendar_preview_title),
+        icon = WallIcons.Calendar,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { monthText = month.minusMonths(1).toString() }) {
+                Icon(
+                    Icons.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.calendar_prev_month),
+                )
+            }
+            Text(
+                month.format(DateTimeFormatter.ofPattern("yyyy-MM")),
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            IconButton(onClick = { monthText = month.plusMonths(1).toString() }) {
+                Icon(
+                    Icons.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.calendar_next_month),
+                )
+            }
+        }
+        WeekdaysHeader(prefs.firstDayOfWeek)
+        MonthGrid(
+            showEventText = true,
+            month = month,
+            occurrences = occurrences,
+            selected = LocalDate.now(zone),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(300.dp),
+            onSelect = {},
+            today = LocalDate.now(zone),
+            firstDay = prefs.firstDayOfWeek,
+            onPrev = { monthText = month.minusMonths(1).toString() },
+            onNext = { monthText = month.plusMonths(1).toString() },
+            prefs = prefs,
+        )
+    }
+}
+
+@Composable
+private fun CalendarSection(st: DeviceStatus, vm: ControlViewModel) {
+    if (st.calendars.isEmpty()) return
+    var sharing by remember { mutableStateOf<WallCalendar?>(null) }
+    SettingsSection(title = stringResource(R.string.calendars_title), icon = WallIcons.Calendar) {
+        val root = st.calendars.firstOrNull { it.isRoot }
+        st.calendars
+            .sortedWith(compareBy<WallCalendar> { if (it.isRoot) 0 else 1 }.thenBy { it.name })
+            .forEach { cal ->
+                val ownerName = cal.ownerFingerprint
+                    ?.let { fp -> st.members.firstOrNull { it.fingerprint == fp }?.displayName }
+                    ?: stringResource(R.string.calendar_owner_family)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = if (cal.isRoot) 0.dp else 16.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .size(9.dp)
+                            .background(
+                                com.monthbird.app.ui.feedColor(cal.colorIndex),
+                                androidx.compose.foundation.shape.CircleShape,
+                            )
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (cal.isRoot) stringResource(R.string.calendar_owner_family) else cal.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            buildString {
+                                append(ownerName)
+                                append(" · ")
+                                append(calendarAccessLabel(cal.access))
+                                append(" · ")
+                                append(
+                                    stringResource(
+                                        if (cal.onWall) R.string.calendar_on_wall
+                                        else R.string.calendar_private
+                                    )
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val mine = cal.ownerFingerprint != null &&
+                        cal.ownerFingerprint == st.me?.fingerprint
+                    if (!cal.isRoot && cal.canToggleVisibility && (mine || cal.canManage)) {
+                        Switch(
+                            checked = cal.onWall,
+                            onCheckedChange = { vm.setCalendarVisibility(cal.id, it) },
+                        )
+                    }
+                    if (!cal.isRoot && cal.canManage) {
+                        TextButton(onClick = { sharing = cal }) {
+                            Text(stringResource(R.string.calendar_share))
+                        }
+                        TextButton(onClick = { vm.unbindCalendar(cal.id) }) {
+                            Text(stringResource(R.string.calendar_unbind))
+                        }
+                    }
+                }
+            }
+        if (root == null || st.calendars.size == 1) {
+            SectionHint(stringResource(R.string.feeds_no_feeds))
+        } else if (st.calendars.any {
+                it.canToggleVisibility &&
+                    (it.ownerFingerprint == st.me?.fingerprint || it.canManage)
+            }
+        ) {
+            SectionHint(stringResource(R.string.calendar_visibility_hint))
+        }
+    }
+
+    sharing?.let { cal ->
+        ShareCalendarDialog(
+            calendar = cal,
+            members = st.members,
+            onDismiss = { sharing = null },
+            onShare = { fp, access ->
+                vm.shareCalendar(cal.id, fp, access)
+                sharing = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun calendarAccessLabel(access: String): String = stringResource(
+    when (access) {
+        "owner" -> R.string.calendar_access_owner
+        "admin" -> R.string.calendar_access_admin
+        "edit" -> R.string.calendar_access_edit
+        else -> R.string.calendar_access_read
+    }
+)
+
+@Composable
+private fun ShareCalendarDialog(
+    calendar: WallCalendar,
+    members: List<WallMember>,
+    onDismiss: () -> Unit,
+    onShare: (String, String) -> Unit,
+) {
+    val candidates = members.filter { it.fingerprint != calendar.ownerFingerprint }
+    var member by remember { mutableStateOf(candidates.firstOrNull()?.fingerprint.orEmpty()) }
+    var access by remember { mutableStateOf("edit") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.share_calendar_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(calendar.name, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(Spacing.s))
+                Text(
+                    stringResource(R.string.share_member_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SettingChipRow(
+                    options = candidates.map { ChipOption(it.fingerprint, it.displayName) },
+                    selected = member,
+                    onSelect = { member = it },
+                )
+                Text(
+                    stringResource(R.string.share_access_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SettingChipRow(
+                    options = listOf(
+                        ChipOption("edit", stringResource(R.string.calendar_access_edit)),
+                        ChipOption("read", stringResource(R.string.calendar_access_read)),
+                    ),
+                    selected = access,
+                    onSelect = { access = it },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = member.isNotBlank(),
+                onClick = { if (member.isNotBlank()) onShare(member, access) },
+            ) { Text(stringResource(R.string.calendar_share)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
 private fun DeviceSection(st: DeviceStatus, vm: ControlViewModel) {
+    if (!canAdmin(st)) {
+        SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
+            st.deviceName?.takeIf { it.isNotBlank() }?.let {
+                SettingLabel(stringResource(R.string.wall_name_label))
+                Text(it, style = MaterialTheme.typography.bodyMedium)
+            }
+            SectionHint(stringResource(R.string.role_read_only_admin))
+        }
+        return
+    }
+    var renaming by remember { mutableStateOf(false) }
+    var nameDraft by remember(st.deviceName) { mutableStateOf(st.deviceName.orEmpty()) }
+    val canManage = st.role == "owner" || st.role == "admin"
     SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
+        if (!st.deviceName.isNullOrBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SettingLabel(stringResource(R.string.wall_name_label))
+                    Text(st.deviceName, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (canManage) {
+                    TextButton(onClick = { renaming = true }) {
+                        Text(stringResource(R.string.rename_wall))
+                    }
+                }
+            }
+        }
         SettingSwitchRow(
             title = stringResource(R.string.keep_screen_on),
             checked = st.keepScreenOn,
@@ -484,15 +935,49 @@ private fun DeviceSection(st: DeviceStatus, vm: ControlViewModel) {
             options = listOf(
                 ChipOption("month", stringResource(R.string.view_month)),
                 ChipOption("week", stringResource(R.string.view_week)),
+                ChipOption("timeline", stringResource(R.string.view_timeline)),
             ),
             selected = st.viewMode,
             onSelect = { vm.setViewMode(it) },
+        )
+    }
+    if (renaming) {
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text(stringResource(R.string.wall_name_label)) },
+            text = {
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it.take(32) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.device_name_label)) },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (nameDraft.isNotBlank()) vm.renameWall(nameDraft)
+                        renaming = false
+                    }
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renaming = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 }
 
 @Composable
 private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
+    if (!canAdmin(st)) {
+        SettingsSection(title = stringResource(R.string.screensaver_title), icon = WallIcons.Photos) {
+            SectionHint(stringResource(R.string.role_read_only_admin))
+        }
+        return
+    }
     SettingsSection(title = stringResource(R.string.screensaver_title), icon = WallIcons.Photos) {
         SettingSwitchRow(
             title = stringResource(R.string.screensaver_desc),
@@ -533,6 +1018,12 @@ private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
 @Composable
 private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
     st.display?.let { d ->
+        if (!canAdmin(st)) {
+            SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
+                SectionHint(stringResource(R.string.role_read_only_admin))
+            }
+            return@let
+        }
         SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
             if (d.panelW > 0 && d.panelH > 0) {
                 // Same ratio-locked mode list the wall shows, built from the
@@ -612,54 +1103,224 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
 }
 
 @Composable
-private fun FeedsSection(
-    st: DeviceStatus,
-    newUrl: String,
-    onNewUrl: (String) -> Unit,
-    vm: ControlViewModel,
-) {
+private fun FeedsSection(st: DeviceStatus, vm: ControlViewModel) {
+    val admin = canAdmin(st)
+    var adding by remember { mutableStateOf(false) }
+    var pendingRemove by remember { mutableStateOf<WallSubscription?>(null) }
     SettingsSection(title = stringResource(R.string.feeds_title), icon = WallIcons.Calendar) {
-        Text(
-            if (st.lastSync == 0L) stringResource(R.string.feeds_never_synced)
-            else stringResource(
-                R.string.feeds_last_sync,
-                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                    .withZone(ZoneId.systemDefault())
-                    .format(Instant.ofEpochMilli(st.lastSync)),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        st.feeds.forEach { feed ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    feed,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                )
-                IconButton(onClick = { vm.removeFeed(feed) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.remove_feed_cd))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (st.lastSync == 0L) stringResource(R.string.feeds_never_synced)
+                else stringResource(
+                    R.string.feeds_last_sync,
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(st.lastSync)),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (admin) {
+                TextButton(onClick = { adding = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.add_feed_cd))
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = newUrl,
-                onValueChange = onNewUrl,
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text(stringResource(R.string.ics_url_label)) },
-            )
-            IconButton(onClick = { vm.addFeed(newUrl); onNewUrl("") }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_feed_cd))
+
+        if (st.subscriptions.isEmpty()) {
+            SectionHint(stringResource(R.string.feeds_no_feeds))
+        } else {
+            controllerFeedGroups(st).forEach { group ->
+                Row(
+                    Modifier.padding(top = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .size(9.dp)
+                            .background(
+                                com.monthbird.app.ui.feedColor(group.colorIndex),
+                                androidx.compose.foundation.shape.CircleShape,
+                            )
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(group.ownerName, style = MaterialTheme.typography.labelLarge)
+                    if (group.familyRole.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            group.familyRole,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                group.subscriptions.forEach { sub ->
+                    Row(
+                        Modifier.padding(start = 17.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            sub.name.ifBlank { sub.url },
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                        )
+                        if (admin) {
+                            IconButton(onClick = { pendingRemove = sub }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.remove_feed_cd),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+
+    if (adding) {
+        AddFeedDialog(
+            members = st.members,
+            onDismiss = { adding = false },
+            onAdd = { url, name, owner ->
+                vm.addFeed(url, owner, name)
+                adding = false
+            },
+        )
+    }
+    pendingRemove?.let { sub ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text(stringResource(R.string.remove_feed_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.remove_feed_body))
+                    Spacer(Modifier.height(Spacing.s))
+                    Text(sub.url, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.removeFeed(sub.id)
+                    pendingRemove = null
+                }) { Text(stringResource(R.string.remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+private data class ControllerFeedGroup(
+    val ownerName: String,
+    val familyRole: String,
+    val colorIndex: Int,
+    val subscriptions: List<WallSubscription>,
+)
+
+private fun controllerFeedGroups(st: DeviceStatus): List<ControllerFeedGroup> {
+    val byOwner = st.subscriptions.groupBy { it.ownerFingerprint }
+    val result = mutableListOf<ControllerFeedGroup>()
+    st.members.forEach { member ->
+        val owned = byOwner[member.fingerprint] ?: return@forEach
+        result += ControllerFeedGroup(
+            member.displayName,
+            member.familyRole,
+            member.colorIndex,
+            owned,
+        )
+    }
+    byOwner[null]?.let {
+        result += ControllerFeedGroup(
+            ownerName = "—",
+            familyRole = "",
+            colorIndex = it.firstOrNull()?.colorIndex ?: 0,
+            subscriptions = it,
+        )
+    }
+    byOwner.filterKeys { fp -> fp != null && st.members.none { it.fingerprint == fp } }
+        .forEach { (fp, owned) ->
+            result += ControllerFeedGroup(
+                ownerName = owned.firstOrNull()?.ownerName?.ifBlank { fp ?: "—" } ?: "—",
+                familyRole = "",
+                colorIndex = owned.firstOrNull()?.colorIndex ?: 0,
+                subscriptions = owned,
+            )
+        }
+    return result
+}
+
+@Composable
+private fun AddFeedDialog(
+    members: List<WallMember>,
+    onDismiss: () -> Unit,
+    onAdd: (String, String, String?) -> Unit,
+) {
+    var url by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    // "" = family/public; otherwise the owner fingerprint.
+    var owner by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_feed_cd)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.ics_url_label)) },
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.feed_name_label)) },
+                )
+                Spacer(Modifier.height(Spacing.s))
+                Text(
+                    stringResource(R.string.feed_owner_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SettingChipRow(
+                    options = listOf(ChipOption("", stringResource(R.string.feed_owner_family))) +
+                        members.map { ChipOption(it.fingerprint, it.displayName) },
+                    selected = owner,
+                    onSelect = { owner = it },
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (url.isNotBlank()) {
+                        onAdd(url.trim(), name.trim(), owner.takeIf { it.isNotBlank() })
+                    }
+                }
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
 private fun PhotoSection(st: DeviceStatus, vm: ControlViewModel) {
+    if (!canAdmin(st)) {
+        SettingsSection(title = stringResource(R.string.photo_push_title), icon = WallIcons.Photos) {
+            SectionHint(stringResource(R.string.role_read_only_admin))
+        }
+        return
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let(vm::uploadPhoto)
     }
@@ -673,10 +1334,27 @@ private fun PhotoSection(st: DeviceStatus, vm: ControlViewModel) {
 
 @Composable
 private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
+    if (!canEdit(st)) {
+        SettingsSection(title = stringResource(R.string.events_title), icon = WallIcons.Calendar) {
+            SectionHint(stringResource(R.string.role_read_only_edit))
+        }
+        return
+    }
     var title by remember { mutableStateOf("") }
     var dateText by remember { mutableStateOf(LocalDate.now().toString()) }
     var timeText by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(LocalEventKind.EVENT) }
+    var calendarId by remember { mutableStateOf(com.monthbird.app.data.CalendarNode.ROOT_ID) }
+
+    // Only local calendars the caller may write to. This is where a private
+    // calendar becomes usable: the event lands on the calendar the user picks.
+    val writableCalendars = st.calendars.filter { cal ->
+        cal.kind == "local" && cal.access in setOf("owner", "admin", "edit")
+    }
+    val selectedCalendar = writableCalendars.firstOrNull { it.id == calendarId }
+        ?: writableCalendars.firstOrNull()
+    val effectiveCalendarId = selectedCalendar?.id
+        ?: com.monthbird.app.data.CalendarNode.ROOT_ID
 
     val yearlyHint = stringResource(R.string.event_yearly_hint)
     val parsedDate = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
@@ -697,6 +1375,15 @@ private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
                         buildString {
                             append(event.date)
                             if (event.yearly) append(" · ").append(yearlyHint)
+                            val cal = st.calendars.firstOrNull { it.id == event.calendarId }
+                            if (cal != null && !cal.isRoot) {
+                                append(" · ").append(cal.name)
+                                if (!cal.onWall) {
+                                    append(" · ").append(
+                                        stringResource(R.string.calendar_private)
+                                    )
+                                }
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -708,6 +1395,27 @@ private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
             }
         }
 
+        if (writableCalendars.size > 1) {
+            Text(
+                stringResource(R.string.event_calendar_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SettingChipRow(
+                options = writableCalendars.map { cal ->
+                    val name = if (cal.isRoot) {
+                        stringResource(R.string.calendar_owner_family)
+                    } else cal.name
+                    ChipOption(
+                        cal.id,
+                        if (cal.onWall) name
+                        else "$name · ${stringResource(R.string.calendar_private)}",
+                    )
+                },
+                selected = effectiveCalendarId,
+                onSelect = { calendarId = it },
+            )
+        }
         SettingChipRow(
             options = listOf(
                 ChipOption(LocalEventKind.EVENT, stringResource(R.string.event_kind_event)),
@@ -753,7 +1461,8 @@ private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
                         allDay = parsedTime == null,
                         startMinute = parsedTime?.let { it.hour * 60 + it.minute } ?: 0,
                         yearly = kind != LocalEventKind.EVENT,
-                        colorIndex = kind.ordinal,
+                        colorIndex = selectedCalendar?.colorIndex ?: kind.ordinal,
+                        calendarId = effectiveCalendarId,
                     )
                     vm.addLocalEvent(event)
                     title = ""
@@ -767,7 +1476,18 @@ private fun EventsSection(st: DeviceStatus, vm: ControlViewModel) {
 }
 
 @Composable
-private fun MessageSection(note: String, onNote: (String) -> Unit, vm: ControlViewModel) {
+private fun MessageSection(
+    st: DeviceStatus,
+    note: String,
+    onNote: (String) -> Unit,
+    vm: ControlViewModel,
+) {
+    if (!canEdit(st)) {
+        SettingsSection(title = stringResource(R.string.message_board), icon = WallIcons.Message) {
+            SectionHint(stringResource(R.string.role_read_only_edit))
+        }
+        return
+    }
     SettingsSection(title = stringResource(R.string.message_board), icon = WallIcons.Message) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

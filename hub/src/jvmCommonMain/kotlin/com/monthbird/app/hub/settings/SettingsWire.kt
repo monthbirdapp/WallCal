@@ -1,0 +1,162 @@
+package com.monthbird.app.hub.settings
+
+import com.monthbird.app.hub.lan.ViewMode
+import com.monthbird.app.hub.lan.WireMap
+import dcc.v0.HubApi
+
+/**
+ * The one place a proto field name meets a catalog id.
+ *
+ * Split from [SettingsCatalog] so the catalog stays a table of facts and this
+ * file stays the adapter: adding a setting touches one row there and one line
+ * here, instead of a new `if (hasX())` in the route, a new assignment in
+ * `/status`, and a new member on the store interface.
+ *
+ * Both directions are written out rather than generated. A reflective mapping
+ * over the descriptor would be shorter and would also make a renamed field
+ * compile, silently routing a write nowhere — the failure this whole exercise
+ * exists to prevent. Three explicit lines that fail loudly beat a clever loop
+ * that fails quietly.
+ */
+object SettingsWire {
+
+    /** Reads a `DesiredSettings`/`DesiredDisplay` write into catalog ids. */
+    fun fromDesired(
+        settings: HubApi.DesiredSettings,
+        display: HubApi.DesiredDisplay? = null,
+    ): Map<String, String> = buildMap {
+        if (settings.hasKeepScreenOn()) put("keep_screen_on", settings.keepScreenOn.str())
+        if (settings.hasBrightness()) put("brightness", settings.brightness.str())
+        if (settings.hasViewMode()) put("view_mode", WireMap.viewModeName(settings.viewMode))
+        if (settings.hasSkin()) {
+            // Lowercase and a blank-means-classic fallback live here, not in the
+            // route: the wire is where a Name could arrive with odd casing.
+            put("skin", settings.skin.lowercase().ifEmpty { "classic" })
+        }
+        if (settings.hasRemindersEnabled()) put("reminders", settings.remindersEnabled.str())
+        if (settings.hasScreensaver()) put("screensaver", settings.screensaver.str())
+        if (settings.hasScreensaverIntervalS()) {
+            put("ss_interval_s", settings.screensaverIntervalS.str())
+        }
+        if (settings.hasScreensaverIdleMin()) {
+            put("ss_idle_min", settings.screensaverIdleMin.str())
+        }
+        if (settings.hasScreensaverMode()) {
+            put("ss_mode", WireMap.screensaverMode(settings.screensaverMode))
+        }
+        if (settings.hasSleepEnabled()) put("sleep_enabled", settings.sleepEnabled.str())
+        if (settings.hasSleepAfterMin()) put("sleep_after_min", settings.sleepAfterMin.str())
+        if (settings.hasSleepBrightness()) {
+            put("sleep_brightness", settings.sleepBrightness.str())
+        }
+        if (settings.hasRotation()) put("rotation", settings.rotation.lowercase())
+
+        if (display != null) putAll(fromDesiredDisplay(display))
+    }
+
+    private fun fromDesiredDisplay(d: HubApi.DesiredDisplay): Map<String, String> = buildMap {
+        if (d.hasFontScale()) put("font_scale", d.fontScale)
+        if (d.hasUiScale()) {
+            // Normalized so "2" and "2.0" store identically; the catalog's check
+            // only bounds the number, it does not pick a spelling.
+            put("ui_scale", d.uiScale.toFloatOrNull()?.toString() ?: d.uiScale)
+        }
+        if (d.hasLanguage()) put("language", d.language)
+        if (d.hasTimezone()) put("timezone", d.timezone.trim())
+        if (d.hasClock24()) put("clock_24", d.clock24.str())
+        if (d.hasWeekStart()) put("week_start", d.weekStart)
+        if (d.hasTempUnit()) put("temp_unit", d.tempUnit)
+        if (d.hasMotion()) put("motion", d.motion)
+        if (d.hasEdgeLeft() || d.hasEdgeTop() || d.hasEdgeRight() || d.hasEdgeBottom()) {
+            // Edge insets are a partial update: only the edges present are
+            // replaced. The packed record is emitted as overrides so the caller
+            // can overlay it on the current value rather than resetting the
+            // other three.
+            put(EDGE_OVERRIDES, encodeEdges(d))
+        }
+    }
+
+    /**
+     * The one id that is not a plain value.
+     *
+     * Edge insets are stored as one "l,t,r,b" record but arrive as four optional
+     * fields, any subset of which may be present. Encoding the overrides under
+     * their own pseudo-id keeps [fromDesired] honest about "what the request
+     * asked for" and leaves the decision to merge to the route, which is the
+     * only place that can read the current value.
+     */
+    const val EDGE_OVERRIDES = "@edge_overrides"
+
+    /** "l,t,r,b" for the edges present, with the absent ones as the marker "-". */
+    private fun encodeEdges(d: HubApi.DesiredDisplay): String = listOf(
+        if (d.hasEdgeLeft()) d.edgeLeft.toString() else "-",
+        if (d.hasEdgeTop()) d.edgeTop.toString() else "-",
+        if (d.hasEdgeRight()) d.edgeRight.toString() else "-",
+        if (d.hasEdgeBottom()) d.edgeBottom.toString() else "-",
+    ).joinToString(",")
+
+    /** Parses [EDGE_OVERRIDES] into index → value. */
+    fun edgeOverrides(raw: String): Map<Int, Int> =
+        raw.split(',').mapIndexedNotNull { index, part ->
+            part.trim().toIntOrNull()?.let { index to it }
+        }.toMap()
+
+    /** Applies catalog values to a `ReportedState` builder. */
+    fun applyReported(
+        builder: HubApi.ReportedState.Builder,
+        displayBuilder: HubApi.DisplayState.Builder,
+        values: Map<String, String>,
+    ) {
+        fun get(id: String) = values[id] ?: SettingsCatalog.default(id)
+
+        builder
+            .setKeepScreenOn(get("keep_screen_on").toBoolean())
+            .setBrightness(get("brightness").toIntOrNull() ?: 100)
+            .setViewMode(WireMap.viewMode(ViewMode.from(get("view_mode").uppercase())))
+            .setSkin(get("skin"))
+            .setRemindersEnabled(get("reminders").toBoolean())
+            .setScreensaver(get("screensaver").toBoolean())
+            .setScreensaverIntervalS(get("ss_interval_s").toIntOrNull() ?: 300)
+            .setScreensaverIdleMin(get("ss_idle_min").toIntOrNull() ?: 5)
+            .setScreensaverMode(WireMap.screensaverMode(get("ss_mode")))
+            .setSleepEnabled(get("sleep_enabled").toBoolean())
+            .setSleepAfterMin(get("sleep_after_min").toIntOrNull() ?: 30)
+            .setSleepBrightness(get("sleep_brightness").toIntOrNull() ?: 0)
+            .setRotation(get("rotation"))
+
+        displayBuilder
+            .setFontScale(get("font_scale"))
+            .setUiScale(get("ui_scale"))
+            .setLanguage(get("language"))
+            .setTimezone(get("timezone"))
+            .setClock24(get("clock_24").toBoolean())
+            .setWeekStart(get("week_start"))
+            .setTempUnit(get("temp_unit"))
+            .setMotion(get("motion"))
+        // Edge insets are four report fields from one record.
+        val edges = get("edge_insets")
+            .takeIf { it.isNotBlank() }
+            ?.split(',')
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.takeIf { it.size == 4 }
+            ?: EDGE_DEFAULTS
+        displayBuilder
+            .setEdgeLeft(edges[0])
+            .setEdgeTop(edges[1])
+            .setEdgeRight(edges[2])
+            .setEdgeBottom(edges[3])
+    }
+
+    /**
+     * Default insets when the wall has never stored any.
+     *
+     * Duplicated from `HubProtocol.DEFAULT_EDGE_INSETS` rather than imported to
+     * keep the settings package free of the LAN package; a unit test asserts the
+     * two are equal.
+     */
+    val EDGE_DEFAULTS = listOf(24, 24, 24, 24)
+
+    private fun Boolean.str() = if (this) "true" else "false"
+    private fun Int.str() = toString()
+
+}

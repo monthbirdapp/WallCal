@@ -75,6 +75,9 @@ class AndroidHubStore(
     override suspend fun rotatePairingSecret(): String = settings.rotatePairingSecret()
 
     // ---- wall settings ------------------------------------------------------
+    override val settingsFlow: Flow<Map<String, String>> get() = settings.settingsFlow
+    override suspend fun setSetting(id: String, value: String) = settings.setSetting(id, value)
+
     override val keepScreenOnFlow: Flow<Boolean> get() = settings.keepScreenOnFlow
     override val brightnessFlow: Flow<Int> get() = settings.brightnessFlow
     override val viewModeFlow: Flow<com.monthbird.app.hub.lan.ViewMode>

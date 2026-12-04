@@ -2,6 +2,7 @@ package com.monthbird.app.hub.lan
 
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.hub.policy.AccessPolicy
+import com.monthbird.app.hub.settings.SettingsWire
 import dcc.v0.HubApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -142,40 +143,22 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
         manageableUrls: Set<String>,
         accessibleIds: Set<String>,
     ): HubApi.ReportedState {
+        // One read of the settings map, then a catalog-driven projection. The
+        // previous version assigned twenty fields one by one, which meant a new
+        // setting could be persisted and routed yet never reported — a silence
+        // that looks exactly like "the wall ignored my change".
+        val values = runBlocking { ctx.store.settingsFlow.first() }
+        val displayBuilder = HubApi.DisplayState.newBuilder()
+            // Native logical panel size: lets the controller build the same
+            // ratio-locked resolution list the wall offers.
+            .setPanelW(ctx.host.panelWidthDp)
+            .setPanelH(ctx.host.panelHeightDp)
+
         val feeds = HubApi.ReportedState.newBuilder()
-            .setKeepScreenOn(suspended.keepScreenOn)
-            .setBrightness(suspended.brightness)
-            .setViewMode(WireMap.viewMode(suspended.viewMode))
-            .setSkin(suspended.skin)
-            .setRemindersEnabled(suspended.reminders)
-            .setScreensaver(runBlocking { ctx.store.screensaverFlow.first() })
-            .setScreensaverIntervalS(runBlocking { ctx.store.ssIntervalFlow.first() })
-            .setScreensaverIdleMin(runBlocking { ctx.store.ssIdleMinFlow.first() })
-            .setScreensaverMode(
-                WireMap.screensaverMode(runBlocking { ctx.store.ssModeFlow.first() })
-            )
+        SettingsWire.applyReported(feeds, displayBuilder, values)
+        feeds
             .setScreensaverPhotos(ctx.media.photoCount())
-            .setDisplay(
-                HubApi.DisplayState.newBuilder()
-                    .setFontScale(display.fontScale)
-                    .setUiScale(display.uiScale)
-                    // Native logical panel size: lets the controller build the
-                    // same ratio-locked resolution list the wall offers.
-                    .setPanelW(ctx.host.panelWidthDp)
-                    .setPanelH(ctx.host.panelHeightDp)
-                    .setLanguage(display.language)
-                    .setTimezone(display.timezone)
-                    .setClock24(display.clock24)
-                    .setWeekStart(display.weekStart)
-                    .setTempUnit(display.tempUnit)
-                    // "" = derive from the panel's hardware tier.
-                    .setMotion(runBlocking { ctx.store.motionModeFlow.first() })
-                    .setEdgeLeft(display.edges.getOrElse(0) { 0 })
-                    .setEdgeTop(display.edges.getOrElse(1) { 0 })
-                    .setEdgeRight(display.edges.getOrElse(2) { 0 })
-                    .setEdgeBottom(display.edges.getOrElse(3) { 0 })
-                    .build()
-            )
+            .setDisplay(displayBuilder)
             .setLastSync(suspended.lastSync)
             .setUptimeMs(System.currentTimeMillis() - ctx.host.bootTimeMillis)
 

@@ -320,6 +320,15 @@ message ReportedState {
   repeated LocalEvent local_events = 13;
   int64 last_sync = 14;
   int64 uptime_ms = 15;
+  // Sleep is the idle state that goes dark; the screensaver is the one that
+  // shows photos. Separate thresholds because a household may want pictures
+  // after five minutes and darkness after forty.
+  bool sleep_enabled = 16;
+  int32 sleep_after_min = 17;
+  int32 sleep_brightness = 18;
+  // Forced surface orientation. "auto" follows the panel's own sensor; a
+  // number is for panels mounted sideways or with no accelerometer at all.
+  string rotation = 19;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -532,6 +541,10 @@ message DesiredSettings {
   optional int32 screensaver_idle_min = 8;
   optional ScreensaverMode screensaver_mode = 9;
   optional DesiredDisplay display = 10;
+  optional bool sleep_enabled = 11;
+  optional int32 sleep_after_min = 12;
+  optional int32 sleep_brightness = 13;
+  optional string rotation = 14;
 }
 
 // Same shape as DisplayState, same optional semantics.

@@ -1,0 +1,217 @@
+package com.monthbird.app.hub.settings
+
+/**
+ * Every wall setting, described once.
+ *
+ * This table exists because adding a setting used to mean ten hand-written edits
+ * across three modules — key, Flow, setter, store override, interface member,
+ * headless store, proto field, route branch, status projection, controller
+ * field — and the two stores had already drifted: Android persisted
+ * `ss_interval_s` / `ss_idle_min` while the headless hub used `ss_interval` /
+ * `ss_idle`, so a setting written through one host read back as its default on
+ * the other. Nothing caught it, because nothing compared them.
+ *
+ * With this table a setting is: one row here, one field in the proto, one
+ * control in the UI. Validation lives in the row, so the Android wall and a
+ * headless JVM hub reject exactly the same values — which is what lets a
+ * controller trust its own writes.
+ *
+ * Values are stored as strings in every backend. That looks primitive and is
+ * deliberate: Android's DataStore already stores primitives natively and the
+ * headless hub stores JSON, so a single string encoding is the one shape both
+ * can round-trip without a converter per type per backend. Typed accessors are
+ * generated from [type] at the call site, not stored separately.
+ */
+object SettingsCatalog {
+
+    /** How a value is decoded, and therefore which parser validates it. */
+    enum class Type { BOOL, INT, STRING, ENUM }
+
+    /** Which request message carries the write. */
+    enum class Scope {
+        /** `DesiredSettings` — wall behaviour. */
+        SETTINGS,
+
+        /** `DesiredDisplay` — how the calendar is drawn and formatted. */
+        DISPLAY,
+    }
+
+    /**
+     * One setting.
+     *
+     * @param id      the stable storage key, identical on every backend. Also
+     *                the name a controller uses in /status.
+     * @param type    how consumers decode [default]
+     * @param default the value before anyone writes one. Must parse under [type]
+     *                and must pass this row's own validation — asserted by test,
+     *                because a default that its own validator rejects makes the
+     *                setting unwritable and only shows up as a confusing 400.
+     * @param range   inclusive bounds for [Type.INT]. Null means unrestricted.
+     * @param allowed the closed set for [Type.ENUM] and for whitelisted strings.
+     *                Empty means any string.
+     * @param reported whether the wall reports it in `/status`. False for values
+     *                that are host-private (a cached month is not a setting a
+     *                controller may write, but it is still persisted through the
+     *                same path).
+     * @param writable whether a controller may set it. Persistence and
+     *                control are different questions: state memory is written by
+     *                the wall alone, yet still needs a key, a default and a
+     *                backend.
+     * @param check   an extra predicate for values that are not expressible as a
+     *                range or a set (a timezone id, a ratio, a packed record).
+     *                Returns true when the value is acceptable.
+     */
+    data class Def(
+        val id: String,
+        val type: Type,
+        val default: String,
+        val scope: Scope = Scope.SETTINGS,
+        val range: IntRange? = null,
+        val allowed: Set<String> = emptySet(),
+        val reported: Boolean = true,
+        val writable: Boolean = true,
+        val check: ((String) -> Boolean)? = null,
+    ) {
+        /** True when [raw] may be stored. One rule, used by every backend. */
+        fun accepts(raw: String): Boolean = when (type) {
+            Type.BOOL -> raw == "true" || raw == "false"
+            Type.INT -> raw.toIntOrNull()?.let { range?.contains(it) ?: true } ?: false
+            Type.ENUM, Type.STRING ->
+                (allowed.isEmpty() || raw in allowed) && (check?.invoke(raw) ?: true)
+        }
+
+        /**
+         * Why [raw] was refused, phrased for a controller's log.
+         *
+         * Says what the rule was rather than "invalid", because the caller is a
+         * phone developer reading a 400 body, not an end user.
+         */
+        fun explain(raw: String): String = when (type) {
+            Type.BOOL -> "$id must be \"true\" or \"false\""
+            Type.INT -> "$id must be an integer in ${range?.toString() ?: "any range"}"
+            Type.ENUM ->
+                if (allowed.isNotEmpty()) "$id must be one of ${allowed.sorted()}"
+                else "$id is not an acceptable value"
+            Type.STRING -> "$id is not an acceptable value"
+        }
+    }
+
+    // ---- the table ---------------------------------------------------------
+    //
+    // Order is documentation order, not meaning: group by what the value does.
+
+    private val BOOL = Type.BOOL
+    private val INT = Type.INT
+    private val STR = Type.STRING
+    private val ENUM = Type.ENUM
+
+    /** Skins a wall can paint. `paper` is the facsimile skin. */
+    val SKINS = setOf("classic", "mono", "paper")
+    val FONT_SCALES = setOf("0.85", "1.0", "1.15", "1.3")
+    val MOTION = setOf("", "speed", "balanced", "comfort")
+    val WEEK_START = setOf("", "monday", "sunday")
+    val LANGUAGES = setOf("", "en", "zh-CN")
+    val ROTATIONS = setOf("auto", "0", "90", "180", "270")
+
+    /** Frame occlusion limits in dp. See [com.monthbird.app.hub.lan.HubProtocol]. */
+    const val MAX_EDGE_DP = 96
+
+    val ALL: List<Def> = listOf(
+        // ---- wall behaviour -------------------------------------------------
+        Def("keep_screen_on", BOOL, "true"),
+        Def("brightness", INT, "100", range = 1..100),
+        Def("view_mode", ENUM, "month", allowed = setOf("month", "week", "timeline")),
+        Def("skin", ENUM, "classic", allowed = SKINS),
+        Def("reminders", BOOL, "true"),
+        Def("screensaver", BOOL, "false"),
+        Def("ss_interval_s", INT, "300", range = 15..3600),
+        Def("ss_idle_min", INT, "5", range = 1..60),
+        Def("ss_mode", ENUM, "sequence", allowed = setOf("sequence", "shuffle")),
+        // Sleep is not the screensaver: the screensaver shows photos, sleep goes
+        // dark. Both are idle-triggered, with separate thresholds, because a
+        // household may want photos after 5 minutes and darkness after 40.
+        Def("sleep_enabled", BOOL, "false"),
+        Def("sleep_after_min", INT, "30", range = 1..240),
+        Def("sleep_brightness", INT, "0", range = 0..10),
+
+        // ---- display and localisation ---------------------------------------
+        Def("font_scale", ENUM, "1.0", scope = Scope.DISPLAY, allowed = FONT_SCALES),
+        Def(
+            "ui_scale", STR, "1.0", scope = Scope.DISPLAY,
+            check = { it.toFloatOrNull()?.let { f -> f in 1.0f..4.0f } == true },
+        ),
+        Def("language", ENUM, "", scope = Scope.DISPLAY, allowed = LANGUAGES),
+        Def(
+            "timezone", STR, "", scope = Scope.DISPLAY,
+            // "" means "follow the device"; anything else must be a real id.
+            check = { it.isBlank() || runCatching { java.time.ZoneId.of(it) }.isSuccess },
+        ),
+        Def("clock_24", BOOL, "true", scope = Scope.DISPLAY),
+        Def("week_start", ENUM, "", scope = Scope.DISPLAY, allowed = WEEK_START),
+        Def("temp_unit", ENUM, "C", scope = Scope.DISPLAY, allowed = setOf("C", "F")),
+        Def("motion", ENUM, "", scope = Scope.DISPLAY, allowed = MOTION),
+        // Four values in one record ("l,t,r,b"): they describe one rectangle and
+        // a half-applied set would move content twice. Packed records are the
+        // reason [check] exists.
+        Def(
+            "edge_insets", STR, "", scope = Scope.DISPLAY,
+            check = { raw ->
+                if (raw.isBlank()) return@Def true
+                val parts = raw.split(',').mapNotNull { it.trim().toIntOrNull() }
+                parts.size == 4 && parts.all { it in 0..MAX_EDGE_DP }
+            },
+        ),
+
+        // ---- forced orientation ---------------------------------------------
+        // `auto` follows the panel; a number pins the surface. For panels with
+        // no accelerometer, or one mounted sideways, `auto` is wrong.
+        Def("rotation", ENUM, "auto", allowed = ROTATIONS),
+
+        // ---- remembered state ------------------------------------------------
+        // Written by the wall, never by a controller: these are "where I was",
+        // not "how to behave". They ride the same path so a restart restores
+        // them from one store instead of a second, half-migrated one.
+        Def("last_month", STR, "", reported = false, writable = false, check = { raw ->
+            raw.isBlank() || runCatching { java.time.YearMonth.parse(raw) }.isSuccess
+        }),
+        Def("last_selected", STR, "", reported = false, writable = false, check = { raw ->
+            raw.isBlank() || runCatching { java.time.LocalDate.parse(raw) }.isSuccess
+        }),
+    )
+
+    private val byId: Map<String, Def> = ALL.associateBy { it.id }
+
+    fun get(id: String): Def? = byId[id]
+
+    /** Ids a controller may write, in a stable order. */
+    val writable: List<Def> = ALL.filter { it.writable }
+
+    /** Ids that appear in `/status`. */
+    val reported: List<Def> = ALL.filter { it.reported }
+
+    fun default(id: String): String = byId[id]?.default ?: ""
+
+    /**
+     * Every id mapped to its default.
+     *
+     * A backend starts from this, so a key added to the table is present in both
+     * stores without either being edited — which is the point.
+     */
+    val defaults: Map<String, String> = ALL.associate { it.id to it.default }
+
+    /**
+     * Old key names that must be read once and rewritten under the canonical id.
+     *
+     * The headless hub shipped `ss_interval` / `ss_idle` / `motion` before the
+     * table existed. Renaming it silently would reset a user's screensaver
+     * timing to defaults, so the old names are migrated rather than dropped.
+     */
+    val legacyAliases: Map<String, String> = mapOf(
+        "ss_interval" to "ss_interval_s",
+        "ss_idle" to "ss_idle_min",
+        "motion_mode" to "motion",
+    )
+
+    /** Canonical id for a possibly-legacy key. */
+    fun canonical(key: String): String = legacyAliases[key] ?: key
+}

@@ -168,6 +168,19 @@ object WireMap {
         else -> ViewMode.MONTH
     }
 
+    /**
+     * The stored spelling of a view mode.
+     *
+     * Settings are persisted as strings keyed by catalog id, so the wire enum has
+     * to cross into that representation somewhere. This is that one place; a
+     * third overload is safer than letting each caller lowercase `name`.
+     */
+    fun viewModeName(mode: HubApi.ViewMode): String = when (mode) {
+        HubApi.ViewMode.VIEW_MODE_WEEK -> "week"
+        HubApi.ViewMode.VIEW_MODE_TIMELINE -> "timeline"
+        else -> "month"
+    }
+
     fun screensaverMode(mode: String): HubApi.ScreensaverMode =
         if (mode.equals("shuffle", ignoreCase = true)) {
             HubApi.ScreensaverMode.SCREENSAVER_MODE_SHUFFLE

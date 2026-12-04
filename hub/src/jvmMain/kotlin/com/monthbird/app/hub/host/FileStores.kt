@@ -7,6 +7,7 @@ import com.monthbird.app.hub.lan.HubStore
 import com.monthbird.app.hub.lan.MediaStore
 import com.monthbird.app.hub.lan.SyncPage
 import com.monthbird.app.hub.lan.ViewMode
+import com.monthbird.app.hub.settings.SettingsCatalog
 import com.monthbird.app.hub.model.CalendarGrant
 import com.monthbird.app.hub.model.CalendarNode
 import com.monthbird.app.hub.model.FeedSubscription
@@ -16,6 +17,7 @@ import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.PairedController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,32 +48,49 @@ class FileHubStore(private val dir: File) : HubStore {
     }
 
     private val subscriptions = MutableStateFlow(readSubscriptions())
-    private val keepScreenOn = MutableStateFlow(boolean("keep_screen_on", true))
-    private val brightness = MutableStateFlow(integer("brightness", 80))
-    private val viewMode = MutableStateFlow(ViewMode.from(string("view_mode")))
-    private val skin = MutableStateFlow(string("skin", "classic"))
-    private val reminders = MutableStateFlow(boolean("reminders", true))
-    private val screensaver = MutableStateFlow(boolean("screensaver", false))
-    private val ssInterval = MutableStateFlow(integer("ss_interval", 300))
-    private val ssIdleMin = MutableStateFlow(integer("ss_idle", 5))
-    private val ssMode = MutableStateFlow(string("ss_mode", "sequence"))
     private val lastSync = MutableStateFlow(long("last_sync", 0L))
-    private val fontScale = MutableStateFlow(string("font_scale", "1.0"))
-    private val uiScale = MutableStateFlow(string("ui_scale", "1.0"))
-    private val language = MutableStateFlow(string("language", ""))
-    private val timezone = MutableStateFlow(string("timezone", ""))
-    private val clock24 = MutableStateFlow(boolean("clock_24", true))
-    private val weekStart = MutableStateFlow(string("week_start", ""))
-    private val tempUnit = MutableStateFlow(string("temp_unit", "C"))
-    private val motionMode = MutableStateFlow(string("motion", ""))
-    // "l,t,r,b" in one string so the four values move atomically; a JSON array
-    // would need its own reader just for a four-int record.
-    private val edgeInsets = MutableStateFlow(
-        runCatching { readEdges() }.getOrDefault(emptyList())
-    )
 
-    private fun readEdges(): List<Int> =
-        EdgeInsetCodec.decode(state.optString("edge_insets", ""))
+    /**
+     * Every catalog setting, one map.
+     *
+     * Seeded from [SettingsCatalog.defaults] and then overlaid with whatever the
+     * file holds, so a key added to the catalog appears here without this class
+     * being edited — and a key removed from it disappears rather than lingering
+     * as dead state. Legacy keys are translated on the way in: this store
+     * shipped `ss_interval` / `ss_idle` before the catalog existed, and a
+     * household that had tuned its screensaver timing must not be reset by a
+     * rename.
+     */
+    @Volatile
+    private var settings: Map<String, String> = readSettings()
+    private val settingsFlowState = MutableStateFlow(settings)
+
+    private fun readSettings(): Map<String, String> {
+        val merged = SettingsCatalog.defaults.toMutableMap()
+        val keys = state.keys()
+        while (keys.hasNext()) {
+            val raw = keys.next()
+            val id = SettingsCatalog.canonical(raw)
+            val def = SettingsCatalog.get(id) ?: continue
+            // Accept only values the catalog would accept. A hand-edited file
+            // must not be able to put the hub in a state its own validator
+            // rejects, which would make the setting unreadable *and* unwritable.
+            val value = state.optString(raw, def.default)
+            if (def.accepts(value)) merged[id] = value
+        }
+        return merged
+    }
+
+    override val settingsFlow: Flow<Map<String, String>> get() = settingsFlowState.asStateFlow()
+
+    override suspend fun setSetting(id: String, value: String) {
+        synchronized(lock) {
+            settings = settings + (id to value)
+            state.put(id, value)
+            persist()
+        }
+        settingsFlowState.value = settings
+    }
 
     // ---- small typed accessors over the JSON state -------------------------
 
@@ -323,104 +342,75 @@ class FileHubStore(private val dir: File) : HubStore {
 
     // ---- wall settings ------------------------------------------------------
 
-    override val keepScreenOnFlow: Flow<Boolean> get() = keepScreenOn.asStateFlow()
-    override val brightnessFlow: Flow<Int> get() = brightness.asStateFlow()
-    override val viewModeFlow: Flow<ViewMode> get() = viewMode.asStateFlow()
-    override val skinFlow: Flow<String> get() = skin.asStateFlow()
-    override val remindersFlow: Flow<Boolean> get() = reminders.asStateFlow()
-    override val screensaverFlow: Flow<Boolean> get() = screensaver.asStateFlow()
-    override val ssIntervalFlow: Flow<Int> get() = ssInterval.asStateFlow()
-    override val ssIdleMinFlow: Flow<Int> get() = ssIdleMin.asStateFlow()
-    override val ssModeFlow: Flow<String> get() = ssMode.asStateFlow()
+    // Typed accessors are decodes of [settingsFlow], not separate state.
+    //
+    // They exist because dozens of call sites read them; keeping them as
+    // properties of one map is what prevents the drift this refactor is
+    // fixing. The id strings here are the only spelling outside the catalog,
+    // and [SettingsParityTest] walks the catalog to prove every one resolves.
+
+    private fun <T : Any> decode(id: String, parse: (String) -> T?, fallback: T): Flow<T> =
+        settingsFlow.map { (it[id] ?: SettingsCatalog.default(id)).let(parse) ?: fallback }
+
+    override val keepScreenOnFlow: Flow<Boolean>
+        get() = decode("keep_screen_on", String::toBoolean, true)
+    override val brightnessFlow: Flow<Int>
+        get() = decode("brightness", { it.toIntOrNull() }, 100)
+    override val viewModeFlow: Flow<ViewMode>
+        get() = decode("view_mode", { ViewMode.from(it) }, ViewMode.MONTH)
+    override val skinFlow: Flow<String>
+        get() = decode("skin", { it }, "classic")
+    override val remindersFlow: Flow<Boolean>
+        get() = decode("reminders", String::toBoolean, true)
+    override val screensaverFlow: Flow<Boolean>
+        get() = decode("screensaver", String::toBoolean, false)
+    override val ssIntervalFlow: Flow<Int>
+        get() = decode("ss_interval_s", { it.toIntOrNull() }, 300)
+    override val ssIdleMinFlow: Flow<Int>
+        get() = decode("ss_idle_min", { it.toIntOrNull() }, 5)
+    override val ssModeFlow: Flow<String>
+        get() = decode("ss_mode", { it }, "sequence")
     override val lastSyncFlow: Flow<Long> get() = lastSync.asStateFlow()
 
-    override suspend fun setKeepScreenOn(on: Boolean) {
-        put("keep_screen_on", on); keepScreenOn.value = on
-    }
-
-    override suspend fun setBrightness(value: Int) {
-        put("brightness", value); brightness.value = value
-    }
-
-    override suspend fun setViewMode(mode: ViewMode) {
-        put("view_mode", mode.name.lowercase()); viewMode.value = mode
-    }
-
-    override suspend fun setSkin(name: String) {
-        put("skin", name); skin.value = name
-    }
-
-    override suspend fun setReminders(on: Boolean) {
-        put("reminders", on); reminders.value = on
-    }
-
-    override suspend fun setScreensaver(on: Boolean) {
-        put("screensaver", on); screensaver.value = on
-    }
-
-    override suspend fun setSsInterval(seconds: Int) {
-        put("ss_interval", seconds); ssInterval.value = seconds
-    }
-
-    override suspend fun setSsIdleMin(minutes: Int) {
-        put("ss_idle", minutes); ssIdleMin.value = minutes
-    }
-
-    override suspend fun setSsMode(mode: String) {
-        put("ss_mode", mode); ssMode.value = mode
-    }
+    override suspend fun setKeepScreenOn(on: Boolean) = setSetting("keep_screen_on", on.str())
+    override suspend fun setBrightness(value: Int) = setSetting("brightness", value.toString())
+    override suspend fun setViewMode(mode: ViewMode) =
+        setSetting("view_mode", mode.name.lowercase())
+    override suspend fun setSkin(name: String) = setSetting("skin", name)
+    override suspend fun setReminders(on: Boolean) = setSetting("reminders", on.str())
+    override suspend fun setScreensaver(on: Boolean) = setSetting("screensaver", on.str())
+    override suspend fun setSsInterval(seconds: Int) =
+        setSetting("ss_interval_s", seconds.toString())
+    override suspend fun setSsIdleMin(minutes: Int) = setSetting("ss_idle_min", minutes.toString())
+    override suspend fun setSsMode(mode: String) = setSetting("ss_mode", mode)
 
     // ---- display and localisation ------------------------------------------
 
-    override val fontScaleFlow: Flow<String> get() = fontScale.asStateFlow()
-    override val uiScaleFlow: Flow<String> get() = uiScale.asStateFlow()
-    override val languageFlow: Flow<String> get() = language.asStateFlow()
-    override val timezoneFlow: Flow<String> get() = timezone.asStateFlow()
-    override val clock24Flow: Flow<Boolean> get() = clock24.asStateFlow()
-    override val weekStartFlow: Flow<String> get() = weekStart.asStateFlow()
-    override val tempUnitFlow: Flow<String> get() = tempUnit.asStateFlow()
-    override val motionModeFlow: Flow<String> get() = motionMode.asStateFlow()
+    override val fontScaleFlow: Flow<String> get() = decode("font_scale", { it }, "1.0")
+    override val uiScaleFlow: Flow<String> get() = decode("ui_scale", { it }, "1.0")
+    override val languageFlow: Flow<String> get() = decode("language", { it }, "")
+    override val timezoneFlow: Flow<String> get() = decode("timezone", { it }, "")
+    override val clock24Flow: Flow<Boolean> get() = decode("clock_24", String::toBoolean, true)
+    override val weekStartFlow: Flow<String> get() = decode("week_start", { it }, "")
+    override val tempUnitFlow: Flow<String> get() = decode("temp_unit", { it }, "C")
+    override val motionModeFlow: Flow<String> get() = decode("motion", { it }, "")
 
-    override suspend fun setFontScale(scale: String) {
-        put("font_scale", scale); fontScale.value = scale
-    }
+    override suspend fun setFontScale(scale: String) = setSetting("font_scale", scale)
+    override suspend fun setUiScale(scale: String) = setSetting("ui_scale", scale)
+    override suspend fun setLanguage(tag: String) = setSetting("language", tag)
+    override suspend fun setTimezone(zoneId: String) = setSetting("timezone", zoneId)
+    override suspend fun setClock24(on: Boolean) = setSetting("clock_24", on.str())
+    override suspend fun setWeekStart(day: String) = setSetting("week_start", day)
+    override suspend fun setTempUnit(unit: String) = setSetting("temp_unit", unit)
+    override suspend fun setMotionMode(mode: String) = setSetting("motion", mode)
 
-    override suspend fun setUiScale(scale: String) {
-        put("ui_scale", scale); uiScale.value = scale
-    }
+    override val edgeInsetsFlow: Flow<List<Int>> =
+        settingsFlow.map { EdgeInsetCodec.decode(it["edge_insets"] ?: "") }
 
-    override suspend fun setLanguage(tag: String) {
-        put("language", tag); language.value = tag
-    }
+    override suspend fun setEdgeInsets(insets: List<Int>) =
+        setSetting("edge_insets", EdgeInsetCodec.encode(insets) ?: "")
 
-    override suspend fun setTimezone(zoneId: String) {
-        put("timezone", zoneId); timezone.value = zoneId
-    }
-
-    override suspend fun setClock24(on: Boolean) {
-        put("clock_24", on); clock24.value = on
-    }
-
-    override suspend fun setWeekStart(day: String) {
-        put("week_start", day); weekStart.value = day
-    }
-
-    override suspend fun setTempUnit(unit: String) {
-        put("temp_unit", unit); tempUnit.value = unit
-    }
-
-    override suspend fun setMotionMode(mode: String) {
-        put("motion", mode); motionMode.value = mode
-    }
-
-    override val edgeInsetsFlow: Flow<List<Int>> get() = edgeInsets.asStateFlow()
-
-    override suspend fun setEdgeInsets(insets: List<Int>) {
-        // Empty clears the key rather than writing a sentinel, so an
-        // unconfigured wall has no stored value at all.
-        put("edge_insets", EdgeInsetCodec.encode(insets))
-        edgeInsets.value = insets
-    }
+    private fun Boolean.str() = if (this) "true" else "false"
 
     // ---- message board ------------------------------------------------------
 

@@ -7,6 +7,7 @@ import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.PairedController
+import com.monthbird.app.hub.settings.SettingsCatalog
 import kotlinx.coroutines.flow.Flow
 
 /** Wall display view mode; every value here is also settable over the LAN protocol. */
@@ -73,6 +74,26 @@ interface HubStore {
     suspend fun rotatePairingSecret(): String
 
     // ---- wall settings ------------------------------------------------------
+
+    /**
+     * The generic setting surface: every id in
+     * [com.monthbird.app.hub.settings.SettingsCatalog], as a string.
+     *
+     * The typed accessors below are kept because many call sites already read
+     * them, but they are expressed *in terms of this* rather than being the
+     * source of truth. That is what stops the two backends from drifting again:
+     * there is one map keyed by catalog id, and a typed getter decodes it rather
+     * than being a fifth place the key name is written.
+     *
+     * A backend must return every catalog id, defaulted. A missing key is a bug,
+     * not "unset" — [com.monthbird.app.hub.settings.SettingsCatalog.defaults] is
+     * the list to seed from.
+     */
+    val settingsFlow: Flow<Map<String, String>>
+
+    /** Writes one catalog id. Validation is the route's job; this stores. */
+    suspend fun setSetting(id: String, value: String)
+
     val keepScreenOnFlow: Flow<Boolean>
     val brightnessFlow: Flow<Int>
     val viewModeFlow: Flow<ViewMode>

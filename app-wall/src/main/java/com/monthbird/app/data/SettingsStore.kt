@@ -1,6 +1,7 @@
 package com.monthbird.app.data
 
 import com.monthbird.app.hub.lan.ViewMode
+import com.monthbird.app.hub.settings.SettingsCatalog
 import com.monthbird.app.hub.model.CalendarNode
 import com.monthbird.app.hub.model.CalendarGrant
 import com.monthbird.app.hub.model.CalendarKind
@@ -396,6 +397,68 @@ class SettingsStore private constructor(private val context: Context) {
 
     val lastSyncFlow: Flow<Long> = context.dataStore.data.map { prefs ->
         prefs[KEY_LAST_SYNC] ?: 0L
+    }
+
+    // ---- the generic settings surface --------------------------------------
+    //
+    // Every catalog setting as one map, so a headless hub and this wall read the
+    // same names and no longer drift (the headless store shipped "ss_interval"
+    // while this one used "ss_interval_s", and a setting written through one
+    // host read back as its default on the other).
+    //
+    // No second copy and no migration file: the catalog ids were chosen to be
+    // exactly the preference names already in use, so the map is a projection of
+    // Preferences rather than a parallel store. That also means an install that
+    // predates this code needs nothing done to it.
+
+    private fun readCatalog(prefs: androidx.datastore.preferences.core.Preferences)
+        : Map<String, String> {
+        val out = HashMap<String, String>(SettingsCatalog.ALL.size)
+        for (def in SettingsCatalog.ALL) {
+            // One Preferences instance holds all three primitive kinds; reading
+            // by type through the same key name is what lets the catalog stay a
+            // table of ids rather than of key objects.
+            val value: String? = when (def.type) {
+                // Typed reads, because Preferences keys are typed: asking for an
+                // Int under a String key throws rather than returning null.
+                SettingsCatalog.Type.BOOL ->
+                    prefs[booleanPreferencesKey(def.id)]?.toString()
+                SettingsCatalog.Type.INT ->
+                    prefs[intPreferencesKey(def.id)]?.toString()
+                SettingsCatalog.Type.ENUM, SettingsCatalog.Type.STRING ->
+                    prefs[stringPreferencesKey(def.id)]
+            }
+            if (value != null && def.accepts(value)) out[def.id] = value
+        }
+        // Defaults fill anything absent, so a reader never has to decide what a
+        // missing key means.
+        SettingsCatalog.defaults.forEach { (id, v) -> out.putIfAbsent(id, v) }
+        return out
+    }
+
+    val settingsFlow: Flow<Map<String, String>> =
+        context.dataStore.data.map { readCatalog(it) }
+
+    /**
+     * Writes one catalog id under its own preference key.
+     *
+     * The type has to be recovered from the catalog, because Preferences stores
+     * typed keys: writing a Boolean under an Int key throws rather than storing
+     * something odd.
+     */
+    suspend fun setSetting(id: String, value: String) {
+        val def = SettingsCatalog.get(id) ?: return
+        if (!def.accepts(value)) return
+        context.dataStore.edit { prefs ->
+            when (def.type) {
+                SettingsCatalog.Type.BOOL ->
+                    prefs[booleanPreferencesKey(id)] = value.toBoolean()
+                SettingsCatalog.Type.INT ->
+                    value.toIntOrNull()?.let { prefs[intPreferencesKey(id)] = it }
+                SettingsCatalog.Type.ENUM, SettingsCatalog.Type.STRING ->
+                    prefs[stringPreferencesKey(id)] = value
+            }
+        }
     }
 
     /** Screen brightness percent [MIN_BRIGHTNESS, MAX_BRIGHTNESS]; applied to the window. */

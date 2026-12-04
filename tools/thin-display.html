@@ -248,7 +248,19 @@ async function fetchFrame() {
     }
   } catch (e) {
     setState("失败", "var(--err)");
+    // "Failed to fetch" is what every network-layer failure looks like from
+    // script — unreachable host, hub not running, CORS rejection, or a page
+    // opened over file:// that the browser refuses to cross to http://. The
+    // browser deliberately withholds the distinction, so the page has to guess
+    // out loud rather than leave the user with four words that mean nothing.
     log(String(e.message || e), "err");
+    log(
+      "可能原因，按概率从高到低：\n" +
+      "  1. 墙上没在跑绑定（应用被杀掉或还在角色选择页）——先在设备上确认日历已经显示\n" +
+      "  2. hub 地址/端口不对，或手机与 PC 不在同一网段\n" +
+      "  3. 页面是 file:// 打开，浏览器拒绝了跨源请求——可在该目录起一个静态服务器再访问\n" +
+      "  4. CORS 头缺失——用 curl 直接打 /render 看有没有 Access-Control-Allow-Origin",
+      "warn");
   } finally {
     busy = false;
     $("refresh").disabled = false;

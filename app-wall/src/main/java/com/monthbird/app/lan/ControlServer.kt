@@ -86,7 +86,17 @@ class ControlServer(
             result.body.inputStream(),
             result.body.size.toLong(),
         )
-        result.headers.forEach { (k, v) -> response.addHeader(k, v) }
+        result.headers.forEach { (k, v) ->
+            // NanoHTTPD already writes Content-Type and Content-Length from the
+            // arguments above. Adding the handler's copies produces duplicate
+            // headers on the wire, which is at best noise and at worst a reason
+            // for a strict client to reject the response.
+            if (!k.equals("Content-Type", ignoreCase = true) &&
+                !k.equals("Content-Length", ignoreCase = true)
+            ) {
+                response.addHeader(k, v)
+            }
+        }
         return response
     }
 

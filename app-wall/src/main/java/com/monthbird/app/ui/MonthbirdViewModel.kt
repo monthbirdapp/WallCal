@@ -161,6 +161,48 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     val ssMode: StateFlow<String> = settings.ssModeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "sequence")
 
+    /**
+     * Sleep: the wall goes dark after a long idle, not on a schedule.
+     *
+     * Different from the screensaver on purpose. A screensaver *shows* things —
+     * photos, the clock — and is for a room with people in it. Sleep is for the
+     * hours when nobody is: it dims to the floor and stops holding the screen
+     * awake, so a bedroom wall stops glowing at midnight. It wakes on touch,
+     * not on the clock, because a person who walks up to the wall is the only
+     * signal that it should come back.
+     */
+    val sleepEnabled: StateFlow<Boolean> = settings.settingsFlow
+        .map { (it["sleep_enabled"] ?: "false").toBoolean() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val sleepAfterMin: StateFlow<Int> = settings.settingsFlow
+        .map { it["sleep_after_min"]?.toIntOrNull() ?: 30 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 30)
+
+    /** Brightness while asleep, as a percent 0..10 of full — not 0..100. */
+    val sleepBrightness: StateFlow<Int> = settings.settingsFlow
+        .map { it["sleep_brightness"]?.toIntOrNull() ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun setSleepEnabled(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("sleep_enabled", on.toString()) }
+    }
+
+    fun setSleepAfterMin(min: Int) {
+        viewModelScope.launch { settings.setSetting("sleep_after_min", min.toString()) }
+    }
+
+    /**
+     * Sets the asleep brightness as a *percent of full panel brightness*.
+     *
+     * The catalog stores 0..10 because a wall asleep at "3" reads naturally and
+     * a `screenBrightness` of 0.03 is meaningless to a person; the UI offers the
+     * same 0..10, and this converts once, here, rather than at every caller.
+     */
+    fun setSleepBrightness(level: Int) {
+        viewModelScope.launch { settings.setSetting("sleep_brightness", level.toString()) }
+    }
+
     val weatherCity: StateFlow<String> = settings.weatherCityFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 

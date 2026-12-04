@@ -140,6 +140,12 @@
     <string name="city_name">城市名称</string>
 
     <!-- Photo screensaver -->
+    <string name="sleep_title">睡眠</string>
+    <string name="sleep_desc">长时间无人操作后熄暗</string>
+    <string name="sleep_after">熄暗延迟</string>
+    <string name="sleep_brightness">睡眠时亮度</string>
+    <string name="sleep_hint">睡眠会调低背光并释放常亮锁，屏幕会按系统超时自行熄灭。触摸任意位置即可唤醒。睡眠期间照常同步数据。</string>
+    <string name="sleep_disabled_hint">已关闭。挂墙设备保持正常亮度常亮。</string>
     <string name="screensaver_title">照片屏保</string>
     <string name="no_photos">还没有照片</string>
     <string name="choose_photos">选择照片</string>

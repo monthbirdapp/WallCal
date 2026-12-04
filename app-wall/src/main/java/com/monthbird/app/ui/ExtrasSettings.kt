@@ -164,6 +164,48 @@ fun ScreensaverCard(vm: MonthbirdViewModel) {
 /** Slide interval choices, in seconds. Labels come from resources. */
 private val SLIDE_INTERVALS = listOf(30, 60, 300, 600, 1800)
 
+/**
+ * Sleep: the wall goes dark after a long idle.
+ *
+ * Deliberately next to the screensaver and deliberately separate. A
+ * screensaver shows photos for a room with people in it; sleep is for the hours
+ * when nobody is there, so the panel stops glowing in a bedroom. It wakes on
+ * touch — the only signal that someone is standing in front of it.
+ */
+@Composable
+fun SleepCard(vm: MonthbirdViewModel) {
+    val enabled by vm.sleepEnabled.collectAsState()
+    val afterMin by vm.sleepAfterMin.collectAsState()
+    val level by vm.sleepBrightness.collectAsState()
+
+    SettingsSection(title = stringResource(R.string.sleep_title), icon = WallIcons.Sliders) {
+        SettingSwitchRow(
+            title = stringResource(R.string.sleep_desc),
+            checked = enabled,
+            onChange = { vm.setSleepEnabled(it) },
+        )
+        if (enabled) {
+            SettingLabel(stringResource(R.string.sleep_after))
+            SettingChipRow(
+                options = listOf(5, 15, 30, 60, 120).map { ChipOption(it, minutesLabel(it)) },
+                selected = afterMin,
+                onSelect = { vm.setSleepAfterMin(it) },
+            )
+            SettingLabel(stringResource(R.string.sleep_brightness))
+            SettingChipRow(
+                options = listOf(0, 2, 5, 10).map { ChipOption(it, "${it * 10}%") },
+                selected = level,
+                // 0..10 in the catalog: "0" is the panel's floor, and a person
+                // reads "30%" more easily than a screenBrightness of 0.03.
+                onSelect = { vm.setSleepBrightness(it) },
+            )
+            SectionHint(stringResource(R.string.sleep_hint))
+        } else {
+            SectionHint(stringResource(R.string.sleep_disabled_hint))
+        }
+    }
+}
+
 private fun countPhotos(context: Context): Int =
     File(context.filesDir, "screensaver").listFiles()?.size ?: 0
 

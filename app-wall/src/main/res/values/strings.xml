@@ -140,6 +140,12 @@
     <string name="city_name">City name</string>
 
     <!-- Photo screensaver -->
+    <string name="sleep_title">Sleep</string>
+    <string name="sleep_desc">Go dark after a long idle</string>
+    <string name="sleep_after">Go dark after</string>
+    <string name="sleep_brightness">Brightness while asleep</string>
+    <string name="sleep_hint">Sleep dims the panel and releases the screen-on lock, so the display turns off on its own. Touch anywhere to wake. The wall keeps syncing while asleep.</string>
+    <string name="sleep_disabled_hint">Off. The wall stays lit at its normal brightness.</string>
     <string name="screensaver_title">Photo screensaver</string>
     <string name="no_photos">No photos yet</string>
     <string name="choose_photos">Choose photos</string>

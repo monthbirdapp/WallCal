@@ -507,6 +507,53 @@ private fun WallRoleScreen(
         }
     }
 
+    // Sleep. Runs after the screensaver: a wall with the screensaver enabled
+    // stays on it until the (longer) sleep threshold, then goes dark. Kept as a
+    // separate effect rather than folded into the loop above because the two
+    // have different triggers and different exits — the screensaver exits on a
+    // touch and shows something, sleep exits on a touch and shows the calendar
+    // again at normal brightness.
+    val sleepEnabled by vm.sleepEnabled.collectAsState()
+    val sleepAfterMin by vm.sleepAfterMin.collectAsState()
+    val sleepLevel by vm.sleepBrightness.collectAsState()
+    var sleeping by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(sleepEnabled, sleepAfterMin, screen) {
+        if (!sleepEnabled || screen != "home") {
+            sleeping = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(5_000)
+            val idleMs = System.currentTimeMillis() - lastInteraction
+            if (idleMs >= sleepAfterMin * 60_000L) sleeping = true
+        }
+    }
+
+    // The dimming itself. Two things have to move together or sleep is a lie:
+    // `screenBrightness` lowers the backlight, and clearing
+    // FLAG_KEEP_SCREEN_ON is what lets the panel actually turn off on a device
+    // whose screen timeout is shorter than the wall's idle. Dimming alone on an
+    // LCD leaves the backlight at its floor, which is still a lit rectangle in a
+    // dark bedroom.
+    LaunchedEffect(sleeping, sleepLevel) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        if (sleeping) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            window.attributes = window.attributes.apply {
+                screenBrightness = sleepLevel / 100f
+            }
+        } else {
+            // Back to the wall's own brightness setting, not to full: the
+            // brightness effect above owns that value and a wake must not
+            // silently override a dimmed panel.
+            window.attributes = window.attributes.apply {
+                screenBrightness = brightness / 100f
+            }
+            if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     if (screensaverOn && screensaverShowing) {
         val weather = remember { com.monthbird.app.data.WeatherStore.get(context) }
         val prefs by vm.displayPrefs.collectAsState()
@@ -549,12 +596,23 @@ private fun WallRoleScreen(
                 },
                 enabled = screen != "home",
             )
-            // Any interaction on the home screen postpones the screensaver.
+            // Any interaction on the home screen postpones the screensaver and
+            // wakes the wall from sleep.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
-                        awaitPointerEvent()
+                        val event = awaitPointerEvent()
                         lastInteraction = System.currentTimeMillis()
+                        // The first touch after sleep is a wake, not a tap: it
+                        // must not also select a day or open a screen, because
+                        // the person touching a dark panel was reaching for the
+                        // light and cannot see what they hit. Consumed here, in
+                        // the Main pass, which reaches the parent before the
+                        // grid — so the same gesture cannot do both.
+                        if (sleeping) {
+                            sleeping = false
+                            event.changes.forEach { it.consume() }
+                        }
                     }
                 }
             }
@@ -654,7 +712,15 @@ private fun SettingsScreen(
                     DisplaySettings(vm)
                     RemindersSwitch(reminders) { vm.setReminders(it) }
                 }
-                "screensaver" -> ScreensaverCard(vm)
+                // Sleep shares this page with the screensaver: they are the two
+                // ways the wall goes quiet, they read as one question to a
+                // person ("what does it do when nobody is using it?"), and the
+                // order on the page is the order they fire in.
+                "screensaver" -> {
+                    ScreensaverCard(vm)
+                    Spacer(Modifier.height(Spacing.l))
+                    com.monthbird.app.ui.SleepCard(vm)
+                }
                 "message" -> MessagesSection(vm)
                 "weather" -> WeatherCard(vm)
                 "device" -> {

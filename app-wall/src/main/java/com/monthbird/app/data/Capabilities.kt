@@ -76,6 +76,50 @@ object Capabilities {
     fun hasSpeaker(context: Context): Boolean =
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUDIO_OUTPUT)
 
+    /**
+     * Whether the panel can vibrate at all.
+     *
+     * `FEATURE_AUDIO_OUTPUT` exists; there is no `FEATURE_VIBRATOR`. The only
+     * honest answer comes from the service, and a `null` vibrator is a real
+     * device state — a wall panel with no motor, which is most of them.
+     */
+    fun hasVibrator(context: Context): Boolean = runCatching {
+        val vm = context.getSystemService(Context.VIBRATOR_SERVICE)
+            as? android.os.Vibrator ?: return false
+        vm.hasVibrator()
+    }.getOrDefault(false)
+
+    /**
+     * The system's own touch-feedback switches.
+     *
+     * Three separate facts, and a feature that works "but not here" is almost
+     * always one of them:
+     *
+     *  - sound effects: `SoundEffectConstants` are played by a View, and the
+     *    framework itself suppresses them when this is off.
+     *  - haptic feedback: same, for `performHapticFeedback`.
+     *
+     * Asked of `Settings.System` because that is where the value lives on all
+     * the API levels in the matrix; `Settings.Secure` moved them in some
+     * builds and reading one name is not portable.
+     *
+     * Returns null when the setting cannot be read, which is different from
+     * "off": an unreadable system setting means we should not claim the wall is
+     * muted, only that we cannot tell.
+     */
+    fun systemTouchSound(context: Context): Boolean? = readBoolSetting(
+        context, android.provider.Settings.System.SOUND_EFFECTS_ENABLED,
+    )
+
+    fun systemHapticFeedback(context: Context): Boolean? = readBoolSetting(
+        context, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED,
+    )
+
+    private fun readBoolSetting(context: Context, name: String): Boolean? = runCatching {
+        android.provider.Settings.System.getInt(context.contentResolver, name)
+            ?.let { it != 0 }
+    }.getOrNull()
+
     fun hasBluetooth(context: Context): Boolean =
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
 
@@ -151,5 +195,7 @@ object Capabilities {
         "gravity_sensor" to hasGravitySensor(context),
         "h264_decoder" to hasH264Decoder(),
         "h264_hardware" to hasHardwareH264Decoder(),
+        "vibrator" to hasVibrator(context),
+        "system_touch_sound" to (systemTouchSound(context) ?: true),
     )
 }

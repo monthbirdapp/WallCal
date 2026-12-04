@@ -239,6 +239,14 @@
     <string name="capability_h264_hw">H.264 hardware decoder</string>
     <string name="capability_no_image_picker">This device has no image picker, so photos cannot be chosen here.</string>
     <string name="capability_no_document_picker">This device has no document picker, so photos cannot be chosen here.</string>
+    <string name="touch_feedback">Touch feedback</string>
+    <string name="tap_sound">Click sound</string>
+    <string name="tap_haptic">Vibration</string>
+    <string name="tap_sound_unsupported">This panel has no speaker, so a click sound cannot play here.</string>
+    <string name="tap_sound_muted_by_system">The wall is set to play a click, but system touch sounds are off in Android settings. This stays silent until they are turned back on.</string>
+    <string name="tap_haptic_unsupported">This panel has no vibration motor, so a tap cannot be felt here.</string>
+    <string name="tap_haptic_muted_by_system">The wall is set to vibrate, but haptic feedback is off in Android settings.</string>
+    <string name="tap_feedback_hint">Both are off by default: a wall that starts making noise in a room should be a decision, not a default.</string>
     <string name="device_section">Device</string>
     <string name="status_connected">Connected</string>
     <string name="via_lan">direct</string>

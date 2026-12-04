@@ -123,10 +123,26 @@ fun SettingSwitchRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     description: String? = null,
+    /**
+     * False when the hardware cannot do this at all.
+     *
+     * A disabled switch, not a hidden one: a control that disappears reads as a
+     * bug or a different build, and gives the person no way to learn that the
+     * feature exists but is impossible here. Callers say why in a hint; this
+     * only stops the tap.
+     */
+    enabled: Boolean = true,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                // Muted rather than greyed-out-by-alpha: the label still has to
+                // be readable, because reading why it is off is the point.
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (description != null) {
                 Text(
                     description,
@@ -135,7 +151,7 @@ fun SettingSwitchRow(
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

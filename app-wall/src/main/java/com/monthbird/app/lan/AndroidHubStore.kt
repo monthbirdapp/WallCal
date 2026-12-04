@@ -163,6 +163,23 @@ class AndroidHostInfo(private val context: Context) : com.monthbird.app.hub.lan.
     override val panelHeightDp: Int get() = context.resources.configuration.screenHeightDp
     override val defaultBrightness: Int = SettingsStore.DEFAULT_BRIGHTNESS
     override val bootTimeMillis: Long = System.currentTimeMillis()
+
+    /**
+     * Read live rather than captured: a panel can be muted, or a headset
+     * unplugged, between two `/status` calls. A cached answer would tell the
+     * phone the wall is fine while it is silently not.
+     *
+     * These are reads of the hardware and of a system setting. Neither asks for
+     * a permission, and both are cheap enough to answer per request.
+     */
+    override val hasSpeaker: Boolean
+        get() = com.monthbird.app.data.Capabilities.hasSpeaker(context)
+    override val hasVibrator: Boolean
+        get() = com.monthbird.app.data.Capabilities.hasVibrator(context)
+
+    /** "Cannot tell" reports as true, so a panel is never wrongly called mute. */
+    override val systemTouchSound: Boolean
+        get() = com.monthbird.app.data.Capabilities.systemTouchSound(context) ?: true
 }
 
 class AndroidMediaStore(private val context: Context) : MediaStore {

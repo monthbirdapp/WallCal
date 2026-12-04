@@ -329,6 +329,18 @@ message ReportedState {
   // Forced surface orientation. "auto" follows the panel's own sensor; a
   // number is for panels mounted sideways or with no accelerometer at all.
   string rotation = 19;
+  // Whether the panel has the hardware for touch feedback, reported separately
+  // from whether it is enabled. A phone must be able to grey out a switch that
+  // cannot work here instead of offering it and failing silently.
+  bool has_speaker = 20;
+  bool has_vibrator = 21;
+  bool tap_sound = 22;
+  int32 tap_volume = 23;
+  bool tap_haptic = 24;
+  // The system's own touch-sound setting, when the panel can see it. Sent so a
+  // controller can explain "on here, but muted by the system" rather than
+  // showing an enabled switch that does nothing.
+  bool system_touch_sound = 25;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -545,6 +557,11 @@ message DesiredSettings {
   optional int32 sleep_after_min = 12;
   optional int32 sleep_brightness = 13;
   optional string rotation = 14;
+  // Touch feedback. Off unless a panel opts in: a wall that starts beeping in
+  // a living room because of a default is a bug report, not a feature.
+  optional bool tap_sound = 15;
+  optional int32 tap_volume = 16;
+  optional bool tap_haptic = 17;
 }
 
 // Same shape as DisplayState, same optional semantics.

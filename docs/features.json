@@ -2144,6 +2144,63 @@
       "tests": [
         "manual: RK3566 lists image picker=yes, document picker=no; RK3326 lists both no and its photo button is disabled with a reason"
       ]
+    },
+    {
+      "id": "touch_feedback",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "点击音效与振动",
+        "en": "Tap sound and vibration"
+      },
+      "desc": {
+        "zh": "点选日期、翻月时给出声音与振动反馈。默认关闭，由面板自行开启。没有扬声器或马达的设备会禁用对应开关并说明原因；系统触摸音效被关掉时另给提示。",
+        "en": "A click and a short vibration confirm a tap on a day or a month change. Off by default; the panel opts in. A device without a speaker or motor disables that switch and says why, and a system-level mute gets its own message."
+      },
+      "code": [
+        "data/TouchFeedback.kt",
+        "data/Capabilities.kt",
+        "ui/FeedsScreen.kt",
+        "ui/SettingsComponents.kt"
+      ],
+      "protocol": [
+        "tap_sound",
+        "tap_volume",
+        "tap_haptic",
+        "has_speaker",
+        "has_vibrator",
+        "system_touch_sound"
+      ],
+      "strings": [
+        "touch_feedback",
+        "tap_sound",
+        "tap_haptic",
+        "tap_sound_unsupported",
+        "tap_sound_muted_by_system",
+        "tap_haptic_unsupported",
+        "tap_haptic_muted_by_system",
+        "tap_feedback_hint"
+      ],
+      "acceptance": [
+        "A tap on a day, the arrows or Today plays the click at the configured volume and vibrates when enabled.",
+        "Both are off until the panel turns them on; a fresh install is silent.",
+        "A device without a speaker or a motor shows the switch disabled with the reason, never hidden.",
+        "A panel enabled here but muted by the system says so instead of showing a switch that appears to do nothing.",
+        "The controller sees the wall capability and the current values, so it can grey out what cannot work."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: sound on -> 4 taps produce audio frames; sound off -> 0 frames (RK3326, dumpsys media.audio_flinger)",
+        "manual: RK3326 has no vibrator -> switch disabled with 该设备没有振动马达"
+      ]
     }
   ]
 }

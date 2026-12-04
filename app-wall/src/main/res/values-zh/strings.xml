@@ -239,6 +239,14 @@
     <string name="capability_h264_hw">H.264 硬件解码</string>
     <string name="capability_no_image_picker">该设备没有图片选择器，无法在这里选择照片。</string>
     <string name="capability_no_document_picker">该设备没有文档选择器，无法在这里选择照片。</string>
+    <string name="touch_feedback">触摸反馈</string>
+    <string name="tap_sound">点击音效</string>
+    <string name="tap_haptic">振动反馈</string>
+    <string name="tap_sound_unsupported">该设备没有扬声器，无法播放点击音效。</string>
+    <string name="tap_sound_muted_by_system">墙已开启点击音效，但系统的触摸音效被关掉了。请在系统设置中打开，否则这里会是静音。</string>
+    <string name="tap_haptic_unsupported">该设备没有振动马达，无法提供振动反馈。</string>
+    <string name="tap_haptic_muted_by_system">墙已开启振动，但系统的振动反馈被关掉了。</string>
+    <string name="tap_feedback_hint">两者默认关闭：挂墙设备在房间里发出声音，应该是用户的选择，而不是默认行为。</string>
     <string name="device_section">设备</string>
     <string name="status_connected">已连接</string>
     <string name="via_lan">直连</string>

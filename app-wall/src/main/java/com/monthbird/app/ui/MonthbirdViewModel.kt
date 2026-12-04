@@ -188,6 +188,74 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("sleep_enabled", on.toString()) }
     }
 
+    // ---- touch feedback -----------------------------------------------------
+
+    /**
+     * Sound and haptic on a tap.
+     *
+     * Off by default and opt-in per panel: these make noise in a room, and a
+     * wall should not decide that on the household's behalf.
+     *
+     * The three settings and the hardware capability are deliberately separate.
+     * A panel with no speaker is a disabled control; a panel whose system touch
+     * sounds are off is an enabled control with a hint. Merging them into one
+     * grey state is how a user ends up with a switch that is on and nothing
+     * happening, with no way to learn why.
+     */
+    val tapSound: StateFlow<Boolean> = settings.settingsFlow
+        .map { (it["tap_sound"] ?: "false").toBoolean() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val tapVolume: StateFlow<Int> = settings.settingsFlow
+        .map { it["tap_volume"]?.toIntOrNull()?.coerceIn(0, 100) ?: 60 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 60)
+
+    val tapHaptic: StateFlow<Boolean> = settings.settingsFlow
+        .map { (it["tap_haptic"] ?: "false").toBoolean() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /**
+     * The player, kept here rather than in the composable.
+     *
+     * A `SoundPool` recreated on every recomposition would re-decode the clip
+     * and leak an audio session each time. The ViewModel outlives the
+     * composition, which is exactly the lifetime this needs.
+     */
+    private val feedback = com.monthbird.app.data.TouchFeedback(app)
+
+    init {
+        // One collector drives the player; the UI reads the flows directly.
+        // `WhileSubscribed` would stop this when the wall screen is backgrounded
+        // and then a tap on the way back would be silent, so this one is eager.
+        viewModelScope.launch {
+            settings.settingsFlow.collect { values ->
+                feedback.soundEnabled = (values["tap_sound"] ?: "false").toBoolean()
+                feedback.volumePercent = values["tap_volume"]?.toIntOrNull() ?: 60
+                feedback.hapticEnabled = (values["tap_haptic"] ?: "false").toBoolean()
+            }
+        }
+        feedback.prepare()
+    }
+
+    /** Called on every registered tap; a no-op when both switches are off. */
+    fun touchFeedback() = feedback.tick()
+
+    /** True when the clip decoded; false means the settings page should say so. */
+    val touchSoundAvailable: Boolean get() = feedback.soundAvailable
+
+    fun setTapSound(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("tap_sound", on.toString()) }
+    }
+
+    fun setTapVolume(percent: Int) {
+        viewModelScope.launch { settings.setSetting("tap_volume", percent.toString()) }
+    }
+
+    fun setTapHaptic(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("tap_haptic", on.toString()) }
+    }
+
+
     fun setSleepAfterMin(min: Int) {
         viewModelScope.launch { settings.setSetting("sleep_after_min", min.toString()) }
     }
@@ -413,6 +481,10 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
      * 1st makes the agenda look like the swipe also picked a date.
      */
     private fun moveMonth(delta: Long) {
+        // Every path that flips a month comes through here — the controls, the
+        // grid's own fling, the phone's remote tap — so this is where the
+        // feedback belongs rather than at each caller.
+        feedback.tick()
         PerfTrace.start("month-switch")
         PerfTrace.start("month-load")
         val target = month.value.plusMonths(delta)
@@ -423,6 +495,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun goToday() {
+        feedback.tick()
         _month.value = YearMonth.now()
         _selectedDay.value = LocalDate.now()
         rememberPosition()
@@ -476,6 +549,9 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun select(day: LocalDate) {
+        // Tapping the day that is already selected still counts: the user is
+        // asking "did that register?", and silence is the wrong answer.
+        feedback.tick()
         _selectedDay.value = day
         rememberPosition()
     }

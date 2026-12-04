@@ -340,7 +340,90 @@ fun DeviceSection(vm: MonthbirdViewModel) {
         // grey row is how a user ends up hunting for a setting that does not
         // exist.
         CapabilityList()
+
+        TouchFeedbackSettings(vm)
     }
+}
+
+/**
+ * Sound and haptic feedback on a tap.
+ *
+ * The interesting case is not on/off, it is the third state: enabled here but
+ * muted by Android. That is the one that makes a working feature look broken,
+ * so it gets its own line of explanation rather than being folded into the
+ * switch. Same for hardware that is not there at all — the switch is disabled,
+ * never hidden, because a vanishing control reads as a bug.
+ */
+@Composable
+private fun TouchFeedbackSettings(vm: MonthbirdViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val soundOn by vm.tapSound.collectAsState()
+    val volume by vm.tapVolume.collectAsState()
+    val hapticOn by vm.tapHaptic.collectAsState()
+
+    // Asked once per composition: neither the hardware nor the system's mute is
+    // going to change while this page is open.
+    val hasSpeaker = remember(context) { com.monthbird.app.data.Capabilities.hasSpeaker(context) }
+    val hasVibrator = remember(context) { com.monthbird.app.data.Capabilities.hasVibrator(context) }
+    val systemSound = remember(context) {
+        com.monthbird.app.data.Capabilities.systemTouchSound(context)
+    }
+    val systemHaptic = remember(context) {
+        com.monthbird.app.data.Capabilities.systemHapticFeedback(context)
+    }
+
+    SettingLabel(stringResource(R.string.touch_feedback))
+
+    SettingSwitchRow(
+        title = stringResource(R.string.tap_sound),
+        checked = soundOn,
+        // A device with no speaker gets a disabled switch; the reason is the
+        // hint below, not a toast that disappears.
+        enabled = hasSpeaker,
+        onChange = {
+            vm.setTapSound(it)
+            // Audition it. Turning on a sound control that makes no sound until
+            // the next unrelated tap is how someone concludes it did not work.
+            if (it) vm.touchFeedback()
+        },
+    )
+    if (soundOn && hasSpeaker) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Slider(
+                value = volume.toFloat(),
+                onValueChange = { vm.setTapVolume(it.toInt()) },
+                valueRange = 0f..100f,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "$volume%",
+                modifier = Modifier.width(48.dp),
+                textAlign = TextAlign.End,
+            )
+        }
+        // Volume changes are worth hearing at the level being set.
+        androidx.compose.runtime.LaunchedEffect(volume) { vm.touchFeedback() }
+    }
+    when {
+        !hasSpeaker -> SectionHint(stringResource(R.string.tap_sound_unsupported))
+        systemSound == false -> SectionHint(stringResource(R.string.tap_sound_muted_by_system))
+    }
+
+    SettingSwitchRow(
+        title = stringResource(R.string.tap_haptic),
+        checked = hapticOn,
+        enabled = hasVibrator,
+        onChange = {
+            vm.setTapHaptic(it)
+            if (it) vm.touchFeedback()
+        },
+    )
+    when {
+        !hasVibrator -> SectionHint(stringResource(R.string.tap_haptic_unsupported))
+        systemHaptic == false -> SectionHint(stringResource(R.string.tap_haptic_muted_by_system))
+    }
+
+    SectionHint(stringResource(R.string.tap_feedback_hint))
 }
 
 /**

@@ -161,6 +161,13 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
             .setDisplay(displayBuilder)
             .setLastSync(suspended.lastSync)
             .setUptimeMs(System.currentTimeMillis() - ctx.host.bootTimeMillis)
+            // Capability, not preference. A controller greys out the switch on
+            // this, and the wall cannot report it out of the settings map
+            // because it is not a setting. The system's own mute is a third
+            // state, reported so "on here but muted by Android" is explainable.
+            .setHasSpeaker(ctx.host.hasSpeaker)
+            .setHasVibrator(ctx.host.hasVibrator)
+            .setSystemTouchSound(ctx.host.systemTouchSound)
 
         runBlocking { ctx.feeds.feedsFlow.first() }
             .filter { it in manageableUrls }

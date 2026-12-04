@@ -167,6 +167,22 @@ object SettingsCatalog {
         // no accelerometer, or one mounted sideways, `auto` is wrong.
         Def("rotation", ENUM, "auto", allowed = ROTATIONS),
 
+        // ---- touch feedback --------------------------------------------------
+        // A wall is read from across a room: a touch whose effect is a small,
+        // distant change reads as "it didn't register". Sound and a short
+        // vibration answer that without requiring the user to look.
+        //
+        // Off by default. These turn on a speaker in a shared space, and no
+        // product should start making noise in someone's living room because a
+        // default was convenient — the panel opts in.
+        //
+        // Whether the hardware *can* do it, and whether the system is currently
+        // muted, are two other questions that must not be folded in here: see
+        // Capabilities (exists at all) and the settings UI (user's choice).
+        Def("tap_sound", BOOL, "false"),
+        Def("tap_volume", INT, "60", range = 0..100),
+        Def("tap_haptic", BOOL, "false"),
+
         // ---- remembered state ------------------------------------------------
         // Written by the wall, never by a controller: these are "where I was",
         // not "how to behave". They ride the same path so a restart restores

@@ -189,4 +189,28 @@ interface HostInfo {
     val defaultBrightness: Int
     /** Process start, so the phone can show uptime instead of guessing. */
     val bootTimeMillis: Long
+
+    /**
+     * Hardware capability, asked of the host rather than stored as a setting.
+     *
+     * A controller must be able to grey out a switch that cannot work on this
+     * panel. That is a different question from whether it is turned on, and
+     * different again from whether the system is currently muting it, so the
+     * three travel separately: capability here, choice in the settings map, and
+     * the system's own state in [systemTouchSound].
+     *
+     * Defaulted to true so a host that has not implemented them — a container,
+     * a thin test harness — keeps reporting what it always did rather than
+     * suddenly claiming every panel is mute.
+     */
+    val hasSpeaker: Boolean get() = true
+    val hasVibrator: Boolean get() = true
+
+    /**
+     * The system's own touch-sound switch, when the host can see it.
+     *
+     * "Enabled here, muted by the system" is the state that makes a working
+     * feature look broken, and it is invisible unless the wall reports it.
+     */
+    val systemTouchSound: Boolean get() = true
 }

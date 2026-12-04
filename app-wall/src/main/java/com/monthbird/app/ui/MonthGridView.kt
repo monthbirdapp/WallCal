@@ -105,31 +105,26 @@ class MonthGridView(context: Context) : View(context), RegionSource {
 
     private var model: Model? = null
 
-    /** Cell geometry, shared by onDraw, hit-testing and the a11y node bounds. */
-    private data class Metrics(
-        val cellW: Float,
-        val cellH: Float,
-        val gridTop: Float,
-        val usedRows: Int,
-    )
-
-    private fun metrics(): Metrics? {
+    /**
+     * Cell geometry, delegated to [MonthGridLayout].
+     *
+     * The arithmetic used to live here, which meant it could only be checked by
+     * looking at a screen. It now lives in `:hub` as a pure function with its
+     * own tests, and every renderer — this View, the headless rasteriser, a
+     * firmware — consumes the same numbers. This class keeps only what needs a
+     * `Canvas`.
+     */
+    private fun metrics(): com.monthbird.app.hub.render.MonthGridLayout.Metrics? {
         val m = model ?: return null
-        if (width <= 0 || height <= 0) return null
-        val daysInMonth = m.month.lengthOfMonth()
-        val usedRows = (m.leadingBlanks + daysInMonth + COLS - 1) / COLS
-        if (usedRows <= 0) return null
-        // Fixed six-row pitch: 5-row months grow at most 12% (no glyph jumps).
-        val pitch = height.toFloat() / ROWS_TOTAL
-        val cellH = min(height.toFloat() / usedRows, pitch * 1.12f)
-        val contentH = usedRows * cellH
-        return Metrics(
-            cellW = width.toFloat() / COLS,
-            cellH = cellH,
-            // Centre the block when a month uses five of six rows, so the
-            // leftover reads as margin instead of a missing week.
-            gridTop = if (usedRows < ROWS_TOTAL) (height - contentH) / 2f else 0f,
-            usedRows = usedRows,
+        val density = resources.displayMetrics.density
+        return com.monthbird.app.hub.render.MonthGridLayout.measure(
+            widthPx = width,
+            heightPx = height,
+            leadingBlanks = m.leadingBlanks,
+            daysInMonth = m.month.lengthOfMonth(),
+            densityPx = density,
+            uiScale = m.uiScale,
+            fontScale = m.fontScale,
         )
     }
 
@@ -319,15 +314,14 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         val cellW = met.cellW
         val cellH = met.cellH
         val gridTop = met.gridTop
-        // Size in density-independent pixels, not as a screen fraction: a
-        // 1920x1080 TV must not shrink the day number to 13sp.
-        val textSize = min(cellH * 0.24f, cellW * 0.30f)
-            .coerceAtLeast(18f * density * m.fontScale)
-            .coerceAtMost(cellW * 0.40f)
+        // Every size below comes from MonthGridLayout: an AWT rasteriser or a
+        // firmware reads the same fields, so a change here cannot leave them
+        // behind.
+        val textSize = met.dayTextPx
         textPaint.textSize = textSize
-        val dotRadius = (textSize * 0.075f).coerceAtLeast(2.4f)
-        val selRadius = textSize * 0.95f
-        val ringRadius = textSize * 0.88f
+        val dotRadius = met.dotRadius
+        val selRadius = met.selectedRadius
+        val ringRadius = met.todayRingRadius
         ringPaint.strokeWidth = (textSize * 0.045f).coerceAtLeast(1.5f)
 
         for (row in 0 until usedRows) {
@@ -381,8 +375,8 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 // gives way when the cell is short, never the glyph size.
                 val events = m.events[day]
                 if (m.showTitles && !events.isNullOrEmpty()) {
-                    val lineSize = (textSize * 0.62f).coerceAtLeast(11f * density * m.fontScale)
-                    val lineH = lineSize * 1.15f
+                    val lineSize = met.lineTextPx
+                    val lineH = lineSize * com.monthbird.app.hub.render.MonthGridLayout.LINE_SPACING
                     val left = col * cellW + cellW * 0.08f
                     val dotR = (lineSize * 0.22f).coerceAtLeast(1.8f)
                     val available = cellW * 0.84f - dotR * 4f
@@ -391,8 +385,8 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                     val firstLineY = numberCy + textSize * 0.62f + lineH
                     // Baselines that fit below the day number (inclusive of
                     // the first one), capped at three per DESIGN §5.
-                    val linesFit = (1 + (gridTop + (row + 1) * cellH - lineSize * 0.4f - firstLineY) / lineH)
-                        .toInt().coerceIn(0, 3)
+                    val linesFit = com.monthbird.app.hub.render.MonthGridLayout
+                        .linesThatFit(met, row)
                     // Overflow goes to a small "+N" badge at the cell's top
                     // right, so all fitted lines stay available for titles.
                     val shownCount = min(events.size, linesFit)

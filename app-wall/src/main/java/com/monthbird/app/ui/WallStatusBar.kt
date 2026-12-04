@@ -169,8 +169,10 @@ fun WallStatusBar(
             ) {
                 ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu)
                 Spacer(Modifier.weight(1f))
-                NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
-                NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
+                if (viewMode != ViewMode.TABLE) {
+                    NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
+                    NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
+                }
             }
             Hairline()
             return
@@ -200,7 +202,15 @@ fun WallStatusBar(
             ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu)
             Spacer(Modifier.width(Spacing.s))
 
-            NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
+            // A table has no dates: paging a week or a month makes no sense on
+            // content the household typed in, and a title saying "11/29 – 12/5"
+            // above a timetable promises that it does.
+            if (viewMode != ViewMode.TABLE) {
+                NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
+            }
+            if (viewMode == ViewMode.TABLE) {
+                Spacer(Modifier.weight(1f))
+            } else {
             Text(
                 title,
                 style = if (compact) MaterialTheme.typography.titleSmall
@@ -212,6 +222,7 @@ fun WallStatusBar(
                 modifier = Modifier.widthIn(min = if (compact) 84.dp else 132.dp),
             )
             NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
+            }
 
             // Fixed slot: without a city the bar must not collapse and pull
             // the mode switch and icons sideways. Not worth the width on a phone.

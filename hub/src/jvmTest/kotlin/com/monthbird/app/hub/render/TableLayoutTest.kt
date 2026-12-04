@@ -74,6 +74,24 @@ class TableLayoutTest {
     }
 
     @Test
+    fun `eight rows on a short panel keep a readable row instead of squeezing`() {
+        // 320 px, 8 rows: dividing the height would give ~34 px per row before
+        // the header, which is fine; at 14 rows it gave 19 px and the row
+        // labels stacked into unreadable half-glyphs.
+        val m = frame(heightPx = 200, rows = 14, cols = 7, densityPx = 1f)!!
+        assertTrue(m.cellH >= TableLayout.ROW_MIN_DP, "cellH=${m.cellH}")
+        // And the table is taller than its canvas, which is what tells the
+        // View to scroll rather than the layout to squash.
+        assertTrue(m.totalH > 200f, "totalH=${m.totalH}")
+    }
+
+    @Test
+    fun `a table that fits is never inflated past the canvas`() {
+        val m = frame(heightPx = 800, rows = 8, densityPx = 1f)!!
+        assertTrue(m.totalH <= 800.01f, "totalH=${m.totalH}")
+    }
+
+    @Test
     fun `many rows keep the data readable instead of shrinking the header`() {
         // Fourteen rows on a short panel: the header gives way to the data.
         val m = frame(heightPx = 320, rows = 14, densityPx = 1f)!!

@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.monthbird.app.ics.Occurrence
 import com.monthbird.app.ui.theme.GridPalette
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -107,7 +108,18 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         val minRowH = com.monthbird.app.ui.theme.Touch.minTargetPx(
             resources.displayMetrics.density, m.uiScale,
         )
-        val rowH = (44f * density).coerceAtLeast(minRowH)
+        // Row height: the comfortable 44 dp, floored by the touch target —
+        // *unless* that floor would leave no row at all.
+        //
+        // A short panel gives this list ~190 px. At 240 dpi the 48 dp floor is
+        // 144 px, so `height / rowH` was 1, `needsMore` was true, and the
+        // "one row is reserved for +N" rule left zero rows: the wall drew a
+        // header and "+3" with the three events invisible. A list that refuses
+        // to draw anything is worse than a slightly tight row, so the floor
+        // yields to "at least two rows fit" when the slot is too short for it.
+        val floorRowH = (44f * density).coerceAtLeast(minRowH)
+        val fitsTwo = height / 2f
+        val rowH = if (floorRowH * 2f > height) maxOf(fitsTwo, 32f * density) else floorRowH
         val fit = (height / rowH).toInt().coerceAtLeast(1)
         return Triple(textSize, rowH, fit)
     }

@@ -1,5 +1,6 @@
 package com.monthbird.app.hub.render
 
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -40,6 +41,18 @@ object TableLayout {
     const val TEXT_OF_CELL = 0.26f
     const val TEXT_MIN_DP = 12f
     const val TEXT_MAX_OF_WIDTH = 0.34f
+
+    /**
+     * The shortest a data row may be, regardless of how many rows there are.
+     *
+     * Filling the height by dividing it among the rows is right until the
+     * answer is "19 px per row": eight periods on a 320 dp panel gave each row
+     * less than one line of text, and the row labels stacked into an
+     * unreadable column of half-glyphs. Below this floor the table keeps its
+     * rows readable and scrolls instead — the View already supports that, and
+     * a timetable you can scroll is a timetable; one you cannot read is not.
+     */
+    const val ROW_MIN_DP = 30f
 
     /**
      * Padding inside a cell, as a fraction of the cell's smaller side.
@@ -180,7 +193,11 @@ object TableLayout {
         // what is left after it. Solving for cellH directly keeps the header at
         // its fraction rather than taking a slice off each row.
         val headerFactor = HEADER_ROW_OF_CELL
-        val bodyH = height / (rows + headerFactor)
+        // The height the table wants, which may exceed the canvas. Callers
+        // distinguish the two with `totalH > heightPx` and scroll.
+        val minCellH = ROW_MIN_DP * density * fontScale
+        val tallestFit = height / (rows + headerFactor)
+        val bodyH = maxOf(tallestFit, minCellH)
         var cellH = bodyH
         var headerH = bodyH * headerFactor
         // A 12-row table on a short panel would give rows below the header
@@ -188,7 +205,7 @@ object TableLayout {
         // is what someone put there.
         if (headerH < HEADER_ROW_MIN_DP * density * fontScale) {
             headerH = HEADER_ROW_MIN_DP * density * fontScale
-            cellH = ((height - headerH) / rows).coerceAtLeast(1f)
+            cellH = maxOf((height - headerH) / rows, minCellH).coerceAtLeast(1f)
         }
 
         val textPx = min(cellH * TEXT_OF_CELL, cellW * TEXT_OF_CELL)

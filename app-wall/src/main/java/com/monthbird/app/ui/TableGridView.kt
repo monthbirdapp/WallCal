@@ -258,6 +258,13 @@ class TableGridView(context: Context) : View(context), RegionSource {
         // of the table is the top of the content.
         val sy = if (maxScroll(met) > 0f) 0f else TableLayout.verticalOffset(met, height)
         canvas.save()
+        // Clip to the View. A table taller than its slot scrolls (see
+        // maxScroll), but a View measured smaller than its minimum row height —
+        // which is what a 320 dp panel does to an eight-period timetable —
+        // would otherwise paint over the size controls below it. The clip is
+        // the View's own bounds, so it cannot hide anything a scroll could
+        // reach.
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         canvas.translate(sx, sy - scroll)
 
         // Header row tint, drawn under everything: the weekday strip of a
@@ -387,8 +394,12 @@ class TableGridView(context: Context) : View(context), RegionSource {
             val text = TextUtils.ellipsize(
                 m.emptyText, textPaint, width * 0.7f, TextUtils.TruncateAt.END
             )
+            // Centred in the *visible* slot, not in the whole table: an empty
+            // 8-row timetable scrolls, and a note pinned to the table's middle
+            // scrolled away with it, so the part of the grid on screen looked
+            // like an empty table with no explanation.
             val cx = met.gridLeft + met.cellW * met.cols / 2f
-            val cy = met.gridTop + met.cellH * met.rows / 2f
+            val cy = scroll + height / 2f
             val halfW = textPaint.measureText(text.toString()) / 2f + met.textPx
             val halfH = met.textPx * 0.9f
             fillPaint.color = palette.paper

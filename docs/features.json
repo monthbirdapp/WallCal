@@ -1276,7 +1276,7 @@
         "app-wall/src/test/java/com/monthbird/app/ui/theme/TouchTargetTest.kt",
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/lan/EdgeInsetCodecTest.kt",
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/host/HeadlessHubTest.kt",
-        "manual: measure the inset against the shell on the reference frame"
+        "manual: verified on RK3326 - stepping the left edge to 32 dp moves the whole page and reveals reset; reset restores it and hides the control"
       ]
     },
     {
@@ -1318,7 +1318,7 @@
       },
       "tests": [
         "app-wall/src/test/java/com/monthbird/app/ui/RegionGeometryTest.kt",
-        "manual: press and slide off each surface on the reference panel"
+        "manual: verified on RK3326 - a long press on a month cell darkens only that cell; a long press on a settings-index row darkens only that row with its rounded corners"
       ]
     },
     {

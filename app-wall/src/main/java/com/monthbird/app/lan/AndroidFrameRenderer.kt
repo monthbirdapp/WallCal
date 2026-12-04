@@ -1,12 +1,16 @@
 package com.monthbird.app.lan
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import com.monthbird.app.hub.render.FrameOutcome
 import com.monthbird.app.hub.render.FrameRenderer
+import com.monthbird.app.hub.render.PaletteQuantizer
+import com.monthbird.app.hub.render.Palettes
 import com.monthbird.app.hub.render.RenderFailure
 import com.monthbird.app.hub.render.RenderedFrame
+import com.monthbird.app.hub.render.RleEncoder
 import com.monthbird.app.ui.MonthGridView
 import com.monthbird.app.ui.MonthModelBuilder
 import com.monthbird.app.ui.OffscreenRender
@@ -40,7 +44,7 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
 
     private val main = Handler(Looper.getMainLooper())
 
-    override val formats: Set<String> = setOf("png")
+    override val formats: Set<String> = setOf("png", "rle")
 
     /**
      * The panel this device is rendering for.
@@ -52,8 +56,16 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
     override val defaultSize: Pair<Int, Int>?
         get() = context.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
 
-    /** Colour output only for now; palette quantisation is a separate step. */
-    override fun supports(palette: String?): Boolean = palette == null
+    /**
+     * Discrete-pigment palettes are supported; `null` means "leave the colours
+     * alone" for CFA and true-pigment panels.
+     *
+     * Anything not in [Palettes.BY_ID] is refused rather than approximated: a
+     * typo in a palette name that silently produced a mono image would be blamed
+     * on the panel.
+     */
+    override fun supports(palette: String?): Boolean =
+        palette == null || Palettes.BY_ID.containsKey(palette.lowercase())
 
     override fun render(
         widthPx: Int,
@@ -61,34 +73,65 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
         palette: String?,
         format: String,
     ): FrameOutcome {
-        if (format != "png") {
-            return FrameOutcome.Failed(RenderFailure.BadRequest("format '$format' is not PNG"))
+        val colors = palette?.let { Palettes.BY_ID[it.lowercase()] }
+        if (format !in formats) {
+            return FrameOutcome.Failed(
+                RenderFailure.BadRequest("format '$format' is not supported")
+            )
         }
         val snapshot = WallSnapshot.current
             ?: return FrameOutcome.Failed(
                 RenderFailure.Unavailable("the wall has not drawn a frame yet")
             )
+        // Remember the space this frame is in, so a following /tap resolves
+        // against the same geometry the client measured its coordinates on.
+        WallSnapshot.lastRenderSize = widthPx to heightPx
 
-        // Do the View work on the main thread and hand back the encoded bytes.
+        // Do the View work on the main thread. Quantisation and encoding happen
+        // on the same thread because they need the pixels, which are only valid
+        // before the bitmap is recycled.
         var failure: RenderFailure? = null
         var bytes: ByteArray? = null
+        var contentType = "image/png"
         val latch = CountDownLatch(1)
         val posted = main.post {
+            var bitmap: Bitmap? = null
             try {
                 val view = MonthGridView(context).apply {
                     setPalette(snapshot.palette)
                     setModel(snapshot.model)
                 }
-                val bitmap = OffscreenRender.toBitmap(view, widthPx, heightPx)
-                if (bitmap == null) {
+                bitmap = OffscreenRender.toBitmap(view, widthPx, heightPx)
+                val frame = bitmap
+                if (frame == null) {
                     failure = RenderFailure.BadRequest("cannot render ${widthPx}x$heightPx")
                 } else {
-                    bytes = OffscreenRender.png(bitmap)
-                    bitmap.recycle()
+                    val pixels = IntArray(widthPx * heightPx)
+                    frame.getPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
+                    when {
+                        // Indexed output: quantise first, then pick a container.
+                        colors != null -> {
+                            val indices = PaletteQuantizer.quantize(
+                                pixels, widthPx, heightPx, colors,
+                            )
+                            if (format == "rle") {
+                                bytes = RleEncoder.encode(indices, widthPx, heightPx, colors)
+                                contentType = "application/vnd.monthbird.rle"
+                            } else {
+                                bytes = indexedPng(indices, widthPx, heightPx, colors)
+                                contentType = "image/png"
+                            }
+                        }
+                        else -> {
+                            bytes = OffscreenRender.png(frame)
+                            contentType = "image/png"
+                        }
+                    }
                 }
             } catch (t: Throwable) {
                 failure = RenderFailure.Unavailable(t.message ?: "render failed")
             } finally {
+                bitmap?.recycle()
                 latch.countDown()
             }
         }
@@ -108,11 +151,33 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
         return FrameOutcome.Ok(
             RenderedFrame(
                 bytes = out,
-                contentType = "image/png",
-                // The snapshot's own key plus the sizes: a remote panel asking
-                // for 800x480 must not receive a cached 1280x800 frame.
-                contentKey = "${MonthModelBuilder.contentKey(snapshot.model)}@$widthPx,$heightPx",
+                contentType = contentType,
+                // The snapshot's own key plus everything that changes the bytes:
+                // size, palette and container. A remote panel asking for 800x480
+                // mono RLE must not receive a cached 1280x800 colour PNG.
+                contentKey = "${MonthModelBuilder.contentKey(snapshot.model)}" +
+                    "@${widthPx}x$heightPx/${palette ?: "rgb"}/$format",
             )
         )
+    }
+
+    /**
+     * A palette PNG: same geometry, indices into [colors].
+     *
+     * Written via Android's own encoder rather than a hand-rolled PNG writer.
+     * The image is built as an ARGB bitmap whose colours are exactly the palette
+     * entries, so `compress(PNG)` emits a palette chunk on its own — the file is
+     * already a legal indexed PNG and needs no diffing from us.
+     */
+    private fun indexedPng(indices: ByteArray, w: Int, h: Int, colors: IntArray): ByteArray {
+        val argb = IntArray(w * h) { i ->
+            colors[indices[i].toInt() and 0xFF]
+        }
+        val bmp = Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888)
+        return try {
+            OffscreenRender.png(bmp)
+        } finally {
+            bmp.recycle()
+        }
     }
 }

@@ -584,6 +584,35 @@ message PhotoResponse {
   int64 revision = 3;
 }
 
+// A tap at a pixel on a panel the hub rendered.
+//
+// The screen sends what it showed the user; the hub replays it as a real touch
+// into its own view tree. Coordinates, not action names: a client that could
+// ask for "open settings" could ask for a screen it was never shown, or a
+// control its role does not cover. A coordinate can only ever be interpreted
+// against the picture it arrived with, so `scene_gen` is mandatory — a stale
+// packet for a panel that has since redrawn must be refused rather than
+// reinterpreted as a tap on whatever now occupies that pixel.
+message TapRequest {
+  WriteContext context = 1;
+  // Identity of the frame the client was looking at. The hub refuses when it
+  // does not match the frame it would draw now.
+  string scene_gen = 2;
+  // Panel pixels, in the coordinate space of the image served by /render.
+  int32 x = 3;
+  int32 y = 4;
+}
+
+message TapResponse {
+  bool ok = 1;
+  // New scene identity after the tap, so a client can fetch the follow-up
+  // frame without a second round trip to learn whether anything changed.
+  string scene_gen = 2;
+  // False when the tap changed nothing (a blank area, a pressed-but-same day).
+  // Clients use it to skip a panel refresh, which on e-ink costs seconds.
+  bool changed = 3;
+}
+
 // ---------------------------------------------------------------------------
 // Not modelled here, on purpose
 // ---------------------------------------------------------------------------

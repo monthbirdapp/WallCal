@@ -22,14 +22,36 @@ object WallSnapshot {
     data class Snapshot(
         val model: MonthGridView.Model,
         val palette: GridPalette,
+        /**
+         * Panel pixels the wall is showing this snapshot at, when that is a
+         * meaningful local size.
+         *
+         * Null when the wall has not measured itself yet. Kept with the snapshot
+         * because the geometry a tap resolves against is the geometry of the
+         * frame it was measured on — the same reason `/render` and `/tap` share
+         * one coordinate space.
+         */
+        val panelSize: Pair<Int, Int>? = null,
     )
 
     @Volatile
     var current: Snapshot? = null
         private set
 
-    fun publish(model: MonthGridView.Model, palette: GridPalette) {
-        current = Snapshot(model, palette)
+    /**
+     * The size of the most recent `/render` request, if any.
+     *
+     * A remote panel's coordinates are in *its* frame's space, which may not be
+     * this device's panel. Recording the size the last frame was rendered at
+     * lets `/tap` lay the view out in the same space instead of assuming the
+     * hub's own screen size.
+     */
+    @Volatile
+    var lastRenderSize: Pair<Int, Int>? = null
+        internal set
+
+    fun publish(model: MonthGridView.Model, palette: GridPalette, panelSize: Pair<Int, Int>? = null) {
+        current = Snapshot(model, palette, panelSize)
     }
 
     /** Cheap identity for the render cache; see `MonthModelBuilder.contentKey`. */

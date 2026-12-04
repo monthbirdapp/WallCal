@@ -24,6 +24,7 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val status = StatusRoutes(ctx)
     private val hub = HubRoutes(ctx)
     private val render = RenderRoutes(ctx, ctx.renderer)
+    private val taps = TapRoutes(ctx, ctx.touch)
 
     /**
      * Dispatches one request.
@@ -108,6 +109,9 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
             // the same rule as every other read: a frame contains the family's
             // calendar, so it is not an open route.
             method == "GET" && path == "/render" -> render.render(params)
+            // A remote screen's touch, replayed on the wall's own view tree.
+            method == "POST" && path == "/tap" ->
+                decode(body, HubApi.TapRequest.getDefaultInstance()) { taps.tap(it) }
             else -> Wire.error(
                 LanResponse.NOT_FOUND,
                 "unknown route",

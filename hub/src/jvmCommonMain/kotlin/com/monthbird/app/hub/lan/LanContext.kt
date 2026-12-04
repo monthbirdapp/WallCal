@@ -32,6 +32,15 @@ class LanContext(
      * cannot draw" from "this hub predates the endpoint".
      */
     val renderer: com.monthbird.app.hub.render.FrameRenderer? = null,
+    /**
+     * Delivers a remote tap into the host's view tree, or null when the host has
+     * no tree to deliver it to.
+     *
+     * Separate from [renderer] on purpose: a JVM rasteriser can draw a frame and
+     * still have nowhere to dispatch a touch, and `/tap` must answer that plainly
+     * instead of appearing to accept input it drops.
+     */
+    val touch: com.monthbird.app.hub.render.TouchInjector? = null,
 ) {
     /**
      * The authenticated caller for the request being served.

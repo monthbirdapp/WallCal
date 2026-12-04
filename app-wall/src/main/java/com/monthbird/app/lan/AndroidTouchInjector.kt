@@ -1,0 +1,127 @@
+package com.monthbird.app.lan
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.monthbird.app.hub.render.TapOutcome
+import com.monthbird.app.hub.render.TouchInjector
+import com.monthbird.app.ui.MonthGridView
+import com.monthbird.app.ui.MonthModelBuilder
+import com.monthbird.app.ui.OffscreenRender
+import com.monthbird.app.ui.WallSnapshot
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Replays a remote tap on the wall's real view tree.
+ *
+ * The event goes through `View.dispatchTouchEvent` on a live `MonthGridView`, so
+ * the selection, the `RegionSource` padding, the press wash and the slide-off
+ * cancel all behave as they do for a finger. That is the entire reason this is a
+ * few dozen lines instead of a hit-testing reimplementation.
+ *
+ * Two details make it correct rather than merely working:
+ *
+ *  - **The tap must change observable state to count as `changed`.** A tap on a
+ *    blank, or on the day already selected, must report `false` so a client can
+ *    skip a panel refresh. The grid reports the day through its listener; if the
+ *    listener never fires, nothing changed.
+ *  - **The view must be the wall's current snapshot.** A detached view is reused
+ *    across calls and re-set from [WallSnapshot] each time, so a tap at a
+ *    coordinate from a frame drawn for a month the wall has since left cannot
+ *    resolve against stale geometry: the scene identity check rejects it first.
+ */
+class AndroidTouchInjector(private val context: Context) : TouchInjector {
+
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun currentSceneGen(): String? = WallSnapshot.contentKey()
+
+    override fun tap(x: Int, y: Int, sceneGen: String?): TapOutcome {
+        val snapshot = WallSnapshot.current
+            ?: return TapOutcome.Unavailable("the wall has not drawn a frame yet")
+        val current = MonthModelBuilder.contentKey(snapshot.model)
+
+        // The frame the client measured against must be the frame on screen.
+        // Without this a slow packet lands on whatever now occupies that pixel.
+        if (sceneGen != current) return TapOutcome.Stale(current)
+
+        var outcome: TapOutcome? = null
+        val latch = CountDownLatch(1)
+        val selectedDay = AtomicInteger(NO_SELECTION)
+
+        // The coordinate space is the frame the client measured against, which
+        // is whatever it asked /render for — not necessarily this device's own
+        // panel. A remote screen at 800x480 taps in 800x480 space; laying the
+        // view out at the phone's 1080x1920 would resolve the tap against
+        // different cell geometry and select the wrong day (or nothing).
+        val size = WallSnapshot.lastRenderSize ?: snapshot.panelSize
+            ?: context.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
+
+        val posted = main.post {
+            try {
+                val view = MonthGridView(context).apply {
+                    setPalette(snapshot.palette)
+                    setModel(snapshot.model)
+                    listener = object : MonthGridView.Listener {
+                        override fun onDaySelected(day: Int) {
+                            selectedDay.set(day)
+                        }
+                    }
+                }
+                // Lay out before touching: regionAt() divides by the cell size,
+                // which is zero until the view has been measured.
+                view.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                        size.first, android.view.View.MeasureSpec.EXACTLY,
+                    ),
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                        size.second, android.view.View.MeasureSpec.EXACTLY,
+                    ),
+                )
+                view.layout(0, 0, size.first, size.second)
+                val handled = OffscreenRender.tap(view, x.toFloat(), y.toFloat())
+                val hit = selectedDay.get()
+                // `changed` is "the selection moved", not "the event was
+                // consumed": re-tapping the selected day is handled but changes
+                // nothing a panel would need to redraw.
+                val changed = handled && hit != NO_SELECTION &&
+                    hit != snapshot.model.selectedDay
+                outcome = TapOutcome.Ok(
+                    sceneGen = currentSceneGenAfter(hit) ?: current,
+                    changed = changed,
+                )
+            } catch (t: Throwable) {
+                outcome = TapOutcome.Unavailable(t.message ?: "tap failed")
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!posted) return TapOutcome.Unavailable("main thread is shutting down")
+        if (!latch.await(10, TimeUnit.SECONDS)) {
+            return TapOutcome.Unavailable("main thread did not respond")
+        }
+        return outcome ?: TapOutcome.Unavailable("tap produced no outcome")
+    }
+
+    /**
+     * Scene identity after a selection change.
+     *
+     * The wall's published snapshot still carries the old selection, so the
+     * identity of the *new* frame is the current key with the selection swapped.
+     * Recomputing it here rather than waiting for the composition keeps the
+     * contract "the returned scene_gen identifies the frame to fetch next".
+     */
+    private fun currentSceneGenAfter(day: Int): String? {
+        val snapshot = WallSnapshot.current ?: return null
+        if (day == NO_SELECTION) return MonthModelBuilder.contentKey(snapshot.model)
+        val next = snapshot.model.copy(selectedDay = day)
+        return MonthModelBuilder.contentKey(next)
+    }
+
+    private companion object {
+        /** `Model.selectedDay` uses -1 for "nothing selected in this month". */
+        const val NO_SELECTION = -1
+    }
+}

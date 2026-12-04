@@ -49,6 +49,9 @@ class ControlServer(
             // panel receives the wall's real frame rather than a second
             // implementation of it.
             renderer = AndroidFrameRenderer(context),
+            // /tap replays a remote touch through the same view tree, so the
+            // 48dp padding and press feedback apply without a second hit test.
+            touch = AndroidTouchInjector(context),
         ),
         port,
     )

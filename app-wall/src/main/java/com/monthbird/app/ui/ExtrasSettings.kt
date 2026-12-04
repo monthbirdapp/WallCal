@@ -92,6 +92,11 @@ fun ScreensaverCard(vm: MonthbirdViewModel) {
     val mode by vm.ssMode.collectAsState()
     val idleMin by vm.ssIdleMin.collectAsState()
     var photoCount by remember { mutableIntStateOf(countPhotos(context)) }
+    // A kiosk image can ship without DocumentsUI, and an unguarded launch then
+    // throws ActivityNotFoundException — a crash from tapping a button that
+    // looked available. Checked once per composition; the answer cannot change
+    // while the app runs.
+    val canPick = remember(context) { com.monthbird.app.data.Capabilities.hasDocumentPicker(context) }
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -130,9 +135,21 @@ fun ScreensaverCard(vm: MonthbirdViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { picker.launch(arrayOf("image/*")) }) {
+                TextButton(
+                    onClick = { picker.launch(arrayOf("image/*")) },
+                    // Disabled, not hidden: a control that vanishes looks like a
+                    // bug or a different app, and the person cannot tell whether
+                    // they are missing a setting.
+                    enabled = canPick,
+                ) {
                     Text(stringResource(R.string.choose_photos))
                 }
+            }
+            if (!canPick) {
+                // "Unsupported" is a fact about this device; nothing the user
+                // can grant will change it. Saying so is the difference between
+                // a deliberate limitation and a broken button.
+                SectionHint(stringResource(R.string.capability_no_document_picker))
             }
             SettingLabel(stringResource(R.string.ss_idle))
             SettingChipRow(

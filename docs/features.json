@@ -2088,6 +2088,62 @@
         "core/src/test/kotlin/com/monthbird/app/IcsParserTest.kt",
         "manual: subscribe 中国节假日与农历 and confirm 圣诞节/春节 appear on the wall"
       ]
+    },
+    {
+      "id": "capabilities",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "设备能力自检",
+        "en": "Device capabilities"
+      },
+      "desc": {
+        "zh": "设置页列出本机硬件能做什么：图片/文档选择器、前后摄像头、麦克风、扬声器、蓝牙、重力感应、H.264 硬解。不支持的能力在对应位置直接禁用并说明原因。",
+        "en": "Settings lists what this panel can do: image and document pickers, cameras, microphone, speaker, Bluetooth, gravity sensor, H.264 decoding. Unsupported capabilities are disabled where they appear, with the reason shown."
+      },
+      "code": [
+        "data/Capabilities.kt",
+        "ui/FeedsScreen.kt",
+        "ui/ExtrasSettings.kt",
+        "control/ControlScreen.kt"
+      ],
+      "protocol": [],
+      "strings": [
+        "capability_title",
+        "capability_yes",
+        "capability_no",
+        "capability_hint",
+        "capability_image_picker",
+        "capability_document_picker",
+        "capability_camera_front",
+        "capability_camera_rear",
+        "capability_microphone",
+        "capability_speaker",
+        "capability_bluetooth",
+        "capability_gravity",
+        "capability_h264",
+        "capability_h264_hw",
+        "capability_no_image_picker",
+        "capability_no_document_picker"
+      ],
+      "acceptance": [
+        "The device page lists image picker, document picker, cameras, microphone, speaker, Bluetooth, gravity and H.264 decoding for this panel.",
+        "A picker button is disabled with a reason when no activity can service the intent, instead of throwing ActivityNotFoundException.",
+        "Unsupported and unauthorised are never merged into one message: this page reports hardware only.",
+        "No probe requests a permission or opens a codec, sensor or intent."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: RK3566 lists image picker=yes, document picker=no; RK3326 lists both no and its photo button is disabled with a reason"
+      ]
     }
   ]
 }

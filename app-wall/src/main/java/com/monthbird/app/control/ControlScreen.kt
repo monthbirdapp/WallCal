@@ -1369,11 +1369,19 @@ private fun PhotoSection(st: DeviceStatus, vm: ControlViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let(vm::uploadPhoto)
     }
+    // A phone with no DocumentsUI would crash on launch; one with a picker but
+    // no grant fails inside the system UI, which is the user's to fix. Only the
+    // first case is ours to prevent.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val canPick = androidx.compose.runtime.remember(context) {
+        com.monthbird.app.data.Capabilities.hasImagePicker(context)
+    }
     SettingsSection(title = stringResource(R.string.photo_push_title), icon = WallIcons.Photos) {
         SectionHint(pluralStringResource(R.plurals.photo_count, st.screensaverPhotos, st.screensaverPhotos))
-        TextButton(onClick = { picker.launch("image/*") }) {
+        TextButton(onClick = { picker.launch("image/*") }, enabled = canPick) {
             Text(stringResource(R.string.send_photo))
         }
+        if (!canPick) SectionHint(stringResource(R.string.capability_no_image_picker))
     }
 }
 

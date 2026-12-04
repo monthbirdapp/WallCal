@@ -329,7 +329,64 @@ fun DeviceSection(vm: MonthbirdViewModel) {
             selected = Skin.entries.firstOrNull { it.name.equals(skin, true) } ?: Skin.CLASSIC,
             onSelect = { vm.setSkin(it.name.lowercase()) },
         )
+
+        // What this panel can and cannot do. A read-only list rather than
+        // controls: every line here is a fact about the hardware that no
+        // setting can change, and showing them next to the settings that *do*
+        // change is how someone learns why a button elsewhere is greyed out.
+        //
+        // Deliberately no permission state. "Unscheduled" and "unauthorised"
+        // are different problems with different fixes; mixing them into one
+        // grey row is how a user ends up hunting for a setting that does not
+        // exist.
+        CapabilityList()
     }
+}
+
+/**
+ * The device's own capabilities, as read-only rows.
+ *
+ * Values come from [com.monthbird.app.data.Capabilities], which never asks for
+ * a permission and never opens anything. Computed once per composition: none
+ * of these can change while the app runs.
+ */
+@Composable
+private fun CapabilityList() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val caps = remember(context) { com.monthbird.app.data.Capabilities.summary(context) }
+    val yes = stringResource(R.string.capability_yes)
+    val no = stringResource(R.string.capability_no)
+
+    SettingLabel(stringResource(R.string.capability_title))
+    val labels = listOf(
+        "image_picker" to R.string.capability_image_picker,
+        "document_picker" to R.string.capability_document_picker,
+        "camera_front" to R.string.capability_camera_front,
+        "camera_rear" to R.string.capability_camera_rear,
+        "microphone" to R.string.capability_microphone,
+        "speaker" to R.string.capability_speaker,
+        "bluetooth" to R.string.capability_bluetooth,
+        "gravity_sensor" to R.string.capability_gravity,
+        "h264_decoder" to R.string.capability_h264,
+        "h264_hardware" to R.string.capability_h264_hw,
+    )
+    for ((key, labelRes) in labels) {
+        val present = caps[key] == true
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(labelRes),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (present) yes else no,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (present) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    SectionHint(stringResource(R.string.capability_hint))
 }
 
 /**

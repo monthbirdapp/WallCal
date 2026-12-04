@@ -50,12 +50,76 @@ object WallSnapshot {
     var lastRenderSize: Pair<Int, Int>? = null
         internal set
 
+    /**
+     * A selection change made by a remote tap, overriding the composed one.
+     *
+     * The tap is dispatched into a detached `MonthGridView`, so its listener is
+     * the only thing that observes the result — the wall's own composition never
+     * sees it. Without somewhere to put that result, a remote tap would be
+     * acknowledged and then have no effect on the next frame, which is worse than
+     * refusing it.
+     *
+     * Kept separate from [current] so the wall's published state stays whatever
+     * the wall is actually showing: this is "what a remote client asked for",
+     * not a second source of truth. It resets whenever the wall publishes.
+     */
+    @Volatile
+    private var remoteSelection: Pair<String, Int>? = null
+
+    /** Records a remote selection for the month identified by [monthKey]. */
+    fun applyRemoteSelection(monthKey: String, day: Int) {
+        remoteSelection = monthKey to day
+    }
+
     fun publish(model: MonthGridView.Model, palette: GridPalette, panelSize: Pair<Int, Int>? = null) {
+        // A fresh composition supersedes any remote selection: the wall is now
+        // showing what the user did, and a stale remote override would fight it.
+        remoteSelection = null
         current = Snapshot(model, palette, panelSize)
     }
 
-    /** Cheap identity for the render cache; see `MonthModelBuilder.contentKey`. */
-    fun contentKey(): String? = current?.let {
-        MonthModelBuilder.contentKey(it.model)
+    /**
+     * The snapshot to draw, or an empty month when the wall has not composed.
+     *
+     * With no calendars the wall shows a setup card, and in that state the month
+     * grid never composes — so nothing publishes a snapshot. A remote panel then
+     * sees "not drawn yet" forever, which reads as a broken hub rather than an
+     * empty calendar.
+     *
+     * An empty month is the honest answer instead: a wall with no events really
+     * is a month with no events. Rendering and tapping both use this, so a
+     * client that can see the empty month can also page it.
+     */
+    fun forRendering(): Snapshot {
+        val base = current ?: emptyMonth()
+        val override = remoteSelection ?: return base
+        val (monthKey, day) = override
+        // Only apply to the month it was made for: a remote tap on December must
+        // not select a day in a January the wall has since swiped to.
+        if (monthKey != base.model.month.toString()) return base
+        if (day == base.model.selectedDay) return base
+        return base.copy(model = base.model.copy(selectedDay = day))
+    }
+
+    /** Cheap identity for the render cache; never null, see [forRendering]. */
+    fun contentKey(): String =
+        MonthModelBuilder.contentKey(forRendering().model)
+
+    private fun emptyMonth(): Snapshot {
+        val prefs = com.monthbird.app.data.DisplayPrefs.DEFAULT
+        val today = java.time.LocalDate.now(prefs.zone)
+        val model = MonthModelBuilder.build(
+            month = java.time.YearMonth.from(today),
+            occurrences = emptyList(),
+            selected = today,
+            today = today,
+            prefs = prefs,
+        )
+        // The default skin is a design token, not wall state, so it exists before
+        // the first composition.
+        val palette = com.monthbird.app.ui.theme.gridPaletteOf(
+            com.monthbird.app.ui.theme.Skin.CLASSIC.spec.light
+        )
+        return Snapshot(model, palette)
     }
 }

@@ -105,6 +105,15 @@ class TapEndpointTest {
         return sceneGen()
     }
 
+    /** A GET returning the whole response, for header assertions. */
+    private fun get(path: String): okhttp3.Response {
+        val request = Request.Builder()
+            .url("http://127.0.0.1:${server.boundPort}$path")
+            .get()
+            .build()
+        return client.newCall(request).execute()
+    }
+
     private fun tap(x: Int, y: Int, scene: String): HubApi.TapResponse {
         val body = HubApi.TapRequest.newBuilder()
             .setSceneGen(scene)
@@ -233,6 +242,24 @@ class TapEndpointTest {
         client.newCall(request).execute().use { resp ->
             assertEquals("out-of-range coordinates are a bad request", 400, resp.code)
         }
+    }
+
+    @Test
+    fun aRemoteTapSurvivesIntoTheNextFrame() {
+        // The tap is dispatched into a detached view, so its listener is the only
+        // observer. Without persisting that result, the reply says changed=true
+        // and the next frame is identical — acknowledged and ineffective, which
+        // is worse than a refusal.
+        val (x, y) = centreOf(day = 20, w = 1280, h = 800)
+        val response = tap(x, y, frameAt(1280, 800))
+        assertTrue("the tap must be accepted", response.ok)
+        assertTrue(response.changed)
+
+        val nextScene = get("/render?w=1280&h=800").use { it.header("X-MB-Scene") }
+        assertEquals(
+            "the frame after the tap must carry the selection the reply reported",
+            response.sceneGen, nextScene,
+        )
     }
 
     @Test

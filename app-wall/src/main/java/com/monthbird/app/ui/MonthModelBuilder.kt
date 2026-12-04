@@ -121,6 +121,13 @@ object MonthModelBuilder {
      * month swipe or a settings change all invalidate the frame even when the
      * hub's data revision has not moved — which is the case for every purely
      * local interaction.
+     *
+     * **ASCII only.** This string travels as the `X-MB-Scene` response header,
+     * and an HTTP header is a byte string that many stacks restrict to Latin-1 —
+     * a Chinese event title went through this and came back as `??`. So event
+     * titles are folded in by a stable hash rather than verbatim: the identity
+     * still changes when a title changes, which is all a cache needs, and the
+     * header stays portable.
      */
     fun contentKey(model: MonthGridView.Model): String = buildString {
         append(model.month).append('|')
@@ -130,16 +137,38 @@ object MonthModelBuilder {
         append(model.fontScale).append('|')
         append(model.uiScale).append('|')
         append(model.showTitles).append('|')
+        // Titles are hashed, not appended: see the ASCII note above.
+        append(titleDigest(model.events)).append('|')
         model.counts.toSortedMap().forEach { (day, n) ->
             append(day).append(':').append(n).append(',')
         }
+        // Per-day feed indices only; the titles themselves are in the digest.
         model.events.toSortedMap().forEach { (day, list) ->
             append(day).append(':')
-            list.forEach { append(it.title).append('/').append(it.feedIndex).append(';') }
+            list.forEach { append(it.feedIndex).append(';') }
         }
         model.dots.toSortedMap().forEach { (day, list) ->
             append(day).append(':').append(list.joinToString(".")).append(',')
         }
+    }
+
+    /**
+     * Stable hex digest of every visible title, in draw order.
+     *
+     * A digest rather than the text: the result must be ASCII for the response
+     * header, and it only needs to *differ* when the text differs. Uses the
+     * platform digest, which is present on Android and on every JVM host.
+     */
+    private fun titleDigest(events: Map<Int, List<MonthGridView.DayEvent>>): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        events.toSortedMap().forEach { (day, list) ->
+            md.update(day.toString().toByteArray(Charsets.UTF_8))
+            list.forEach {
+                md.update(it.title.toByteArray(Charsets.UTF_8))
+                md.update(it.feedIndex.toByte())
+            }
+        }
+        return md.digest().take(8).joinToString("") { "%02x".format(it) }
     }
 
     /** First day of the week comes from [DisplayPrefs]; it is not a separate knob. */

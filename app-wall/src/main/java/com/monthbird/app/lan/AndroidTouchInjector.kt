@@ -39,8 +39,10 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
     override fun currentSceneGen(): String? = WallSnapshot.contentKey()
 
     override fun tap(x: Int, y: Int, sceneGen: String?): TapOutcome {
-        val snapshot = WallSnapshot.current
-            ?: return TapOutcome.Unavailable("the wall has not drawn a frame yet")
+        // Same source /render uses, including the empty-month fallback: a client
+        // that could see the frame must be able to page it, even before the wall
+        // has composed a real grid.
+        val snapshot = WallSnapshot.forRendering()
         val current = MonthModelBuilder.contentKey(snapshot.model)
 
         // The frame the client measured against must be the frame on screen.
@@ -83,6 +85,12 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
                 view.layout(0, 0, size.first, size.second)
                 val handled = OffscreenRender.tap(view, x.toFloat(), y.toFloat())
                 val hit = selectedDay.get()
+                // Persist the result where /render will read it. The detached view
+                // is discarded, so without this a remote tap is acknowledged and
+                // then has no effect on the next frame.
+                if (hit != NO_SELECTION) {
+                    WallSnapshot.applyRemoteSelection(snapshot.model.month.toString(), hit)
+                }
                 // `changed` is "the selection moved", not "the event was
                 // consumed": re-tapping the selected day is handled but changes
                 // nothing a panel would need to redraw.
@@ -108,17 +116,13 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
     /**
      * Scene identity after a selection change.
      *
-     * The wall's published snapshot still carries the old selection, so the
-     * identity of the *new* frame is the current key with the selection swapped.
-     * Recomputing it here rather than waiting for the composition keeps the
-     * contract "the returned scene_gen identifies the frame to fetch next".
+     * Reads back through [WallSnapshot.forRendering] rather than patching a copy,
+     * so it reports what the *next* `/render` will actually serve — including the
+     * remote-selection override this tap just applied. Computing it independently
+     * is how the reply and the follow-up frame drift apart.
      */
-    private fun currentSceneGenAfter(day: Int): String? {
-        val snapshot = WallSnapshot.current ?: return null
-        if (day == NO_SELECTION) return MonthModelBuilder.contentKey(snapshot.model)
-        val next = snapshot.model.copy(selectedDay = day)
-        return MonthModelBuilder.contentKey(next)
-    }
+    private fun currentSceneGenAfter(day: Int): String? =
+        MonthModelBuilder.contentKey(WallSnapshot.forRendering().model)
 
     private companion object {
         /** `Model.selectedDay` uses -1 for "nothing selected in this month". */

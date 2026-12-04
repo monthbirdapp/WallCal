@@ -173,6 +173,60 @@ class RenderEndpointTest {
     }
 
     @Test
+    fun everyFrameCarriesTheSceneIdentityATapMustQuote() {
+        // A display-only client cannot derive this — it never sees the model —
+        // so without the header a screen could show a frame and never act on it.
+        get("/render?w=800&h=480").use { resp ->
+            assertEquals(200, resp.code)
+            val scene = resp.header("X-MB-Scene")
+            assertTrue("every frame must publish its scene identity", !scene.isNullOrBlank())
+            // The CORS exposure is what lets a browser read it at all.
+            assertTrue(
+                "a browser must be allowed to read the header: " +
+                    resp.header("Access-Control-Expose-Headers"),
+                resp.header("Access-Control-Expose-Headers")?.contains("X-MB-Scene") == true,
+            )
+        }
+    }
+
+    @Test
+    fun theSceneIdentityDoesNotDependOnPanelSize() {
+        // Two panels at different resolutions are looking at the same moment of
+        // the same wall; a tap from either must be accepted, so the identity must
+        // not fold in size, palette or format.
+        val small = get("/render?w=400&h=300").use { it.header("X-MB-Scene") }
+        val large = get("/render?w=900&h=600").use { it.header("X-MB-Scene") }
+        val mono = get("/render?w=400&h=300&palette=mono").use { it.header("X-MB-Scene") }
+        assertEquals("size must not change the scene identity", small, large)
+        assertEquals("palette must not change the scene identity", small, mono)
+    }
+
+    @Test
+    fun aPreflightIsAnsweredForCrossOriginClients() {
+        // A browser cannot POST application/x-protobuf cross-origin without
+        // asking first; refusing the preflight would make the real request
+        // unreachable rather than merely unauthorised.
+        val port = server.boundPort
+        val request = Request.Builder()
+            .url("http://127.0.0.1:$port/tap")
+            .method("OPTIONS", null)
+            .addHeader("Origin", "http://example.invalid")
+            .addHeader("Access-Control-Request-Method", "POST")
+            .addHeader("Access-Control-Request-Headers", "content-type")
+            .build()
+        client.newCall(request).execute().use { resp ->
+            assertTrue("a preflight must succeed, got ${resp.code}", resp.code in 200..204)
+            assertEquals("*", resp.header("Access-Control-Allow-Origin"))
+            assertTrue(
+                resp.header("Access-Control-Allow-Methods")?.contains("POST") == true,
+            )
+            assertTrue(
+                resp.header("Access-Control-Allow-Headers")?.contains("Content-Type") == true,
+            )
+        }
+    }
+
+    @Test
     fun theFrameIsTheSamePixelsAsADirectOffscreenRender() {
         // The strongest claim: what came over HTTP equals what the View draws.
         val viaHttp = get("/render?w=1280&h=800").use { it.body!!.bytes() }

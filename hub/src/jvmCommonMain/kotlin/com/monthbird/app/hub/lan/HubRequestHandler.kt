@@ -58,6 +58,13 @@ class HubRequestHandler(
             if (rawBody.size > MAX_BODY_BYTES) {
                 return fail(LanResponse.BAD_REQUEST, "body too large")
             }
+            // CORS preflight. A browser cannot POST `application/x-protobuf`
+            // cross-origin without asking first, so a web display would fail
+            // before the request it wanted to make. Answered before
+            // authentication on purpose: a preflight carries no credentials and
+            // reveals only which methods exist, and refusing it would make the
+            // real request unreachable rather than merely unauthorised.
+            if (method.equals("OPTIONS", ignoreCase = true)) return preflight(path)
             val text = String(rawBody, Charsets.UTF_8)
             val sealedRequest = text.isNotEmpty() && SealedEnvelope.isEnvelope(text)
             // The plaintext is bytes, not text: a sealed body is a protobuf
@@ -151,6 +158,38 @@ class HubRequestHandler(
         return null
     }
 
+    /**
+     * The CORS preflight answer.
+     *
+     * Kept deliberately narrow: the methods and headers a *display* actually
+     * needs, not `*` for everything. `Access-Control-Allow-Origin` is already
+     * open on every response because the hub has no cookie-based session — a
+     * request is authorised by its signature, not by an ambient credential, so
+     * a hostile page gains nothing by being allowed to send one it cannot sign.
+     *
+     * `Access-Control-Max-Age` is short: a browser that cached a long allowance
+     * would keep preflighting a hub that has since been reconfigured to reject
+     * the method, and the failure would look like a network problem.
+     */
+    private fun preflight(path: String): HandledResponse = HandledResponse(
+        status = 204,
+        body = ByteArray(0),
+        contentType = "text/plain",
+        headers = linkedMapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers" to
+                "Accept, Content-Type, X-MB-FP, X-MB-TS, X-MB-NONCE, X-MB-SIG, " +
+                SealedEnvelope.HEADER,
+            "Access-Control-Expose-Headers" to "X-MB-Scene, Content-Type",
+            "Access-Control-Max-Age" to "60",
+            // Some engines echo this back; without it a Vary-less cache could
+            // serve one origin's preflight to another.
+            "Vary" to "Origin",
+            "Content-Length" to "0",
+        ),
+    )
+
     private fun render(result: LanResponse): HandledResponse {
         val caller = ctx.caller
         val signKey = caller?.signKey
@@ -181,6 +220,11 @@ class HubRequestHandler(
         }
         val headers = linkedMapOf(
             "Access-Control-Allow-Origin" to "*",
+            // Without this a browser cannot read the scene identity off a frame,
+            // so a web display could show the calendar and never act on it: every
+            // tap would be refused as stale. Only these two are exposed — a
+            // response header is invisible to script unless named here.
+            "Access-Control-Expose-Headers" to "X-MB-Scene, Content-Type",
             "Content-Type" to result.contentType,
         )
         headers.putAll(result.headers)

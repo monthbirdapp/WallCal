@@ -11,12 +11,22 @@ class RenderedFrame(
     val bytes: ByteArray,
     val contentType: String,
     /**
-     * Identifies everything that went into the pixels except size, palette and
-     * format: the month, the day cells, the selection, the today marker, the
-     * event lines and the display scales. Two requests with the same key and
-     * the same (width, height, palette) must produce identical bytes.
+     * Identifies everything that went into the pixels, including size, palette
+     * and container: the cache key. Two requests with the same [cacheKey] must
+     * produce identical bytes.
      */
-    val contentKey: String,
+    val cacheKey: String,
+    /**
+     * The wall's display identity, independent of size/palette/format.
+     *
+     * This is what a following `/tap` must quote back, and it is deliberately
+     * *not* [cacheKey]: a client that fetched an 800x480 mono frame and a client
+     * that fetched a 1280x800 colour frame are looking at the same moment of the
+     * same wall, and a tap from either must be accepted. Folding the panel
+     * parameters into the tap identity would make a display's own resolution
+     * change invalidate every pending tap.
+     */
+    val sceneGen: String,
 )
 
 /**
@@ -89,6 +99,16 @@ interface FrameRenderer {
      * device that asked for it.
      */
     val defaultSize: Pair<Int, Int>? get() = null
+
+    /**
+     * The wall's current display identity, or null before anything is drawn.
+     *
+     * Cheap and read on every `/render`, because it belongs in the cache key: a
+     * day selection or a month swipe changes what the frame looks like without
+     * moving the data revision, so a cache keyed on the revision alone would
+     * serve the previous selection forever.
+     */
+    fun currentSceneGen(): String? = null
 
     /** True when a palette id would be honoured; RGB-only hosts return false. */
     fun supports(palette: String?): Boolean = palette == null

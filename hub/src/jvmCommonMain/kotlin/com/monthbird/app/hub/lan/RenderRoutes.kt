@@ -27,12 +27,16 @@ import com.monthbird.app.hub.render.RenderedFrame
  * | `format`  | `png` (default) or `rle` |
  * | `palette` | palette id from `RENDER_PLUGIN.md` §5.1; absent = device colours |
  *
- * Caching is a keyed byte store inside the route, not a promise from the
- * renderer: the key includes the renderer's own `contentKey` **and** the size,
- * palette and format, because the same month at the same revision produces
- * different bytes for each combination. Omitting any of them is how a renderer
- * ends up serving a 1-bit image to a colour panel, or a 480p frame to a 1080p
- * one, from a cache that thought they were the same thing.
+ * Caching is a keyed byte store inside the route. The key holds the revision,
+ * the renderer's own scene identity, the size, the palette and the format,
+ * because the same month at the same revision produces different bytes for each
+ * combination. Omitting any of them is how a renderer ends up serving a 1-bit
+ * image to a colour panel, or a 480p frame to a 1080p one, from a cache that
+ * thought they were the same thing.
+ *
+ * Every response also carries [SCENE_HEADER], the identity a following `/tap`
+ * must quote back. It is a header rather than something the client derives
+ * because a display-only client never receives the model it would hash.
  */
 class RenderRoutes(
     private val ctx: LanContext,
@@ -45,6 +49,15 @@ class RenderRoutes(
         const val PNG = "image/png"
         /** RLE is a byte stream with its own header, not an image format. */
         const val RLE = "application/vnd.monthbird.rle"
+        /**
+         * The display identity a client must quote back on `/tap`.
+         *
+         * Exposed because a display-only client cannot derive it: it is a hash of
+         * the wall's display model, which such a client never receives. Without
+         * this header a screen could show a frame but never act on it — every tap
+         * would be refused as stale.
+         */
+        const val SCENE_HEADER = "X-MB-Scene"
     }
 
     /** Access-order map: the eldest entry is the least recently requested. */
@@ -83,28 +96,20 @@ class RenderRoutes(
             return bad("palette '$palette' not supported by this hub")
         }
 
-        // Look up with a provisional key first: the content key only becomes
-        // known after rendering, so check the cheapest possible identity (size,
-        // palette, format, revision) before spending a render on it.
-        val provisional = "${ctx.revision()}|$widthPx,$heightPx|${palette ?: "rgb"}|$format"
-        synchronized(cache) { cache[provisional] }?.let { return serve(it) }
+        // Cache key: everything that changes the bytes. `currentSceneGen` is the
+        // wall's display identity — selection, month, scales — which moves
+        // without a revision bump on every purely local interaction. Keying on
+        // the revision alone would serve the previous selection forever.
+        val scene = frames.currentSceneGen()
+        val key = "${ctx.revision()}|$scene|$widthPx,$heightPx|${palette ?: "rgb"}|$format"
+        synchronized(cache) { cache[key] }?.let { return serve(it) }
 
         val result = frames.render(widthPx, heightPx, palette, format)
         val frame = when (result) {
             is com.monthbird.app.hub.render.FrameOutcome.Failed -> return failure(result.reason)
             is com.monthbird.app.hub.render.FrameOutcome.Ok -> result.frame
         }
-
-        // The definitive key includes the renderer's content key, so a month
-        // change, a selection change or a layout change invalidates it even
-        // when the revision has not moved.
-        val key = "$provisional|${frame.contentKey}"
-        synchronized(cache) {
-            cache[key] = frame
-            // Keep the provisional alias so repeated identical requests skip the
-            // render call itself; both entries share one byte array.
-            cache[provisional] = frame
-        }
+        synchronized(cache) { cache[key] = frame }
         return serve(frame)
     }
 
@@ -116,7 +121,13 @@ class RenderRoutes(
             // A frame is a pure function of (state, size, palette, format), so
             // a thin client may keep it until the revision changes.
             "Cache-Control" to "private, max-age=0, must-revalidate",
-            "ETag" to "\"${frame.contentKey.hashCode().toUInt().toString(16)}\"",
+            "ETag" to "\"${frame.cacheKey.hashCode().toUInt().toString(16)}\"",
+            // The identity a following /tap must quote back. Exposed as a header
+            // because a thin client cannot derive it: it is the hash of the
+            // wall's display model, which such a client never receives. Without
+            // this a display-only screen could show a frame but never act on it
+            // — every tap would be refused as stale.
+            SCENE_HEADER to frame.sceneGen,
         ),
     )
 

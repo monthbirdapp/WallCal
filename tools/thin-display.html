@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monthbird 薄屏模拟器</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --panel: #1c1f24;
+    --line: #2c3037;
+    --text: #e6e3dc;
+    --muted: #8b9199;
+    --accent: #7fbf9a;
+    --warn: #e0a33e;
+    --err: #e06c5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+    padding: 20px;
+  }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+
+  .bar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;
+  }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+  input, select, button {
+    background: #101216; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px;
+  }
+  input[type=number] { width: 78px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #100f0d; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  .status { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted);
+            margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+  .status b { color: var(--text); font-weight: 600; }
+
+  .stage {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px; display: flex; justify-content: center; overflow: auto;
+  }
+  /* The screen itself: an <img> the size of the chosen panel. Everything the
+     user taps is resolved against this element's box, which is why the click
+     handler divides by its client rect rather than by devicePixelRatio. */
+  #screen {
+    display: block; max-width: 100%; height: auto;
+    background: #fff; image-rendering: pixelated;
+    cursor: crosshair; border-radius: 2px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.5);
+  }
+  #screen.loading { opacity: .5; }
+
+  .log {
+    margin-top: 14px; background: #0f1114; border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; font: 11px/1.6 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--muted); max-height: 160px; overflow-y: auto; white-space: pre-wrap;
+  }
+  .log .ok { color: var(--accent); }
+  .log .warn { color: var(--warn); }
+  .log .err { color: var(--err); }
+
+  .hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+  code { background: #0f1114; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<h1>Monthbird 薄屏模拟器</h1>
+<div class="sub">
+  一个只会 GET 图片、POST 坐标的显示器。它不解 protobuf、不连数据库、不含业务逻辑——
+  和一块 ESP32 或越狱 Kindle 能看到的是同一份东西。
+</div>
+
+<div class="bar">
+  <label>Hub 地址
+    <input id="host" type="text" style="width:190px" placeholder="192.168.16.14:8734">
+  </label>
+  <label>预设
+    <select id="preset">
+      <option value="1280x800">1280 × 800（参考板 RK3326）</option>
+      <option value="1920x1080">1920 × 1080（TV / 显示器）</option>
+      <option value="1024x600">1024 × 600（小相框）</option>
+      <option value="800x1280">800 × 1280（竖屏平板）</option>
+      <option value="800x480">800 × 480（7.5" e-ink）</option>
+      <option value="1872x1404">1872 × 1404（10.3" e-ink）</option>
+      <option value="2560x1440">2560 × 1440（Spectra 6 标牌）</option>
+      <option value="custom">自定义…</option>
+    </select>
+  </label>
+  <label>宽
+    <input id="w" type="number" value="1280" min="1" max="8192">
+  </label>
+  <label>高
+    <input id="h" type="number" value="800" min="1" max="8192">
+  </label>
+  <label>调色板
+    <select id="palette">
+      <option value="">RGB（CFA / 真彩面板，驱动自己处理）</option>
+      <option value="mono">mono（纯灰 e-ink）</option>
+      <option value="bwry">bwry（Spectra 3100，4 色）</option>
+      <option value="bwryo">bwryo（Spectra 3100 Plus，5 色）</option>
+      <option value="spectra6">spectra6（Spectra 6，6 色）</option>
+      <option value="gpal7">gpal7（Gallery Palette，7 色）</option>
+    </select>
+  </label>
+  <label>格式
+    <select id="format">
+      <option value="png">png</option>
+      <option value="rle">rle（裸游程，MCU 用）</option>
+    </select>
+  </label>
+  <button id="connect" class="primary">连接并显示</button>
+  <button id="refresh">刷新</button>
+</div>
+
+<div class="status">
+  <span>状态 <b id="s-state">未连接</b></span>
+  <span>画面 <b id="s-size">—</b></span>
+  <span>加载 <b id="s-time">—</b></span>
+  <span>scene <b id="s-scene">—</b></span>
+  <span>字节 <b id="s-bytes">—</b></span>
+</div>
+
+<div class="stage">
+  <img id="screen" alt="墙上画面" width="1280" height="800">
+</div>
+
+<p class="hint">
+  点画面任意位置 = 在这个像素上点一下墙。坐标按 <b>画面自身的像素空间</b> 换算，
+  所以浏览器窗口多大都不影响点击落点。
+</p>
+
+<div class="log" id="log"></div>
+
+<script>
+"use strict";
+
+/* A thin display: no protobuf, no signing, no state beyond "the last frame I
+   saw". That constraint is the whole point of the page — if this file needed
+   more than fetch() and two numbers, a 512 KB device could not do it either. */
+
+const $ = (id) => document.getElementById(id);
+
+let baseUrl = null;     // "http://host:port"
+let sceneGen = null;    // identity of the frame currently on screen
+let busy = false;
+
+function log(msg, kind) {
+  const el = $("log");
+  const line = document.createElement("div");
+  if (kind) line.className = kind;
+  const t = new Date().toLocaleTimeString();
+  line.textContent = `[${t}] ${msg}`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+function setState(text, color) {
+  const el = $("s-state");
+  el.textContent = text;
+  el.style.color = color || "";
+}
+
+function normalizeHost(raw) {
+  let h = raw.trim();
+  if (!h) throw new Error("请填写 hub 地址，例如 192.168.16.14:8734");
+  if (!/^https?:\/\//i.test(h)) h = "http://" + h;
+  return h.replace(/\/+$/, "");
+}
+
+/* The scene identity comes from the hub, as `X-MB-Scene` on every frame.
+   A display-only client cannot compute it — it is a hash of the wall's display
+   model, which such a client never receives — so deriving one locally would
+   make every tap fail as stale. That mistake is easy to make and worth naming. */
+
+function query() {
+  const w = Number($("w").value);
+  const h = Number($("h").value);
+  if (!(w > 0 && h > 0)) throw new Error("宽高必须是正数");
+  const p = new URLSearchParams({ w: String(w), h: String(h), format: $("format").value });
+  const palette = $("palette").value;
+  if (palette) p.set("palette", palette);
+  return p.toString();
+}
+
+async function fetchFrame() {
+  if (busy) return;
+  busy = true;
+  $("refresh").disabled = true;
+  $("screen").classList.add("loading");
+
+  const t0 = performance.now();
+  try {
+    const url = `${baseUrl}/render?${query()}`;
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`hub 返回 ${res.status}：${body.slice(0, 200)}`);
+    }
+
+    const type = res.headers.get("content-type") || "";
+    // Exposed by the hub so this page can quote it back on /tap. Requires the
+    // response to allow the header through CORS (Access-Control-Expose-Headers).
+    sceneGen = res.headers.get("x-mb-scene") || null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const ms = Math.round(performance.now() - t0);
+
+    if (type.includes("rle")) {
+      // The raw RLE stream is not a browser image. Showing it would require a
+      // canvas decoder — which is exactly the work a tiny device does. This page
+      // reports it instead of pretending, so "rle works" is never claimed from a
+      // browser that never decoded it.
+      $("s-bytes").textContent = bytes.length.toLocaleString();
+      $("s-time").textContent = ms + " ms";
+      $("s-scene").textContent = sceneGen ? sceneGen.slice(0, 10) + "…" : "—";
+      setState("RLE 已收到（浏览器不解码）", "var(--warn)");
+      log(`收到 RLE ${bytes.length} 字节，${ms} ms。裸游程不是图片格式，` +
+          `浏览器无法显示；请切回 png 查看画面。`, "warn");
+      $("screen").classList.remove("loading");
+      return;
+    }
+
+    const blob = new Blob([bytes], { type: type || "image/png" });
+    const bitmap = await createImageBitmap(blob);
+
+    $("screen").src = URL.createObjectURL(blob);
+    $("screen").width = bitmap.width;
+    $("screen").height = bitmap.height;
+
+    $("s-size").textContent = `${bitmap.width} × ${bitmap.height}`;
+    $("s-time").textContent = ms + " ms";
+    $("s-scene").textContent = sceneGen ? sceneGen.slice(0, 10) + "…" : "（hub 未提供）";
+    $("s-bytes").textContent = bytes.length.toLocaleString();
+    setState("已连接", "var(--accent)");
+    log(`画面 ${bitmap.width}×${bitmap.height}，${bytes.length.toLocaleString()} 字节，${ms} ms`, "ok");
+    if (!sceneGen) {
+      log("响应缺少 X-MB-Scene 头：可以看，但点击会被判为过期。" +
+          "若 hub 较旧则属预期；否则检查 CORS 是否放行了该头。", "warn");
+    }
+  } catch (e) {
+    setState("失败", "var(--err)");
+    log(String(e.message || e), "err");
+  } finally {
+    busy = false;
+    $("refresh").disabled = false;
+    $("screen").classList.remove("loading");
+  }
+}
+
+/* A tap is a pixel plus a frame identity. The pixel is computed from where the
+   user clicked inside the displayed image, scaled to the frame's own size — not
+   from the browser window, and not from devicePixelRatio, because the panel size
+   is chosen above and may differ from the monitor's. */
+async function tapAt(ev) {
+  if (!baseUrl || !sceneGen) {
+    log("先连接并显示一帧，再点击", "warn");
+    return;
+  }
+  const img = $("screen");
+  const rect = img.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  const x = Math.round((ev.clientX - rect.left) * (img.naturalWidth / rect.width));
+  const y = Math.round((ev.clientY - rect.top) * (img.naturalHeight / rect.height));
+
+  // TapRequest with plain protobuf field numbers, hand-encoded: fields 1
+  // (WriteContext, omitted), 2 (scene_gen string), 3 (x varint), 4 (y varint).
+  // A thin client should not need a protobuf runtime for four fields, and this
+  // page is meant to stay in the same weight class as the devices it models.
+  const body = encodeTap(sceneGen, x, y);
+
+  try {
+    const res = await fetch(`${baseUrl}/tap`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-protobuf", "Accept": "application/x-protobuf" },
+      body,
+    });
+    if (!res.ok) {
+      log(`点击被拒：${res.status} ${await res.text()}`.slice(0, 300), "err");
+      return;
+    }
+    const reply = decodeTapReply(new Uint8Array(await res.arrayBuffer()));
+    log(`点击 (${x}, ${y}) → changed=${reply.changed} scene=${reply.sceneGen.slice(0, 10)}…`,
+        reply.changed ? "ok" : "");
+    if (reply.sceneGen) sceneGen = reply.sceneGen;
+    if (reply.changed) await fetchFrame();
+  } catch (e) {
+    log(`点击失败：${e.message || e}`, "err");
+  }
+}
+
+/* --- minimal protobuf: two messages, four fields, no runtime ------------- */
+
+function varint(n) {
+  const out = [];
+  while (n > 127) { out.push((n & 0x7f) | 0x80); n >>>= 7; }
+  out.push(n);
+  return out;
+}
+
+function encodeTap(scene, x, y) {
+  const bytes = [];
+  const push = (...b) => b.forEach(v => bytes.push(v & 0xff));
+
+  // field 2, wire type 2 (length-delimited string)
+  const s = new TextEncoder().encode(scene);
+  push(2 << 3 | 2, ...varint(s.length), ...s);
+  // field 3, wire type 0 (varint x); protobuf omits zero-valued scalars, so a
+  // tap at x=0 simply leaves the field out and the hub reads its default 0.
+  if (x !== 0) push(3 << 3 | 0, ...varint(x));
+  if (y !== 0) push(4 << 3 | 0, ...varint(y));
+  return new Uint8Array(bytes);
+}
+
+function decodeTapReply(bytes) {
+  let i = 0, sceneGen = "", changed = false, ok = false;
+  const readVarint = () => {
+    let shift = 0, val = 0, b;
+    do { b = bytes[i++]; val |= (b & 0x7f) << shift; shift += 7; } while (b & 0x80);
+    return val >>> 0;
+  };
+  while (i < bytes.length) {
+    const key = readVarint();
+    const field = key >>> 3, wire = key & 7;
+    if (wire === 0) {
+      const v = readVarint();
+      if (field === 1) ok = v === 1;
+      if (field === 3) changed = v === 1;
+    } else if (wire === 2) {
+      const len = readVarint();
+      const slice = bytes.subarray(i, i + len);
+      i += len;
+      if (field === 2) sceneGen = new TextDecoder().decode(slice);
+    } else if (wire === 5) { i += 4; }
+    else if (wire === 1) { i += 8; }
+    else break;
+  }
+  return { ok, changed, sceneGen };
+}
+
+/* --- wiring -------------------------------------------------------------- */
+
+$("preset").addEventListener("change", () => {
+  const v = $("preset").value;
+  if (v === "custom") return;
+  const [w, h] = v.split("x").map(Number);
+  $("w").value = w;
+  $("h").value = h;
+  if (baseUrl) fetchFrame();
+});
+
+["w", "h", "palette", "format"].forEach(id => {
+  $(id).addEventListener("change", () => {
+    if (id === "w" || id === "h") $("preset").value = "custom";
+    if (baseUrl) fetchFrame();
+  });
+});
+
+$("connect").addEventListener("click", async () => {
+  try {
+    baseUrl = normalizeHost($("host").value);
+    localStorage.setItem("monthbird.host", $("host").value);
+    log(`连接 ${baseUrl}`, "ok");
+    await fetchFrame();
+  } catch (e) {
+    setState("地址无效", "var(--err)");
+    log(e.message, "err");
+  }
+});
+
+$("refresh").addEventListener("click", () => { if (baseUrl) fetchFrame(); });
+$("screen").addEventListener("click", tapAt);
+
+/* Remember the last host so a page reload does not lose it. */
+const saved = localStorage.getItem("monthbird.host");
+if (saved) $("host").value = saved;
+
+log("填 hub 地址后点「连接并显示」。跨源请求需要 hub 应答 CORS 预检——没有应答时会看到 Failed to fetch。");
+</script>
+</body>
+</html>

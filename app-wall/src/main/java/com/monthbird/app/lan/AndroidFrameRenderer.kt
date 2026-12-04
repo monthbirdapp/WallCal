@@ -79,10 +79,7 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
                 RenderFailure.BadRequest("format '$format' is not supported")
             )
         }
-        val snapshot = WallSnapshot.current
-            ?: return FrameOutcome.Failed(
-                RenderFailure.Unavailable("the wall has not drawn a frame yet")
-            )
+        val snapshot = WallSnapshot.forRendering()
         // Remember the space this frame is in, so a following /tap resolves
         // against the same geometry the client measured its coordinates on.
         WallSnapshot.lastRenderSize = widthPx to heightPx
@@ -148,18 +145,25 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
         failure?.let { return FrameOutcome.Failed(it) }
         val out = bytes
             ?: return FrameOutcome.Failed(RenderFailure.Unavailable("no frame produced"))
+        val scene = MonthModelBuilder.contentKey(snapshot.model)
         return FrameOutcome.Ok(
             RenderedFrame(
                 bytes = out,
                 contentType = contentType,
-                // The snapshot's own key plus everything that changes the bytes:
-                // size, palette and container. A remote panel asking for 800x480
-                // mono RLE must not receive a cached 1280x800 colour PNG.
-                contentKey = "${MonthModelBuilder.contentKey(snapshot.model)}" +
-                    "@${widthPx}x$heightPx/${palette ?: "rgb"}/$format",
+                // Cache identity: everything that changes the bytes.
+                cacheKey = "$scene@${widthPx}x$heightPx/${palette ?: "rgb"}/$format",
+                // Display identity: what a following /tap must quote back. It
+                // excludes size, palette and format on purpose — two panels at
+                // different resolutions are looking at the same moment of the
+                // same wall, and a tap from either must be accepted.
+                sceneGen = scene,
             )
         )
     }
+
+    /** Read by the route on every request; it belongs in the cache key. */
+    override fun currentSceneGen(): String? = WallSnapshot.contentKey()
+
 
     /**
      * A palette PNG: same geometry, indices into [colors].

@@ -663,7 +663,14 @@ private fun WallRoleScreen(
             SettingsScreen(
                 vm,
                 page = screen.removePrefix("settings").removePrefix(":").ifEmpty { null },
-                onOpenPage = { page -> screen = if (page == null) "settings" else "settings:$page" },
+                onOpenPage = { page ->
+                    screen = if (page.isEmpty()) "settings" else "settings:$page"
+                },
+                // Leaving settings is its own direction. `onOpenPage(null)` used
+                // to mean both "show the index" and "go back", so BACK on the
+                // index re-entered the index: the wall could open settings and
+                // never return to the calendar by its own back control.
+                onClose = { screen = "home" },
                 onRunPerf = { perfRequest = it; screen = "home" },
             )
         }
@@ -678,8 +685,10 @@ private fun WallRoleScreen(
 private fun SettingsScreen(
     vm: MonthbirdViewModel,
     page: String?,
-    onOpenPage: (String?) -> Unit,
+    onOpenPage: (String) -> Unit,
     onRunPerf: (String) -> Unit = {},
+    /** Leaves settings for the wall. Back on the index means this, not "index". */
+    onClose: () -> Unit = {},
 ) {
     val role by vm.role.collectAsState()
     val reminders by vm.reminders.collectAsState()
@@ -688,7 +697,7 @@ private fun SettingsScreen(
     val pendingPageMark = remember { arrayOfNulls<String>(1) }
     // BACK is owned one level up (see goBack in WallRoleScreen): a sub-page
     // returns to the index, the index returns home.
-    val goBack: () -> Unit = { onOpenPage(null) }
+    val goBack: () -> Unit = { if (page == null) onClose() else onOpenPage("") }
     androidx.activity.compose.BackHandler(onBack = goBack)
 
     val title = when (page) {

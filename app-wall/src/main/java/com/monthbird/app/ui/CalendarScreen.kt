@@ -335,20 +335,25 @@ internal fun MonthGrid(
                     if (direction > 0) onNext() else onPrev()
                 }
             }
-            view.setModel(
-                MonthGridView.Model(
-                    month = month,
-                    leadingBlanks = leading,
-                    selectedDay = if (YearMonth.from(selected) == month) selected.dayOfMonth else -1,
-                    today = if (YearMonth.from(today) == month) today.dayOfMonth else null,
-                    dots = dots,
-                    events = events,
-                    counts = counts,
-                    fontScale = fontScale,
-                    uiScale = uiScale,
-                    showTitles = showEventText,
-                )
+            // One definition of the snapshot (MonthModelBuilder.assemble),
+            // shared with /render's offscreen path. The maps above are the
+            // memoised grouping; this only assembles them.
+            val model = MonthModelBuilder.assemble(
+                month = month,
+                leading = leading,
+                selected = selected,
+                today = today,
+                counts = counts,
+                dots = dots,
+                events = events,
+                fontScale = fontScale,
+                uiScale = uiScale,
+                showTitles = showEventText,
             )
+            view.setModel(model)
+            // Publish for GET /render: a remote panel must see the month and
+            // selection the wall is actually showing, not a default snapshot.
+            WallSnapshot.publish(model, palette)
         },
     )
 }

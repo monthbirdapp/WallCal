@@ -23,6 +23,15 @@ class LanContext(
     val appScope: CoroutineScope,
     /** Re-schedule reminders; null when the host has no alarm capability. */
     val onRemindersChanged: (suspend () -> Unit)? = null,
+    /**
+     * Renders a month to an image, or null when this host cannot.
+     *
+     * Null is a normal state, not a misconfiguration: a headless JVM host has no
+     * view tree, and a `Graphics2D` port does not exist yet. `GET /render` then
+     * answers "unavailable" rather than 404 — a controller can tell "this hub
+     * cannot draw" from "this hub predates the endpoint".
+     */
+    val renderer: com.monthbird.app.hub.render.FrameRenderer? = null,
 ) {
     /**
      * The authenticated caller for the request being served.

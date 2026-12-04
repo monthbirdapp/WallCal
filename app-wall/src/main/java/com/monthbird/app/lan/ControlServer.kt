@@ -45,6 +45,10 @@ class ControlServer(
             journal = AndroidRevisionJournal(RevisionJournal.get(context)),
             appScope = appScope,
             onRemindersChanged = { ReminderScheduler.reschedule(context) },
+            // GET /render draws this app's own month grid offscreen, so a remote
+            // panel receives the wall's real frame rather than a second
+            // implementation of it.
+            renderer = AndroidFrameRenderer(context),
         ),
         port,
     )
@@ -53,6 +57,15 @@ class ControlServer(
     fun startServing() {
         start(SOCKET_READ_TIMEOUT, false)
     }
+
+    /**
+     * The bound port.
+     *
+     * Not always [DEFAULT_PORT]: constructing with port 0 asks the OS for a free
+     * one, which is what a test must do on a device whose wall is already
+     * serving 8734.
+     */
+    val boundPort: Int get() = listeningPort
 
     override fun serve(session: IHTTPSession): Response {
         val rawBody = if (session.method == Method.POST) readRequestBytes(session) else ByteArray(0)

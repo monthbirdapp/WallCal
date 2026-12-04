@@ -23,6 +23,7 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val settings = SettingsRoutes(ctx)
     private val status = StatusRoutes(ctx)
     private val hub = HubRoutes(ctx)
+    private val render = RenderRoutes(ctx, ctx.renderer)
 
     /**
      * Dispatches one request.
@@ -103,6 +104,10 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
                 ) { hub.message(it) }
             method == "POST" && path == "/refresh" ->
                 denied(ControllerRole.ADMIN) ?: hub.refresh()
+            // Pixels for a screen that cannot paint. Requires a paired caller by
+            // the same rule as every other read: a frame contains the family's
+            // calendar, so it is not an open route.
+            method == "GET" && path == "/render" -> render.render(params)
             else -> Wire.error(
                 LanResponse.NOT_FOUND,
                 "unknown route",

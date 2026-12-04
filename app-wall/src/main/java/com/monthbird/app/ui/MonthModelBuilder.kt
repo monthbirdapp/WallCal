@@ -1,0 +1,158 @@
+package com.monthbird.app.ui
+
+import com.monthbird.app.data.DisplayPrefs
+import com.monthbird.app.ics.Occurrence
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.TemporalAdjusters
+
+/**
+ * Builds the month grid's display snapshot from raw occurrences.
+ *
+ * This used to live inline in `CalendarScreen`'s composable, which meant the
+ * only way to obtain a `MonthGridView.Model` was to be a Compose function —
+ * fine while the wall was the only consumer, wrong as soon as `/render` needs
+ * to produce the same frame offscreen. Two callers, one derivation: a preview
+ * that grouped events differently from the wall would show a different grid
+ * from the same data.
+ *
+ * Pure: no Android type, no coroutine, no I/O. Everything it needs is an
+ * argument, so it is unit-testable without a device.
+ */
+object MonthModelBuilder {
+
+    /**
+     * @param month       the month to display
+     * @param occurrences every occurrence the caller may see; occurrences from
+     *                    other months are ignored here rather than filtered by
+     *                    the caller, so both hosts agree on what a "month" means
+     * @param selected    selected date, possibly in another month
+     * @param today       today, in the display zone
+     * @param firstDay    first column of the week (user setting)
+     * @param showTitles  draw event titles (two-pane) or dot rows (single column)
+     */
+    fun build(
+        month: YearMonth,
+        occurrences: List<Occurrence>,
+        selected: LocalDate,
+        today: LocalDate,
+        prefs: DisplayPrefs,
+        fontScale: Float = 1f,
+        uiScale: Float = 1f,
+        showTitles: Boolean = true,
+    ): MonthGridView.Model {
+        val firstDay = prefs.firstDayOfWeek
+        val firstOfMonth = month.atDay(1)
+        val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
+
+        // Group once per month. The grid draws at most three titles per day, so
+        // formatting every occurrence in a 7000-occurrence month would allocate
+        // thousands of strings that are never drawn.
+        val dayIndex: Map<Int, List<Occurrence>> = occurrences
+            .filter { YearMonth.from(it.day) == month }
+            .groupBy { it.day.dayOfMonth }
+
+        val counts: Map<Int, Int> = dayIndex.mapValues { (_, occs) -> occs.size }
+        val dots: Map<Int, List<Int>> = dayIndex.mapValues { (_, occs) ->
+            occs.take(3).map { it.feedIndex }
+        }
+        val events: Map<Int, List<MonthGridView.DayEvent>> = dayIndex.mapValues { (_, occs) ->
+            occs.take(3).map {
+                MonthGridView.DayEvent(
+                    title = if (it.allDay) it.title
+                    else "${timePrefix(it, prefs)}${it.title}".trim(),
+                    feedIndex = it.feedIndex,
+                )
+            }
+        }
+        return assemble(
+            month = month,
+            leading = leading,
+            selected = selected,
+            today = today,
+            counts = counts,
+            dots = dots,
+            events = events,
+            fontScale = fontScale,
+            uiScale = uiScale,
+            showTitles = showTitles,
+        )
+    }
+
+    /**
+     * The cheap half: assembles a snapshot from per-day maps that are already
+     * grouped.
+     *
+     * Exists so the Compose screen can keep its `remember` chain — grouping a
+     * month is the expensive part, and a day tap must not redo it — while
+     * still going through one definition of the snapshot. [build] is this plus
+     * the grouping, for callers with no composition.
+     */
+    fun assemble(
+        month: YearMonth,
+        leading: Int,
+        selected: LocalDate,
+        today: LocalDate,
+        counts: Map<Int, Int>,
+        dots: Map<Int, List<Int>>,
+        events: Map<Int, List<MonthGridView.DayEvent>>,
+        fontScale: Float = 1f,
+        uiScale: Float = 1f,
+        showTitles: Boolean = true,
+    ): MonthGridView.Model = MonthGridView.Model(
+        month = month,
+        leadingBlanks = leading,
+        selectedDay = if (YearMonth.from(selected) == month) selected.dayOfMonth else -1,
+        today = if (YearMonth.from(today) == month) today.dayOfMonth else null,
+        dots = dots,
+        events = events,
+        counts = counts,
+        fontScale = fontScale,
+        uiScale = uiScale,
+        showTitles = showTitles,
+    )
+
+    /**
+     * Identity of everything a frame depends on that is *not* the panel size.
+     *
+     * The render route caches on this: two requests with the same key and the
+     * same size must produce identical bytes. Built from the model's own
+     * content rather than from a revision counter, so a selection change, a
+     * month swipe or a settings change all invalidate the frame even when the
+     * hub's data revision has not moved — which is the case for every purely
+     * local interaction.
+     */
+    fun contentKey(model: MonthGridView.Model): String = buildString {
+        append(model.month).append('|')
+        append(model.leadingBlanks).append('|')
+        append(model.selectedDay).append('|')
+        append(model.today).append('|')
+        append(model.fontScale).append('|')
+        append(model.uiScale).append('|')
+        append(model.showTitles).append('|')
+        model.counts.toSortedMap().forEach { (day, n) ->
+            append(day).append(':').append(n).append(',')
+        }
+        model.events.toSortedMap().forEach { (day, list) ->
+            append(day).append(':')
+            list.forEach { append(it.title).append('/').append(it.feedIndex).append(';') }
+        }
+        model.dots.toSortedMap().forEach { (day, list) ->
+            append(day).append(':').append(list.joinToString(".")).append(',')
+        }
+    }
+
+    /** First day of the week comes from [DisplayPrefs]; it is not a separate knob. */
+    fun firstDay(prefs: DisplayPrefs): java.time.DayOfWeek = prefs.firstDayOfWeek
+
+    /** Start of the displayed month, for callers that only hold a date. */
+    fun monthOf(date: LocalDate): YearMonth = YearMonth.from(date)
+
+    private fun timePrefix(occ: Occurrence, prefs: DisplayPrefs): String {
+        if (occ.allDay) return ""
+        val start = occ.startInstant ?: return ""
+        val zone = occ.zone ?: prefs.zone
+        val time = java.time.LocalDateTime.ofInstant(start, zone)
+        return prefs.timeText(time) + " "
+    }
+}

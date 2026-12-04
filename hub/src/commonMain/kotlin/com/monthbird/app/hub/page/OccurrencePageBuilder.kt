@@ -27,6 +27,18 @@ interface PageInputs {
     suspend fun grants(): List<CalendarGrant>
     suspend fun feeds(): List<FeedSource>
     suspend fun localEvents(): List<LocalEvent>
+
+    /**
+     * Checklists, so a scheduled one appears as a task on its day.
+     *
+     * A task is a checklist with a date, so it enters the page through the same
+     * expansion as an event — there is no `/tasks` list to fetch and no second
+     * merge point where a controller could see a different calendar from the
+     * wall. Defaulted to empty so a host with no checklist store still compiles
+     * and still serves events.
+     */
+    suspend fun checklists(): List<com.monthbird.app.checklist.Checklist> = emptyList()
+
     fun revision(): Long
 }
 
@@ -94,6 +106,12 @@ class OccurrencePageBuilder(private val inputs: PageInputs) {
             AccessPolicy.mayRead(byId[event.calendarId], nodes, grants, actorFp, role)
         }
         out += LocalEvents.occurrencesBetween(readableLocal, from, to, zone)
+        // Tasks last, so a task and an event on the same day keep the event's
+        // position in a stable order and the task is the addition, not something
+        // that shifts every other block.
+        out += com.monthbird.app.checklist.ChecklistOccurrences.occurrencesBetween(
+            inputs.checklists(), from, to, zone,
+        )
 
         return PageResult.Ok(
             revision = inputs.revision(),

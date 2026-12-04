@@ -61,6 +61,15 @@ object WallSnapshot {
          * is showing (including the "first in menu order" fallback).
          */
         val table: com.monthbird.app.table.Table? = null,
+        /**
+         * The checklist on the wall, when the wall is in checklist mode.
+         *
+         * Whole value, like [table]: a remote panel draws it, and re-reading the
+         * database per frame would make rendering side-effectful. A list with a
+         * due day is a task — the consumer decides how to label it, not this
+         * snapshot.
+         */
+        val checklist: com.monthbird.app.checklist.Checklist? = null,
     ) {
         /**
          * Events of the day this snapshot highlights.
@@ -125,11 +134,14 @@ object WallSnapshot {
         weekStart: java.time.LocalDate = java.time.LocalDate.now(),
         prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
         table: com.monthbird.app.table.Table? = null,
+        checklist: com.monthbird.app.checklist.Checklist? = null,
     ) {
         // A fresh composition supersedes any remote selection: the wall is now
         // showing what the user did, and a stale remote override would fight it.
         remoteSelection = null
-        current = Snapshot(model, palette, panelSize, monthEvents, today, weekStart, prefs, table)
+        current = Snapshot(
+            model, palette, panelSize, monthEvents, today, weekStart, prefs, table, checklist,
+        )
         // Tell `/stream` subscribers. Published from here rather than from the
         // composable so *every* path that changes the wall — a swipe, a day tap,
         // a settings change, a sync — reaches a remote screen, including ones
@@ -188,8 +200,13 @@ object WallSnapshot {
 
     private fun frameKey(): String {
         val s = forRendering()
-        val table = s.table ?: return MonthModelBuilder.contentKey(s.model)
-        return "table|" + table.contentKey()
+        // Each mode's frame identity comes from its own content. The checklist
+        // branch must come first: a list and a table can both be present in a
+        // snapshot only during a switch, and which one the frame *shows* is
+        // decided by the mode, not by which field happens to be non-null.
+        s.checklist?.let { return "checklist|" + it.contentKey() }
+        s.table?.let { return "table|" + it.contentKey() }
+        return MonthModelBuilder.contentKey(s.model)
     }
 
     private fun emptyMonth(): Snapshot {

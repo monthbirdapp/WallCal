@@ -31,9 +31,44 @@ data class Occurrence(
     val feedIndex: Int = 0,
     /** Set when this occurrence comes from the local store rather than ICS. */
     val localId: String? = null,
-    /** "event" | "birthday" | "anniversary" for local entries; null for ICS. */
+    /**
+     * "event" | "birthday" | "anniversary" for local entries; "task" for a
+     * scheduled checklist; null for ICS.
+     */
     val localKind: String? = null,
-)
+    /**
+     * For a task with a reminder but no slot: minutes since midnight to ping.
+     *
+     * Carried as data rather than baked into the title so each surface can say
+     * it in its own language and its own length — a month cell has room for
+     * "09:00", an agenda row has room for "09:00 提醒", and neither has to parse
+     * a string to find out whether the time means "start" or "remind".
+     */
+    val taskRemindMinute: Int? = null,
+    /** Ticked lines of a task, for a "3/5" badge; -1 when not a task. */
+    val taskDoneCount: Int = -1,
+    /** Total lines of a task, for the badge; -1 when not a task. */
+    val taskTotal: Int = -1,
+) {
+    /** True for a scheduled checklist drawn on the calendar. */
+    val isTask: Boolean get() = localKind == OccurrenceTask.KIND
+
+    /** "3/5" for a task badge; empty for anything else. */
+    val taskProgress: String
+        get() = if (isTask && taskTotal > 0) "$taskDoneCount/$taskTotal" else ""
+}
+
+/**
+ * The `localKind` marker for a scheduled checklist.
+ *
+ * Defined here, next to the field it belongs to, rather than in the checklist
+ * package: `:core`'s occurrence type is what consumers switch on, and importing
+ * the checklist package to ask "is this a task?" would pull the whole model into
+ * a renderer that only wanted to draw a block.
+ */
+object OccurrenceTask {
+    const val KIND = "task"
+}
 
 object OccurrenceExpander {
 

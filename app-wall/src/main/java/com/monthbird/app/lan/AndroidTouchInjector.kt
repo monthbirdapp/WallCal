@@ -63,6 +63,16 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
             )
         }
 
+        // A list is the same situation: tapping a row on the wall opens an
+        // editor, and there is no editor in a headless render. The item route is
+        // the honest way to change one, and it also carries the item's id rather
+        // than a pixel — which is what a tick actually addresses.
+        if (snapshot.checklist != null) {
+            return TapOutcome.BadRequest(
+                "the wall is showing a checklist; tick an item with POST /checklists/item"
+            )
+        }
+
         var outcome: TapOutcome? = null
         val latch = CountDownLatch(1)
         val selectedDay = AtomicInteger(NO_SELECTION)
@@ -90,6 +100,9 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
                             twoPane = twoPane,
                             fontScale = snapshot.model.fontScale,
                             uiScale = snapshot.model.uiScale,
+                            remindMark = context.getString(
+                                com.monthbird.app.R.string.checklist_remind_mark
+                            ),
                         )
                     )
                     listener = object : WallPanelView.Listener {

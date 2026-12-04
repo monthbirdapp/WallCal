@@ -440,6 +440,39 @@ class FileHubStore(private val dir: File) : HubStore {
         text: String,
         colorIndex: Int,
     ) = tableStore.writeCell(tableId, row, col, text, colorIndex)
+
+    // ---- checklists ---------------------------------------------------------
+    // One file per list, the same argument as one file per table.
+    private val checklistStore = ChecklistFileStore(dir)
+
+    override suspend fun checklists() = checklistStore.lists()
+    override suspend fun checklist(id: String) = checklistStore.list(id)
+    override suspend fun upsertChecklist(list: com.monthbird.app.checklist.Checklist) =
+        checklistStore.upsert(list)
+    override suspend fun deleteChecklist(id: String) = checklistStore.delete(id)
+    override suspend fun scheduleChecklist(id: String, due: java.time.LocalDate?) =
+        checklistStore.schedule(id, due)
+    override suspend fun slotChecklist(id: String, startMinute: Int?, durationMinutes: Int) =
+        checklistStore.setSlot(id, startMinute, durationMinutes)
+    override suspend fun remindChecklist(id: String, minute: Int?) =
+        checklistStore.setReminder(id, minute)
+    override suspend fun assignChecklist(id: String, assignee: String) =
+        checklistStore.setAssignee(id, assignee)
+    override suspend fun addChecklistItem(listId: String, text: String, colorIndex: Int) =
+        checklistStore.addItem(listId, text, colorIndex)
+    override suspend fun writeChecklistItem(
+        listId: String,
+        itemId: String,
+        text: String?,
+        done: Boolean?,
+        colorIndex: Int,
+        remove: Boolean,
+    ) = checklistStore.writeItem(listId, itemId, text, done, remove)
+    override suspend fun closeChecklist(
+        listId: String,
+        leftover: com.monthbird.app.checklist.Leftover,
+        carryTitle: String?,
+    ) = checklistStore.close(listId, leftover, carryTitle)
 }
 
 /** A headless host has no ICS fetcher yet; feeds stay empty until it gains one. */

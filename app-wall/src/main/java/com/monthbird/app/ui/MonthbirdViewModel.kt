@@ -287,6 +287,19 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     private val tableStore = com.monthbird.app.lan.AndroidTableStore.get(app)
 
+    /**
+     * Checklists, and the tasks they become once scheduled.
+     *
+     * Declared above [init] on purpose: Kotlin initialises properties and `init`
+     * blocks in source order, so a store declared below the block that reads it
+     * is still null when the block runs. That was a launch crash, not a style
+     * point.
+     */
+    private val _checklists = MutableStateFlow<List<com.monthbird.app.checklist.Checklist>>(emptyList())
+    val checklists: StateFlow<List<com.monthbird.app.checklist.Checklist>> = _checklists.asStateFlow()
+
+    private val checklistStore = com.monthbird.app.lan.AndroidChecklistStore.get(app)
+
     init {
         viewModelScope.launch { reloadTables() }
         // A paired phone writes cells through the same database but a different
@@ -295,6 +308,10 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         // revision, persisted — and the wall kept showing the old table.
         viewModelScope.launch {
             tableStore.changes.collect { reloadTables() }
+        }
+        viewModelScope.launch { reloadChecklists() }
+        viewModelScope.launch {
+            checklistStore.changes.collect { reloadChecklists() }
         }
     }
 
@@ -400,6 +417,175 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             // so this only has to clear the stale name.
             if (tableId.value == id) settings.setSetting("table_id", "")
         }
+    }
+
+    // ---- checklists ---------------------------------------------------------
+
+    /**
+     * One flow, like tables: a tick made by a paired phone and a tick made on the
+     * wall both arrive here through the same change signal, so the two cannot
+     * disagree about whether the eggs are bought. The state itself is declared
+     * above [init], where the change collector needs it.
+     */
+
+    /** Which list the wall shows; blank means "the first one". */
+    val checklistId: StateFlow<String> = settings.settingsFlow
+        .map { it["checklist_id"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /**
+     * The list actually on the wall, with the same fallback rule as [currentTable]:
+     * a blank or deleted id lands on the first list rather than a blank panel.
+     */
+    val currentChecklist: StateFlow<com.monthbird.app.checklist.Checklist?> = combine(
+        _checklists, checklistId,
+    ) { all, id ->
+        all.firstOrNull { it.id == id } ?: all.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun reloadChecklists() {
+        _checklists.value = checklistStore.lists()
+    }
+
+    fun selectChecklist(id: String) {
+        viewModelScope.launch { settings.setSetting("checklist_id", id) }
+    }
+
+    fun addChecklistItem(listId: String, text: String) {
+        viewModelScope.launch {
+            if (checklistStore.addItem(listId, text) != null) touchChecklists()
+        }
+    }
+
+    fun toggleChecklistItem(listId: String, itemId: String, done: Boolean) {
+        viewModelScope.launch {
+            checklistStore.toggle(listId, itemId, done)
+            touchChecklists()
+        }
+    }
+
+    fun renameChecklistItem(listId: String, itemId: String, text: String) {
+        viewModelScope.launch {
+            checklistStore.renameItem(listId, itemId, text)
+            touchChecklists()
+        }
+    }
+
+    fun removeChecklistItem(listId: String, itemId: String) {
+        viewModelScope.launch {
+            checklistStore.removeItem(listId, itemId)
+            touchChecklists()
+        }
+    }
+
+    /** Sets or clears an item's own day, for a list that spans several. */
+    fun setChecklistItemDue(listId: String, itemId: String, due: java.time.LocalDate?) {
+        viewModelScope.launch {
+            checklistStore.setDue(listId, itemId, due)
+            touchChecklists()
+        }
+    }
+
+    fun moveChecklistItem(listId: String, itemId: String, delta: Int) {
+        viewModelScope.launch {
+            checklistStore.move(listId, itemId, delta)
+            touchChecklists()
+        }
+    }
+
+    /**
+     * Schedules the whole list: with a day it becomes a task on that day.
+     *
+     * One setting, not a migration — "买菜" and "周六买菜" are the same record.
+     */
+    fun scheduleChecklist(listId: String, due: java.time.LocalDate?) {
+        viewModelScope.launch {
+            checklistStore.schedule(listId, due)
+            touchChecklists()
+        }
+    }
+
+    /** Puts the task in a slot; null takes it out of one. Needs a day first. */
+    fun slotChecklist(listId: String, startMinute: Int?, durationMinutes: Int = 60) {
+        viewModelScope.launch {
+            checklistStore.setSlot(listId, startMinute, durationMinutes)
+            touchChecklists()
+        }
+    }
+
+    /** Sets or clears "ping me at", leaving any slot alone. */
+    fun remindChecklist(listId: String, minute: Int?) {
+        viewModelScope.launch {
+            checklistStore.setReminder(listId, minute)
+            touchChecklists()
+        }
+    }
+
+    /** Assigns the task to a member fingerprint; "" unassigns. */
+    fun assignChecklist(listId: String, assignee: String) {
+        viewModelScope.launch {
+            checklistStore.setAssignee(listId, assignee)
+            touchChecklists()
+        }
+    }
+
+    /**
+     * Closes a task, applying the chosen fate for unticked lines.
+     *
+     * @return the id of the carried-forward list when [leftover] was NEXT_TIME.
+     */
+    fun closeChecklist(
+        listId: String,
+        leftover: com.monthbird.app.checklist.Leftover,
+        carryTitle: String? = null,
+    ) {
+        viewModelScope.launch {
+            checklistStore.close(listId, leftover, carryTitle)
+            touchChecklists()
+        }
+    }
+
+    fun createChecklist(kind: com.monthbird.app.checklist.Kind) {
+        viewModelScope.launch {
+            val existing = _checklists.value.map { it.id }.toSet()
+            var n = 1
+            var id = kind.id
+            while (id in existing) { n++; id = "${kind.id}_$n" }
+            val now = System.currentTimeMillis()
+            checklistStore.upsert(
+                com.monthbird.app.checklist.Checklist(
+                    id = id,
+                    title = kind.defaultTitle,
+                    items = emptyList(),
+                    kind = kind,
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            )
+            reloadChecklists()
+            settings.setSetting("checklist_id", id)
+        }
+    }
+
+    fun renameChecklist(listId: String, title: String) {
+        viewModelScope.launch {
+            checklistStore.rename(listId, title)
+            touchChecklists()
+        }
+    }
+
+    fun deleteChecklist(id: String) {
+        viewModelScope.launch {
+            checklistStore.delete(id)
+            reloadChecklists()
+            if (checklistId.value == id) settings.setSetting("checklist_id", "")
+        }
+    }
+
+    /** Reload plus the remote-frame signal: a list edit changes what is drawn. */
+    private suspend fun touchChecklists() {
+        reloadChecklists()
+        com.monthbird.app.ui.WallSnapshot.notifyRemoteChange()
     }
 
     val weatherCity: StateFlow<String> = settings.weatherCityFlow
@@ -533,7 +719,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     val occurrences: StateFlow<List<Occurrence>> =
         combine(
             icsOccurrences, settings.localEventsFlow, month, selectedDay, viewMode, displayPrefs,
-            onWallIds,
+            onWallIds, _checklists,
         ) { args ->
             val ics = args[0] as List<Occurrence>
             val events = args[1] as List<LocalEvent>
@@ -542,13 +728,23 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             val mode = args[4] as ViewMode
             val prefs = args[5] as com.monthbird.app.data.DisplayPrefs
             val ids = args[6] as Set<String>
+            val lists = args[7] as List<com.monthbird.app.checklist.Checklist>
             val anchor = if (mode == ViewMode.MONTH) m else YearMonth.from(selected)
             val visibleEvents = events.filter { it.calendarId in ids }
             val local = LocalEvents.occurrencesFor(visibleEvents, anchor, prefs.zone)
-            // With no local events (the common case) share the cached ICS
+            // A scheduled checklist is a task, and a task belongs on its day.
+            // Merged here rather than in a fourth flow for the reason in the
+            // class doc above: every emission must be self-consistent, and a
+            // task ticked on the wall updates the same list the calendar reads.
+            val tasks = com.monthbird.app.checklist.ChecklistOccurrences
+                .occurrencesFor(lists, anchor, prefs.zone)
+            val own = if (local.isEmpty()) tasks else local + tasks
+            // With nothing local (the common case) share the cached ICS
             // list instead of copying thousands of references per emission.
-            if (local.isEmpty()) ics else mergeOccurrences(ics, local).also {
-                PerfTrace.mark("occurrences-emitted ics=${ics.size} local=${local.size}")
+            if (own.isEmpty()) ics else mergeOccurrences(ics, own).also {
+                PerfTrace.mark(
+                    "occurrences-emitted ics=${ics.size} local=${local.size} tasks=${tasks.size}"
+                )
             }
         }.flowOn(kotlinx.coroutines.Dispatchers.Default)
             .onEach {

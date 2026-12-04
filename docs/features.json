@@ -2339,6 +2339,80 @@
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/db/TableDaoTest.kt",
         "manual: POST /tables/cell and see the wall repaint"
       ]
+    },
+    {
+      "id": "checklists",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "清单、待办与任务",
+        "en": "Checklists, to-dos and tasks"
+      },
+      "desc": {
+        "zh": "购物、家务、出门清单直接在墙上逐项勾选。一份清单给了日期就是任务，给了开始时间就在日历上占一个时段，只给提醒时间就在那天显示「几点提醒」，指派给谁就成了谁的任务——全是同一份记录，按给了多少时间来区分。关闭任务时会明确询问没勾的条目怎么办：留在记录、留到下次、或删掉。",
+        "en": "Shopping, chore and packing lists ticked item by item on the wall. Give a list a date and it is a task; give it a start time and it occupies a slot on the calendar; give it only a reminder time and the day shows \"remind at 08:00\"; assign it to someone and it is their task — one record, distinguished by how much time it was given. Closing a task asks what happens to the lines nobody ticked: keep them, carry them to next time, or delete them."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/checklist/Checklist.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/ChecklistView.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/ChecklistScreen.kt",
+        "app-wall/src/main/java/com/monthbird/app/lan/AndroidChecklistStore.kt",
+        "hub/src/commonMain/kotlin/com/monthbird/app/hub/db/ChecklistDao.kt",
+        "hub/src/jvmMain/kotlin/com/monthbird/app/hub/host/ChecklistFileStore.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/ChecklistRoutes.kt",
+        "core/src/main/kotlin/com/monthbird/app/checklist/ChecklistOccurrences.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/OccurrenceText.kt"
+      ],
+      "protocol": [
+        "view_mode",
+        "checklist_id",
+        "checklists"
+      ],
+      "strings": [
+        "view_checklist",
+        "checklist_empty",
+        "checklist_close",
+        "checklist_left_keep",
+        "checklist_left_next",
+        "checklist_left_delete",
+        "checklist_remind_at",
+        "checklist_remind_mark",
+        "checklist_slot_add",
+        "checklist_remind_add"
+      ],
+      "acceptance": [
+        "A list with no date is a plain checklist; setting a date makes it a task on that day without copying the record.",
+        "Ticking one item changes only that item's done flag: text and order are untouched.",
+        "Deleting an item from the middle keeps every other item's id, so an in-flight tick from a paired phone still lands on the same line.",
+        "Emptying an item's text removes the item.",
+        "Closing a task offers KEEP, NEXT_TIME and DELETE for unticked lines; NEXT_TIME moves them to one new undated list and removes them from the finished one, in a single write.",
+        "A task can be finished while items are unticked, and allDone can be true without the task being closed; both states are visible.",
+        "The frame identity (X-MB-Scene) is pure ASCII even when every item is Chinese.",
+        "A remote tap in checklist mode is refused with the item route as the reason, rather than acknowledged and dropped.",
+        "The list scrolls on a 533x320 dp panel and keeps six rows visible.",
+        "A task with a start minute is drawn as a block on the timeline (dashed outline) and carries a start time in the agenda.",
+        "A task with only a reminder minute stays all-day and reads \"08:00 remind <title>\" rather than occupying an hour.",
+        "A slot or reminder cannot exist without a due date; clearing the date clears both.",
+        "Changing a title over the protocol does not clear an already-set slot or reminder (absent fields mean \"leave alone\").",
+        "A task appears in the month grid, week view, timeline and agenda, marked by shape (square/dashed) rather than colour.",
+        "A closed task leaves the calendar; a fully ticked but unclosed one stays."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/checklist/ChecklistTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/db/ChecklistDaoTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/host/ChecklistFileStoreTest.kt",
+        "manual: create a shopping list, add three items, tick one, schedule it for tomorrow, close it with NEXT_TIME",
+        "core/src/test/kotlin/com/monthbird/app/checklist/ChecklistOccurrenceTest.kt"
+      ]
     }
   ]
 }

@@ -65,6 +65,15 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         val fontScale: Float = 1f,
         val uiScale: Float = 1f,
         /**
+         * "提醒" / "remind": what marks a reminder-only task's time as a ping
+         * rather than a start.
+         *
+         * Passed in rather than looked up here: a View has no resource context
+         * of its own, and the same model is drawn into an offscreen frame for a
+         * remote panel, where the string must be the one the device would use.
+         */
+        val remindMark: String = "",
+        /**
          * Set when the wall is in table mode.
          *
          * A table is not a projection of the month, so when this is present the
@@ -75,6 +84,15 @@ class WallPanelView(context: Context) : ViewGroup(context) {
          * never do.
          */
         val table: TableGridView.Model? = null,
+        /**
+         * Set when the wall is in checklist mode.
+         *
+         * Same rule as [table]: a list is not a projection of the month, so the
+         * frame is the list and nothing else. Exactly one of these is set, and
+         * the frame shows whichever the wall is in — a remote panel must never
+         * show a month grid while the device shows a shopping list.
+         */
+        val checklist: ChecklistView.Model? = null,
     )
 
     enum class Region { PREV, NEXT, TODAY, DAY_GRID, AGENDA, NONE }
@@ -123,6 +141,15 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         }
     }
 
+    /** The checklist, laid out in the same band as the month grid when used. */
+    private val checklistView = ChecklistView(context)
+
+    /** The full-band rect used when a checklist is the content. */
+    private val checklistRect = RectF()
+
+    /** Which child holds the content band; a list and a table never coexist. */
+    private fun listChild(): View = checklistView
+
     private val chrome = ChromePaint(context)
 
     init {
@@ -133,6 +160,7 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         addView(grid)
         addView(agenda)
         addView(tableGrid)
+        addView(checklistView)
     }
 
     fun setModel(model: Model) {
@@ -145,25 +173,29 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         grid.setModel(model.month)
         tableGrid.setPalette(model.palette)
         model.table?.let { tableGrid.setModel(it) }
-        // Exactly one of the two children is visible: a frame is either a
-        // calendar or a table, never both painted on top of each other.
-        grid.visibility = if (model.table == null) View.VISIBLE else View.GONE
-        tableGrid.visibility = if (model.table == null) View.GONE else View.VISIBLE
+        checklistView.setPalette(model.palette)
+        model.checklist?.let { checklistView.setModel(it) }
+        // Exactly one child is visible: a frame is a calendar, a table or a list,
+        // never two painted on top of each other.
+        val contentShown = model.table != null || model.checklist != null
+        grid.visibility = if (contentShown) View.GONE else View.VISIBLE
+        tableGrid.visibility = if (model.table != null) View.VISIBLE else View.GONE
+        checklistView.visibility = if (model.checklist != null) View.VISIBLE else View.GONE
         agenda.setPalette(model.palette)
         // Visible in both layouts. It was `GONE` when the panel was narrow,
         // which contradicted `onMeasure`: the single-column branch reserves the
         // bottom band for the day list and then drew nothing in it, so a
         // 1280x800 frame showed a grid, a blank half-screen, and no agenda —
         // while the wall at the same width shows the grid and the list stacked.
-        agenda.visibility = if (model.table == null) View.VISIBLE else View.GONE
+        agenda.visibility = if (contentShown) View.GONE else View.VISIBLE
         agenda.setModel(
             AgendaListView.Model(
                 rows = model.selectedDayEvents.take(24).map { occ ->
                     AgendaListView.Row(
-                        label = if (occ.allDay) occ.title
-                        else timePrefix(occ, model.prefs) + occ.title,
+                        label = OccurrenceText.label(occ, model.prefs, model.remindMark),
                         feedIndex = occ.feedIndex,
                         reminder = occ.reminderMinutes.isNotEmpty(),
+                        task = occ.isTask,
                         occurrence = occ,
                     )
                 },
@@ -235,18 +267,21 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         val contentBottom = h - margin
         val contentH = (contentBottom - contentTop).coerceAtLeast(1f)
 
-        if (m.table != null) {
-            // A table takes the whole band: there is no agenda column because
-            // the grid is not pointing at a day, and there is no weekday strip
-            // because the columns are whatever the table's axis says.
-            tableRect.set(margin, margin + header, w - margin.toFloat(), contentBottom)
-            tableGrid.measure(
-                exactly(tableRect.width().toInt().coerceAtLeast(1)),
-                exactly(tableRect.height().toInt().coerceAtLeast(1)),
+        if (m.table != null || m.checklist != null) {
+            // A table or a list takes the whole band: there is no agenda column
+            // because neither points at a day, and no weekday strip because the
+            // columns are not days.
+            val band = RectF()
+            band.set(margin, margin + header, w - margin.toFloat(), contentBottom)
+            val child = if (m.checklist != null) listChild() else tableGrid
+            if (m.checklist != null) checklistRect.set(band) else tableRect.set(band)
+            child.measure(
+                exactly(band.width().toInt().coerceAtLeast(1)),
+                exactly(band.height().toInt().coerceAtLeast(1)),
             )
-            tableGrid.layout(
-                tableRect.left.toInt(), tableRect.top.toInt(),
-                tableRect.right.toInt(), tableRect.bottom.toInt(),
+            child.layout(
+                band.left.toInt(), band.top.toInt(),
+                band.right.toInt(), band.bottom.toInt(),
             )
             // Zero-size the calendar children so a stale measurement cannot draw.
             grid.measure(exactly(0), exactly(0))
@@ -319,6 +354,10 @@ class WallPanelView(context: Context) : ViewGroup(context) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         // Children were laid out in onMeasure; a ViewGroup still has to record
         // it, and doing it here keeps a re-layout without a re-measure correct.
+        checklistView.layout(
+            checklistRect.left.toInt(), checklistRect.top.toInt(),
+            checklistRect.right.toInt(), checklistRect.bottom.toInt(),
+        )
         tableGrid.layout(
             tableRect.left.toInt(), tableRect.top.toInt(),
             tableRect.right.toInt(), tableRect.bottom.toInt(),
@@ -440,13 +479,6 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         )
     }
 
-    private fun timePrefix(occ: Occurrence, prefs: DisplayPrefs): String {
-        if (occ.allDay) return ""
-        val start = occ.startInstant ?: return ""
-        val zone = occ.zone ?: prefs.zone
-        val time = java.time.LocalDateTime.ofInstant(start, zone)
-        return prefs.timeText(time) + " "
-    }
 
     /**
      * The chrome the Compose screen paints: status bar, month title, arrows and

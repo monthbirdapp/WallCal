@@ -143,6 +143,49 @@ class AndroidHubStore(
         colorIndex: Int,
     ) = tables.writeCell(tableId, row, col, text, colorIndex)
 
+    // ---- checklists ---------------------------------------------------------
+    // Same argument as tables: the wall is a hub and owns this content. What
+    // differs is the write pattern, and the store carries it.
+    private val checklists = AndroidChecklistStore.get(context)
+
+    override suspend fun checklists() = checklists.lists()
+    override suspend fun checklist(id: String) = checklists.list(id)
+    override suspend fun upsertChecklist(list: com.monthbird.app.checklist.Checklist) =
+        checklists.upsert(list)
+    override suspend fun deleteChecklist(id: String) = checklists.delete(id)
+    override suspend fun scheduleChecklist(id: String, due: java.time.LocalDate?) =
+        checklists.schedule(id, due)
+    override suspend fun slotChecklist(id: String, startMinute: Int?, durationMinutes: Int) =
+        checklists.setSlot(id, startMinute, durationMinutes)
+    override suspend fun remindChecklist(id: String, minute: Int?) =
+        checklists.setReminder(id, minute)
+    override suspend fun assignChecklist(id: String, assignee: String) =
+        checklists.setAssignee(id, assignee)
+    override suspend fun addChecklistItem(listId: String, text: String, colorIndex: Int) =
+        checklists.addItem(listId, text, colorIndex)
+    override suspend fun writeChecklistItem(
+        listId: String,
+        itemId: String,
+        text: String?,
+        done: Boolean?,
+        colorIndex: Int,
+        remove: Boolean,
+    ) {
+        if (remove) {
+            checklists.removeItem(listId, itemId)
+            return
+        }
+        // Absent means "leave alone", empty text means "remove": the same rule the
+        // wall's own editor applies, kept in one place.
+        text?.let { checklists.renameItem(listId, itemId, it) }
+        done?.let { checklists.toggle(listId, itemId, it) }
+    }
+    override suspend fun closeChecklist(
+        listId: String,
+        leftover: com.monthbird.app.checklist.Leftover,
+        carryTitle: String?,
+    ) = checklists.close(listId, leftover, carryTitle)
+
     // ---- identity for sealing ----------------------------------------------
     override suspend fun identity(): com.monthbird.app.crypto.DeviceIdentity = settings.identity()
 }

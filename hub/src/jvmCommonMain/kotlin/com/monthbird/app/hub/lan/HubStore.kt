@@ -22,7 +22,17 @@ enum class ViewMode {
      * differently" — the group is "what fills the wall", not "how the month is
      * drawn".
      */
-    TABLE;
+    TABLE,
+
+    /**
+     * A checklist instead of the calendar.
+     *
+     * A list is not a table with one column. A table's row 3 means "period 3"
+     * and its shape is fixed by the axes; a list's order is whatever the user
+     * typed, each line carries its own tick, and a list with a due day *is* a
+     * task. Which list is shown is `checklist_id`.
+     */
+    CHECKLIST;
 
     companion object {
         fun from(raw: String?): ViewMode =
@@ -186,6 +196,72 @@ interface HubStore {
         text: String,
         colorIndex: Int,
     )
+
+    // ---- checklists ---------------------------------------------------------
+    /**
+     * Lists the wall shows, in menu order.
+     *
+     * Items included, unlike [tables]: a list is short and every caller — the
+     * chip row (progress), the list view, the protocol — needs them, so paging
+     * them would be complexity for no benefit.
+     */
+    suspend fun checklists(): List<com.monthbird.app.checklist.Checklist>
+
+    suspend fun checklist(id: String): com.monthbird.app.checklist.Checklist?
+
+    suspend fun upsertChecklist(list: com.monthbird.app.checklist.Checklist)
+
+    suspend fun deleteChecklist(id: String)
+
+    /** Sets or clears the whole list's day. With one, the record is a task. */
+    suspend fun scheduleChecklist(id: String, due: java.time.LocalDate?)
+
+    /**
+     * Puts the task in a slot, or takes it out of one.
+     *
+     * A store ignores this for a list with no day: a slot cannot be placed
+     * without one, and the two hosts must agree that such a write is a no-op
+     * rather than one inventing a date.
+     */
+    suspend fun slotChecklist(id: String, startMinute: Int?, durationMinutes: Int)
+
+    /** Sets or clears "ping me at". Independent of the slot. */
+    suspend fun remindChecklist(id: String, minute: Int?)
+
+    /** Assigns the task to a member fingerprint; "" unassigns. */
+    suspend fun assignChecklist(id: String, assignee: String)
+
+    /**
+     * Appends an item and returns its id.
+     *
+     * The id is minted by the store because two writers can append at once and
+     * an id derived from a list the *route* read would be handed to both.
+     */
+    suspend fun addChecklistItem(
+        listId: String,
+        text: String,
+        colorIndex: Int,
+    ): String?
+
+    suspend fun writeChecklistItem(
+        listId: String,
+        itemId: String,
+        text: String?,
+        done: Boolean?,
+        colorIndex: Int,
+        remove: Boolean,
+    )
+
+    /**
+     * Closes a list, applying [leftover] to the lines never ticked.
+     *
+     * @return the carried-forward list's id, or null when there is none.
+     */
+    suspend fun closeChecklist(
+        listId: String,
+        leftover: com.monthbird.app.checklist.Leftover,
+        carryTitle: String?,
+    ): String?
 }
 
 /**

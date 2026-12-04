@@ -53,6 +53,8 @@ class WeekGridView(context: Context) : View(context) {
         val time: String = "",
         val title: String = "",
         val feedIndex: Int,
+        /** A scheduled checklist; drawn as a square rather than a dot. */
+        val task: Boolean = false,
         val occurrence: Occurrence,
     )
 
@@ -266,7 +268,16 @@ class WeekGridView(context: Context) : View(context) {
                 dotPaint.color =
                     if (dotColors.isEmpty()) accentColor
                     else dotColors[row.feedIndex.mod(dotColors.size)]
-                canvas.drawCircle(left + dotRadius, centerY, dotRadius, dotPaint)
+                if (row.task) {
+                    // Square = a task, dot = an event; same mark the agenda uses.
+                    canvas.drawRect(
+                        left, centerY - dotRadius,
+                        left + dotRadius * 2f, centerY + dotRadius,
+                        dotPaint,
+                    )
+                } else {
+                    canvas.drawCircle(left + dotRadius, centerY, dotRadius, dotPaint)
+                }
                 val textX = left + dotRadius * 2f + 4f * density
                 // Baseline centring for a single line.
                 val baseline = centerY - (textPaint.descent() + textPaint.ascent()) / 2f

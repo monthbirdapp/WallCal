@@ -14,8 +14,12 @@ import androidx.sqlite.SQLiteConnection
  * see [openHubDatabase] in the `androidMain` and `jvmMain` source sets.
  */
 @Database(
-    entities = [LocalEventEntity::class, TableMetaEntity::class, TableCellEntity::class],
-    version = 2,
+    entities = [
+        LocalEventEntity::class,
+        TableMetaEntity::class, TableCellEntity::class,
+        ChecklistMetaEntity::class, ChecklistItemEntity::class,
+    ],
+    version = 4,
     exportSchema = true,
 )
 abstract class HubDatabase : RoomDatabase() {
@@ -23,6 +27,8 @@ abstract class HubDatabase : RoomDatabase() {
     abstract fun localEvents(): LocalEventDao
 
     abstract fun tables(): TableDao
+
+    abstract fun checklists(): ChecklistDao
 
     /**
      * WAL (set by both hosts) plus `synchronous=NORMAL` keeps a one-row commit

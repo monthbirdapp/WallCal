@@ -42,7 +42,12 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     }
 
     /** Up to three event lines per day: title + source colour index. */
-    data class DayEvent(val title: String, val feedIndex: Int)
+    data class DayEvent(
+        val title: String,
+        val feedIndex: Int,
+        /** A scheduled checklist; its dot is a square, same as the agenda. */
+        val task: Boolean = false,
+    )
 
     /** Everything the grid draws, delivered as one immutable snapshot. */
     data class Model(
@@ -445,7 +450,15 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                     var ty = firstLineY
                     events.take(shownCount).forEach { ev ->
                         dotPaint.color = dotColors[ev.feedIndex.mod(dotColors.size.coerceAtLeast(1))]
-                        canvas.drawCircle(left + dotR, ty - lineSize * 0.36f, dotR, dotPaint)
+                        if (ev.task) {
+                            canvas.drawRect(
+                                left, ty - lineSize * 0.36f - dotR,
+                                left + dotR * 2f, ty - lineSize * 0.36f + dotR,
+                                dotPaint,
+                            )
+                        } else {
+                            canvas.drawCircle(left + dotR, ty - lineSize * 0.36f, dotR, dotPaint)
+                        }
                         val shown = android.text.TextUtils.ellipsize(
                             ev.title, titlePaint, available, android.text.TextUtils.TruncateAt.END
                         )

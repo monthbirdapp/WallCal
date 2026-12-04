@@ -56,6 +56,14 @@ message Occurrence {
 
   string description = 11;
   string location = 12;
+
+  // Set for a scheduled checklist drawn on the calendar ("task"), as opposed to
+  // an event. The three fields below are only meaningful when it is "task".
+  // Carried rather than encoded in `title` so each client phrases the time in
+  // its own language instead of parsing a prefix.
+  optional int32 task_remind_minute = 13;  // minutes since midnight; no slot
+  int32 task_done_count = 14;              // ticked lines, -1 when not a task
+  int32 task_total = 15;                   // total lines, -1 when not a task
 }
 
 // A window of occurrences with the revision it was expanded from.
@@ -367,6 +375,8 @@ message DisplayState {
   // Which table VIEW_MODE_TABLE shows. Empty means the first in menu order, so
   // a wall that has tables is never blank merely because nobody picked one.
   string table_id = 15;
+  // Which list VIEW_MODE_CHECKLIST shows. Same fallback rule as table_id.
+  string checklist_id = 16;
 }
 
 enum ViewMode {
@@ -383,6 +393,15 @@ enum ViewMode {
    * "the first table in menu order", so a controller may switch the mode alone.
    */
   VIEW_MODE_TABLE = 4;
+  /**
+   * A checklist instead of the calendar.
+   *
+   * A list is not a table with one column: its items are ordered by the user,
+   * each carries its own tick, and — the difference that matters — a list with
+   * a due day *is* a task. The same record is a plain checklist until it is
+   * scheduled. Which list is shown is `DesiredDisplay.checklist_id`.
+   */
+  VIEW_MODE_CHECKLIST = 5;
 }
 
 enum ScreensaverMode {
@@ -594,6 +613,8 @@ message DesiredDisplay {
   optional int32 edge_bottom = 12;
   // Which table the view shows when view_mode is VIEW_MODE_TABLE.
   optional string table_id = 13;
+  // Which list the view shows when view_mode is VIEW_MODE_CHECKLIST.
+  optional string checklist_id = 14;
 }
 
 message SettingsWrite {
@@ -726,6 +747,142 @@ message TableCellWrite {
   int32 col = 4;
   string text = 5;
   int32 color_index = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Checklists / tasks
+// ---------------------------------------------------------------------------
+
+/**
+ * A checklist, and the task it becomes once scheduled.
+ *
+ * One record, two readings: with no `due` it is a shopping list; with a `due` it
+ * is a task on that day whose body is the list. The server never stores them
+ * separately, so a controller cannot see one and miss the other.
+ */
+message ChecklistView {
+  string id = 1;
+  string title = 2;
+  // "shopping" | "chores" | "packing" | "todo" | "custom". A preset only.
+  string kind = 3;
+  // ISO date (YYYY-MM-DD) the whole list is due, or empty for an undated list.
+  // Non-empty means this record is a task.
+  string due = 4;
+  // The list was closed as a whole, which is not the same as every item being
+  // ticked: you can finish a shopping run with one item unbought.
+  bool done = 5;
+  repeated ChecklistItemView items = 6;
+  // "3 / 5" — done over total, for a chip that needs no counting.
+  string progress = 7;
+  // Minutes since midnight the task starts; unset for a whole-day task. Set, the
+  // task is drawn as a block. Only meaningful with a non-empty `due`.
+  optional int32 start_minute = 8;
+  // Slot length; only meaningful with `start_minute`. 0 means "the default".
+  int32 duration_minutes = 9;
+  // Minutes since midnight to be reminded; unset for none. Independent of
+  // `start_minute`: a whole-day task can still ping at a time.
+  optional int32 remind_minute = 10;
+  // Member fingerprint the task belongs to; empty for nobody in particular.
+  string assignee = 11;
+}
+
+message ChecklistItemView {
+  // Stable across edits: deleting item 2 must not renumber item 3, or a
+  // controller's in-flight tick lands on a different line.
+  string id = 1;
+  string text = 2;
+  bool done = 3;
+  int32 color_index = 4;
+  // Per-item day, for a list that spans several (a weekly chore chart). Empty
+  // for plain lines.
+  string due = 5;
+}
+
+message ChecklistListResponse {
+  repeated ChecklistView lists = 1;
+  // Which list the wall is showing, if any.
+  string current_id = 2;
+}
+
+// Create, rename, schedule or delete. Items are not carried here: a list is
+// created empty and filled one item at a time, which is also how it is edited.
+message ChecklistWrite {
+  WriteContext context = 1;
+  string id = 2;
+  string title = 3;
+  string kind = 4;
+  // ISO day; present-and-empty clears the schedule, turning a task back into a
+  // plain list. Absent leaves it alone.
+  optional string due = 5;
+  bool remove = 6;
+  // Minutes since midnight; present-and-negative clears the slot. Absent leaves
+  // it alone, so renaming a task does not silently unschedule its hour.
+  optional int32 start_minute = 7;
+  // Present with `start_minute`; 0 or absent keeps the current length.
+  optional int32 duration_minutes = 8;
+  // Present-and-negative clears the reminder. Absent leaves it alone.
+  optional int32 remind_minute = 9;
+  // Present-and-empty unassigns. Absent leaves it alone.
+  optional string assignee = 10;
+}
+
+/**
+ * One item: add, tick, rename or remove.
+ *
+ * Addressed by item id rather than position, because that is what survives a
+ * deletion in the middle of the list.
+ */
+message ChecklistItemWrite {
+  WriteContext context = 1;
+  string list_id = 2;
+  // Empty means "append a new item" — the server mints the id and returns it.
+  string item_id = 3;
+  // Absent leaves the text alone; present-and-empty removes the item, which is
+  // the same rule the wall applies to an emptied line.
+  optional string text = 4;
+  // Absent leaves the tick alone.
+  optional bool done = 5;
+  int32 color_index = 6;
+  bool remove = 7;
+}
+
+/**
+ * Close a task, deciding what happens to the lines nobody ticked.
+ *
+ * No default: the three answers are different products, and guessing loses
+ * something the user typed.
+ */
+/**
+ * Reply to an item write.
+ *
+ * Carries the id because an append mints one on the server: a controller that
+ * added an item needs the id it will use for the next tick, otherwise it has to
+ * refetch the whole list to learn it.
+ */
+message ChecklistItemAck {
+  bool ok = 1;
+  int64 revision = 2;
+  // The item's id: the minted one for an append, the addressed one otherwise.
+  string item_id = 3;
+  // Set by a close: the carried-forward list's id, empty when there is none.
+  string carried_list_id = 4;
+}
+
+message ChecklistClose {
+  WriteContext context = 1;
+  string list_id = 2;
+  enum Leftover {
+    LEFTOVER_UNSPECIFIED = 0;
+    // Keep the unticked lines on the finished record.
+    LEFTOVER_KEEP = 1;
+    // Move them to a fresh undated list for next time.
+    LEFTOVER_NEXT_TIME = 2;
+    // Delete them.
+    LEFTOVER_DELETE = 3;
+  }
+  Leftover leftover = 3;
+  // Title for the carried-forward list; empty reuses the closed list's title.
+  string carry_title = 4;
 }
 
 // ---------------------------------------------------------------------------

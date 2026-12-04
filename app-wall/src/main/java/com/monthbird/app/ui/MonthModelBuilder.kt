@@ -40,6 +40,8 @@ object MonthModelBuilder {
         fontScale: Float = 1f,
         uiScale: Float = 1f,
         showTitles: Boolean = true,
+        /** "提醒"/"remind", prefixed to a reminder-only task's time. */
+        remindMark: String = "",
     ): MonthGridView.Model {
         val firstDay = prefs.firstDayOfWeek
         val firstOfMonth = month.atDay(1)
@@ -59,9 +61,9 @@ object MonthModelBuilder {
         val events: Map<Int, List<MonthGridView.DayEvent>> = dayIndex.mapValues { (_, occs) ->
             occs.take(3).map {
                 MonthGridView.DayEvent(
-                    title = if (it.allDay) it.title
-                    else "${timePrefix(it, prefs)}${it.title}".trim(),
+                    title = OccurrenceText.label(it, prefs, remindMark),
                     feedIndex = it.feedIndex,
+                    task = it.isTask,
                 )
             }
         }
@@ -177,11 +179,4 @@ object MonthModelBuilder {
     /** Start of the displayed month, for callers that only hold a date. */
     fun monthOf(date: LocalDate): YearMonth = YearMonth.from(date)
 
-    private fun timePrefix(occ: Occurrence, prefs: DisplayPrefs): String {
-        if (occ.allDay) return ""
-        val start = occ.startInstant ?: return ""
-        val zone = occ.zone ?: prefs.zone
-        val time = java.time.LocalDateTime.ofInstant(start, zone)
-        return prefs.timeText(time) + " "
-    }
 }

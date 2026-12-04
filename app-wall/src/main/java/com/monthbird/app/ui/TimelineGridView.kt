@@ -101,6 +101,11 @@ class TimelineGridView(context: Context) : View(context) {
     }
     private val datePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** Dashed outline for a task's slot; see [drawEvents]. */
+    private val taskStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val taskDash = android.graphics.DashPathEffect(floatArrayOf(4f, 3f), 0f)
     private val hourLabels = Array(24) { "%02d:00".format(it) }
 
     // Scroll / zoom state in content pixels.
@@ -814,6 +819,19 @@ class TimelineGridView(context: Context) : View(context) {
             canvas.drawRect(x1, y1 + 1f * d, x2, y1 + h, fillPaint)
             fillPaint.alpha = 0xFF
             canvas.drawRect(x1, y1 + 1f * d, x1 + 3f * d, y1 + h, fillPaint)
+
+            // A task's slot is outlined, an event's is not. Both can be the
+            // same colour and the same height, and "go shopping at 09:00" and
+            // "dentist at 09:00" are not the same kind of hour: one is a thing
+            // to attend, the other a thing to do. A dashed outline says that in
+            // a way that survives a 3-px-wide block and needs no legend.
+            if (slot.occurrence.isTask) {
+                taskStroke.pathEffect = taskDash
+                taskStroke.strokeWidth = (1.2f * d).coerceAtLeast(1f)
+                taskStroke.color = color
+                canvas.drawRect(x1, y1 + 1f * d, x2, y1 + h, taskStroke)
+                taskStroke.pathEffect = null
+            }
 
             if (slot.aggregate) {
                 textPaint.color = baseColor

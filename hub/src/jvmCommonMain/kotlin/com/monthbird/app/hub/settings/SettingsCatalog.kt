@@ -162,6 +162,15 @@ object SettingsCatalog {
                     raw.all { it.isLetterOrDigit() || it == '_' || it == '-' })
             },
         ),
+        // Same id rules as table_id: it becomes a filename on a headless host and
+        // a path segment on the wire.
+        Def(
+            "checklist_id", STR, "", scope = Scope.DISPLAY,
+            check = { raw ->
+                raw.isEmpty() || (raw.length <= 64 &&
+                    raw.all { it.isLetterOrDigit() || it == '_' || it == '-' })
+            },
+        ),
         // Four values in one record ("l,t,r,b"): they describe one rectangle and
         // a half-applied set would move content twice. Packed records are the
         // reason [check] exists.

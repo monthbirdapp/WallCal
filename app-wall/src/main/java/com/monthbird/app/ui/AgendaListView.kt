@@ -33,6 +33,15 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         val label: String,
         val feedIndex: Int,
         val reminder: Boolean,
+        /**
+         * A scheduled checklist rather than an event.
+         *
+         * Drawn as a filled square instead of a round dot. Shape, not colour: a
+         * task and an event can share a member's colour, and on a 320 dp panel a
+         * second palette would be indistinguishable. A square reads at any size
+         * and needs no legend for "this is a thing to do, not a thing to attend".
+         */
+        val task: Boolean = false,
         val occurrence: Occurrence,
     )
 
@@ -229,7 +238,16 @@ class AgendaListView(context: Context) : View(context), RegionSource {
             dotPaint.color =
                 if (dotColors.isEmpty()) accentColor
                 else dotColors[row.feedIndex.mod(dotColors.size)]
-            canvas.drawCircle(left + dotRadius, centerY, dotRadius, dotPaint)
+            if (row.task) {
+                // Square for a task, dot for an event — see Row.task.
+                canvas.drawRect(
+                    left, centerY - dotRadius,
+                    left + dotRadius * 2f, centerY + dotRadius,
+                    dotPaint,
+                )
+            } else {
+                canvas.drawCircle(left + dotRadius, centerY, dotRadius, dotPaint)
+            }
 
             val textX = left + dotRadius * 2f + 6f * density
             var textRight = right

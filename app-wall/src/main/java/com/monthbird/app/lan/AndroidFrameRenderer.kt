@@ -116,6 +116,9 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
                             twoPane = twoPane,
                             fontScale = snapshot.model.fontScale,
                             uiScale = snapshot.model.uiScale,
+                            remindMark = context.getString(
+                                com.monthbird.app.R.string.checklist_remind_mark
+                            ),
                             // Set only in table mode: the frame is then the
                             // table and nothing else.
                             table = snapshot.table?.let { t ->
@@ -129,6 +132,31 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
                                         com.monthbird.app.R.string.table_empty
                                     ),
                                     editable = false,
+                                )
+                            },
+                            // Same rule for a list: the frame is the list and
+                            // nothing else, and the label logic (a list with a
+                            // day is a task) is decided by the domain, not here.
+                            checklist = snapshot.checklist?.let { list ->
+                                com.monthbird.app.ui.ChecklistView.Model(
+                                    title = list.title,
+                                    rows = list.items.map { item ->
+                                        com.monthbird.app.ui.ChecklistView.Row(
+                                            id = item.id,
+                                            text = item.text,
+                                            done = item.done,
+                                            hint = item.due?.toString().orEmpty(),
+                                            colorIndex = item.colorIndex,
+                                        )
+                                    },
+                                    progress = list.progress,
+                                    dueLabel = list.due?.toString().orEmpty(),
+                                    closed = list.done,
+                                    emptyText = context.getString(
+                                        com.monthbird.app.R.string.checklist_empty
+                                    ),
+                                    fontScale = snapshot.model.fontScale,
+                                    uiScale = snapshot.model.uiScale,
                                 )
                             },
                         )

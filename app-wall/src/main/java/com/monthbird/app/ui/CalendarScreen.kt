@@ -155,7 +155,8 @@ fun CalendarScreen(
             com.monthbird.app.ui.theme.LocalAppPalette.current
         )
         val hasTable = viewMode == ViewMode.TABLE
-        if (!hasTable && feeds.isEmpty() && localEvents.isEmpty()) {
+        val hasChecklist = viewMode == ViewMode.CHECKLIST
+        if (!hasTable && !hasChecklist && feeds.isEmpty() && localEvents.isEmpty()) {
             // Nothing to show: offer the next step instead of an empty grid.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 SetupCard(onOpenSettings)
@@ -171,6 +172,28 @@ fun CalendarScreen(
                     table = null,
                 )
             }
+            return@Column
+        }
+
+        if (hasChecklist) {
+            // A checklist needs no subscription either: it is content the
+            // household types in. The whole band goes to it, and the calendar's
+            // month header is not drawn — a list has no dates to page.
+            ChecklistScreen(
+                vm = vm,
+                modifier = Modifier.weight(1f),
+                // Same publishing rule as the table: the screen that draws the
+                // list reports what it drew, and this composable puts it in the
+                // snapshot. Without it a mode switch away from a list left the
+                // old list in the frame a remote panel was rendering.
+                onPublish = { list ->
+                    WallSnapshot.publish(
+                        model = WallSnapshot.forRendering().model,
+                        palette = framePalette,
+                        checklist = list,
+                    )
+                },
+            )
             return@Column
         }
 
@@ -307,7 +330,7 @@ fun CalendarScreen(
         // the corner, which is also the moment its meaning is obvious.
         //
         // A table gets no button: it has no dates to return to.
-        if (viewMode != ViewMode.TABLE && selected != today) {
+        if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST && selected != today) {
             androidx.compose.material3.Surface(
                 onClick = vm::goToday,
                 shape = RoundedCornerShape(50),
@@ -372,6 +395,8 @@ internal fun MonthGrid(
     onNext: () -> Unit = {},
     prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
 ) {
+    // "提醒" is what separates a reminder-only task's 08:00 from a slot's start.
+    val remindMark = stringResource(R.string.checklist_remind_mark)
     val firstOfMonth = month.atDay(1)
     val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
 
@@ -398,9 +423,9 @@ internal fun MonthGrid(
         dayIndex.mapValues { (_, occs) ->
             occs.take(3).map {
                 MonthGridView.DayEvent(
-                    title = if (it.allDay) it.title
-                    else "${timePrefix(it, prefs)}${it.title}".trim(),
+                    title = OccurrenceText.label(it, prefs, remindMark),
                     feedIndex = it.feedIndex,
+                    task = it.isTask,
                 )
             }
         }
@@ -593,6 +618,7 @@ private fun DayList(
     onEventClick: (Occurrence) -> Unit,
     prefs: com.monthbird.app.data.DisplayPrefs,
 ) {
+    val remindMark = stringResource(R.string.checklist_remind_mark)
     androidx.compose.material3.Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -687,10 +713,10 @@ private fun DayList(
                 val rows = remember(occurrences, prefs) {
                     occurrences.take(MAX_AGENDA_ROWS).map { occ ->
                         AgendaListView.Row(
-                            label = if (occ.allDay) occ.title
-                            else timePrefix(occ, prefs) + occ.title,
+                            label = OccurrenceText.label(occ, prefs, remindMark),
                             feedIndex = occ.feedIndex,
                             reminder = occ.reminderMinutes.isNotEmpty(),
+                            task = occ.isTask,
                             occurrence = occ,
                         )
                     }
@@ -874,10 +900,3 @@ internal fun EventDetailOverlay(
     }
 }
 
-private fun timePrefix(occ: Occurrence, prefs: com.monthbird.app.data.DisplayPrefs): String {
-    if (occ.allDay) return ""
-    val start = occ.startInstant ?: return ""
-    val zone = occ.zone ?: prefs.zone
-    val time = java.time.LocalDateTime.ofInstant(start, zone)
-    return prefs.timeText(time) + " "
-}

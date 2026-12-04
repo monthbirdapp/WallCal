@@ -4,8 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import com.monthbird.app.PerfTrace
+import com.monthbird.app.R
 import com.monthbird.app.ics.Occurrence
 import com.monthbird.app.ui.theme.LocalAppPalette
 import com.monthbird.app.ui.theme.LocalFontScale
@@ -46,8 +48,9 @@ fun WeekView(
     val palette = gridPaletteOf(LocalAppPalette.current)
     val fontScale = LocalFontScale.current
     val uiScale = LocalUiScale.current
+    val remindMark = stringResource(R.string.checklist_remind_mark)
 
-    val columns = remember(weekStart, occurrences, prefs) {
+    val columns = remember(weekStart, occurrences, prefs, remindMark) {
         // Group once: filtering the full list inside each of seven columns is
         // 7x the work and gets worse with every subscription.
         val byDay = occurrences.groupBy { it.day }
@@ -66,13 +69,13 @@ fun WeekView(
                 dayText = day.dayOfMonth.toString(),
                 rows = shown.map {
                     WeekGridView.Row(
-                        label = if (it.allDay) it.title
-                        else timePrefix(it, prefs) + it.title,
+                        label = OccurrenceText.label(it, prefs, remindMark),
                         // Carried apart from `label` so a too-narrow column can
                         // fall back to the clock instead of truncating both.
-                        time = if (it.allDay) "" else timePrefix(it, prefs).trim(),
+                        time = OccurrenceText.time(it, prefs),
                         title = it.title,
                         feedIndex = it.feedIndex,
+                        task = it.isTask,
                         occurrence = it,
                     )
                 },
@@ -108,10 +111,3 @@ fun WeekView(
 
 private const val MAX_ROWS_PER_DAY = 60
 
-private fun timePrefix(occ: Occurrence, prefs: com.monthbird.app.data.DisplayPrefs): String {
-    if (occ.allDay) return ""
-    val start = occ.startInstant ?: return ""
-    val zone = occ.zone ?: prefs.zone
-    val time = java.time.LocalDateTime.ofInstant(start, zone)
-    return prefs.timeText(time) + " "
-}

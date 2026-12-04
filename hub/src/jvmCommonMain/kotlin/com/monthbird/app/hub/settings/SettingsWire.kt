@@ -71,6 +71,7 @@ object SettingsWire {
         if (d.hasTempUnit()) put("temp_unit", d.tempUnit)
         if (d.hasMotion()) put("motion", d.motion)
         if (d.hasTableId()) put("table_id", d.tableId.trim())
+        if (d.hasChecklistId()) put("checklist_id", d.checklistId.trim())
         if (d.hasEdgeLeft() || d.hasEdgeTop() || d.hasEdgeRight() || d.hasEdgeBottom()) {
             // Edge insets are a partial update: only the edges present are
             // replaced. The packed record is emitted as overrides so the caller
@@ -141,6 +142,7 @@ object SettingsWire {
             .setTempUnit(get("temp_unit"))
             .setMotion(get("motion"))
             .setTableId(get("table_id"))
+            .setChecklistId(get("checklist_id"))
         // Edge insets are four report fields from one record.
         val edges = get("edge_insets")
             .takeIf { it.isNotBlank() }

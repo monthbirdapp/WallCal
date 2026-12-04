@@ -26,6 +26,7 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val render = RenderRoutes(ctx, ctx.renderer)
     private val taps = TapRoutes(ctx, ctx.touch)
     private val tables = TableRoutes(ctx)
+    private val checklists = ChecklistRoutes(ctx)
 
     /**
      * Dispatches one request.
@@ -120,6 +121,15 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
                 decode(body, HubApi.TableWrite.getDefaultInstance()) { tables.write(it) }
             method == "POST" && path == "/tables/cell" ->
                 decode(body, HubApi.TableCellWrite.getDefaultInstance()) { tables.writeCell(it) }
+            // Checklists. Same capability split as tables, and the same reason:
+            // a list on the wall is readable by anyone let in to look.
+            method == "GET" && path == "/checklists" -> checklists.list()
+            method == "POST" && path == "/checklists" ->
+                decode(body, HubApi.ChecklistWrite.getDefaultInstance()) { checklists.write(it) }
+            method == "POST" && path == "/checklists/item" ->
+                decode(body, HubApi.ChecklistItemWrite.getDefaultInstance()) { checklists.writeItem(it) }
+            method == "POST" && path == "/checklists/close" ->
+                decode(body, HubApi.ChecklistClose.getDefaultInstance()) { checklists.close(it) }
             else -> Wire.error(
                 LanResponse.NOT_FOUND,
                 "unknown route",

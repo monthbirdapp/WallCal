@@ -95,6 +95,11 @@ object OccurrencePageCodec {
         o.zone?.let { builder.setZone(it.id) }
         o.localId?.let { builder.setLocalId(it) }
         o.localKind?.let { builder.setLocalKind(it) }
+        // A task carries two extra facts; -1 is the wire's "not a task", so a
+        // plain event never reads as a finished 0-of-0 checklist.
+        builder.setTaskDoneCount(o.taskDoneCount)
+        builder.setTaskTotal(o.taskTotal)
+        o.taskRemindMinute?.let { builder.setTaskRemindMinute(it) }
         return builder.build()
     }
 

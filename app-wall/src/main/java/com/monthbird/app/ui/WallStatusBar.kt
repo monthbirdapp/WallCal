@@ -174,7 +174,7 @@ fun WallStatusBar(
             ) {
                 ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu, onMenuAnchor)
                 Spacer(Modifier.weight(1f))
-                if (viewMode != ViewMode.TABLE) {
+                if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST) {
                     NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
                     NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
                 }
@@ -210,10 +210,11 @@ fun WallStatusBar(
             // A table has no dates: paging a week or a month makes no sense on
             // content the household typed in, and a title saying "11/29 – 12/5"
             // above a timetable promises that it does.
-            if (viewMode != ViewMode.TABLE) {
+            val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST
+            if (dateMode) {
                 NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
             }
-            if (viewMode == ViewMode.TABLE) {
+            if (!dateMode) {
                 Spacer(Modifier.weight(1f))
             } else {
             Text(
@@ -352,7 +353,8 @@ private fun ModeDropdown(
         ViewMode.MONTH -> R.string.view_month
         ViewMode.WEEK -> R.string.view_week
         ViewMode.TIMELINE -> R.string.view_timeline
-        else -> R.string.view_table
+        ViewMode.TABLE -> R.string.view_table
+        else -> R.string.view_checklist
     }
     Row(
         Modifier
@@ -445,6 +447,7 @@ fun ModeMenu(
                     ViewMode.WEEK to R.string.view_week,
                     ViewMode.TIMELINE to R.string.view_timeline,
                     ViewMode.TABLE to R.string.view_table,
+                    ViewMode.CHECKLIST to R.string.view_checklist,
                 ).forEach { (mode, res) ->
                     Box(
                         Modifier

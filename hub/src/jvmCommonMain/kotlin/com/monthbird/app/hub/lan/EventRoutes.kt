@@ -189,6 +189,12 @@ class OccurrenceRoutes(ctx: LanContext) : Routes(ctx) {
             override suspend fun localEvents(): List<LocalEvent> =
                 ctx.store.localEventsSnapshot()
 
+            // A scheduled checklist is a task on its day, so it comes through
+            // the same page as everything else. Deliberately unfiltered by
+            // grants: a checklist is household content with no owning calendar,
+            // and the route that created it already required EDITOR.
+            override suspend fun checklists() = ctx.store.checklists()
+
             override fun revision(): Long = currentRevision()
         }
     )

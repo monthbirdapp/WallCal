@@ -67,6 +67,9 @@ data class OccurrencePage(
             feedIndex = o.feed,
             localId = o.localId.takeIf { it.isNotBlank() },
             localKind = o.localKind.takeIf { it.isNotBlank() },
+            taskRemindMinute = o.takeIf { it.hasTaskRemindMinute() }?.taskRemindMinute,
+            taskDoneCount = o.taskDoneCount,
+            taskTotal = o.taskTotal,
         )
 
         private fun date(d: dcc.v0.DeviceCalendarCore.CalendarDate): LocalDate =

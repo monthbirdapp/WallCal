@@ -113,7 +113,13 @@ fun CalendarScreen(
         (selected.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L
     )
 
-    Column(modifier.padding(Spacing.m)) {
+    // Padding scales with the panel: 12 dp of gutter is nothing on a 1920-wide
+    // wall and 30 px of a 480 px screen. Below 420 dp tall the gutter halves
+    // and the header row loses its slack, because at 320 dp the stack of
+    // gutter + header padding + weekday strip was 40% of the height before a
+    // single cell of the month was drawn.
+    val tight = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
+    Column(modifier.padding(if (tight) Spacing.xs else Spacing.m)) {
         val latestNote = messages.firstOrNull()
         if (latestNote != null && latestNote.second != dismissedNoteAt) {
             NoteStrip(
@@ -291,7 +297,15 @@ private fun MonthHeader(
     // still the biggest thing in the header) and keeps the month on one line
     // everywhere.
     val narrow = com.monthbird.app.ui.theme.uiScreenWidthDp() < 600
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // The arrows and "Today" are Touch.minTarget tall (48 dp) whether or not
+    // there is room. On a 320 dp-high panel that is 15% of the screen for one
+    // row of chrome, so the row keeps only the title's own line height and the
+    // buttons' padding makes up the target.
+    val tight = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = if (tight) Modifier.heightIn(max = Touch.minTarget) else Modifier,
+    ) {
         IconButton(onClick = onPrev) {
             Icon(WallIcons.ChevronLeft, contentDescription = stringResource(R.string.prev_cd))
         }

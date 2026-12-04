@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import com.monthbird.app.R
 import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Spacing
@@ -130,10 +132,14 @@ private fun EdgeStepper(
             contentDescription = decLabel,
             onClick = { onChange((value - EDGE_STEP).coerceAtLeast(0)) },
         )
+        // Shown in physical pixels, because that is the unit the thing being
+            // adjusted is measured in: the strip of bezel that covers the panel.
+            // The stored value is dp (the protocol's unit), so a wall at 240 dpi
+            // reads "0 px" at zero and "6 px" after one 4 dp step — the number
+            // is what will actually disappear from the screen.
+            val density = LocalDensity.current.density
         Text(
-            // Value plus unit: "24 dp" alone reads as a width; the number is
-            // what someone comparing two edges actually scans.
-            stringResource(R.string.edge_value, value),
+            stringResource(R.string.edge_value, (value * density).roundToInt()),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
@@ -183,5 +189,16 @@ private fun StepButton(
 private const val EDGE_STEP = 4
 private const val MAX_EDGE_DP = 96
 
-/** Must equal `EdgeInsets.Default` and `HubProtocol.DEFAULT_EDGE_INSETS`. */
-private val DEFAULT_EDGES = intArrayOf(24, 24, 24, 24)
+/**
+ * The wall's default when nothing is stored — read from the protocol, not
+ * copied.
+ *
+ * This was a fourth hand-maintained copy of the same four numbers, with a
+ * comment saying it "must equal" two others. When the default went from 24 dp
+ * to zero, three copies were updated and this one was missed: the settings page
+ * then showed "24 dp" for a wall that was drawing zero, which is worse than a
+ * stale number because it invites the user to "fix" a problem that does not
+ * exist.
+ */
+private val DEFAULT_EDGES: IntArray =
+    com.monthbird.app.hub.lan.HubProtocol.DEFAULT_EDGE_INSETS.toIntArray()

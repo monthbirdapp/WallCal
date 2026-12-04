@@ -204,7 +204,7 @@
     <string name="edge_top">上</string>
     <string name="edge_right">右</string>
     <string name="edge_bottom">下</string>
-    <string name="edge_value">%1$d dp</string>
+    <string name="edge_value">%1$d px</string>
     <string name="edge_decrease">减小%1$s边</string>
     <string name="edge_increase">增大%1$s边</string>
     <string name="edge_reset">恢复默认</string>

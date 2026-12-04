@@ -2046,6 +2046,48 @@
       "tests": [
         "manual: sleep_after_min=1, sleep_brightness=3; check sbrt=0.03 and no KEEP_SCREEN_ON; tap and check sbrt=1.0"
       ]
+    },
+    {
+      "id": "holiday_presets",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "节假日一键订阅",
+        "en": "One-tap holiday subscriptions"
+      },
+      "desc": {
+        "zh": "设置里的订阅页列出一组公共节假日日历，点一下即订阅。它们就是普通的 ICS 源——同一套解析、缓存与离线行为，我们不存储数据，也不维护节假日。",
+        "en": "The subscriptions page offers a row of public holiday calendars. Tapping one subscribes to it. They are ordinary ICS feeds — same parser, same cache, same offline behaviour — and we store and maintain no holiday data."
+      },
+      "code": [
+        "ui/FeedsScreen.kt"
+      ],
+      "protocol": [
+        "feeds"
+      ],
+      "strings": [
+        "holiday_presets",
+        "holiday_presets_hint"
+      ],
+      "acceptance": [
+        "Each preset adds an ordinary subscription that appears in the feed list and can be removed like any other.",
+        "A preset already subscribed is not offered again.",
+        "The page says the data is third-party and unverified, rather than implying we provide it.",
+        "The China preset uses the feed that actually resolves; the zh.chinese feed answers 500 and is not offered."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/IcsParserTest.kt",
+        "manual: subscribe 中国节假日与农历 and confirm 圣诞节/春节 appear on the wall"
+      ]
     }
   ]
 }

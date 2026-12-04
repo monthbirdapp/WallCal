@@ -76,6 +76,9 @@
     <string name="share_calendar_title">分享日历</string>
     <string name="share_member_label">成员</string>
     <string name="share_access_label">权限</string>
+    <string name="skin_paper">仿真台历</string>
+    <string name="holiday_presets">公共节假日</string>
+    <string name="holiday_presets_hint">节假日日历就是普通的 ICS 订阅。这些按钮指向第三方的公开日历，我们不存储任何数据，也不保证其准确性。</string>
     <string name="feeds_title">日历订阅</string>
     <string name="feeds_never_synced">尚未同步</string>
     <string name="feeds_last_sync">上次同步：%1$s</string>

@@ -76,6 +76,9 @@
     <string name="share_calendar_title">Share calendar</string>
     <string name="share_member_label">Member</string>
     <string name="share_access_label">Permission</string>
+    <string name="skin_paper">Facsimile</string>
+    <string name="holiday_presets">Public holidays</string>
+    <string name="holiday_presets_hint">A holiday calendar is an ordinary ICS subscription. These point at public third-party feeds — we store nothing and cannot guarantee their accuracy.</string>
     <string name="feeds_title">Calendar subscriptions</string>
     <string name="feeds_never_synced">Not synced yet</string>
     <string name="feeds_last_sync">Last sync: %1$s</string>

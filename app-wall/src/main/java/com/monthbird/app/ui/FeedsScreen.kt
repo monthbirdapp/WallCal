@@ -44,6 +44,11 @@ import com.monthbird.app.ui.theme.Skin
 import com.monthbird.app.ui.theme.Spacing
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 
 /** Calendar subscriptions grouped by the member who added them. */
 @Composable
@@ -91,6 +96,12 @@ fun FeedsScreen(vm: MonthbirdViewModel) {
         }
 
         // Add form: URL + optional name + owner (family/public or a member).
+        // Presets first: adding a national holiday calendar is the most common
+        // reason anyone opens this page, and pasting an ICS URL is not.
+        HolidayPresets(
+            existingUrls = subscriptions.map { it.url }.toSet(),
+            onAdd = { name, url -> vm.addFeed(url, "", name) },
+        )
         OutlinedTextField(
             value = newUrl,
             onValueChange = { newUrl = it },
@@ -301,12 +312,66 @@ fun DeviceSection(vm: MonthbirdViewModel) {
         }
         SettingLabel(stringResource(R.string.skin))
         SettingChipRow(
-            options = listOf(
-                ChipOption(Skin.CLASSIC, stringResource(R.string.skin_classic)),
-                ChipOption(Skin.MONO, stringResource(R.string.skin_mono)),
-            ),
+            // From the enum, not a list: the previous hand-written pair left
+            // the Facsimile skin unreachable from the only UI that selects one.
+            options = Skin.entries.map {
+                ChipOption(
+                    it,
+                    stringResource(
+                        when (it) {
+                            Skin.CLASSIC -> R.string.skin_classic
+                            Skin.MONO -> R.string.skin_mono
+                            Skin.PAPER -> R.string.skin_paper
+                        }
+                    ),
+                )
+            },
             selected = Skin.entries.firstOrNull { it.name.equals(skin, true) } ?: Skin.CLASSIC,
             onSelect = { vm.setSkin(it.name.lowercase()) },
         )
     }
+}
+
+/**
+ * One-tap holiday subscriptions.
+ *
+ * A holiday calendar is an ICS feed like any other, so this is an entry point
+ * rather than a feature: same parser, same cache, same offline behaviour, and
+ * nothing to maintain when a country changes a public holiday.
+ *
+ * Already-added feeds are hidden rather than disabled — a row of dead buttons
+ * says "you already did this", which people read once and then ignore.
+ */
+@Composable
+private fun HolidayPresets(
+    existingUrls: Set<String>,
+    onAdd: (name: String, url: String) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val rows = remember(context) {
+        context.resources.getStringArray(R.array.holiday_feeds).mapNotNull { raw ->
+            val cut = raw.indexOf('|')
+            if (cut <= 0 || cut == raw.length - 1) null
+            else raw.substring(0, cut) to raw.substring(cut + 1)
+        }
+    }
+    val available = rows.filter { it.second !in existingUrls }
+    if (available.isEmpty()) return
+
+    SettingLabel(stringResource(R.string.holiday_presets))
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        available.forEach { (name, url) ->
+            Text(
+                name,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onAdd(name, url) }
+                    .padding(horizontal = Spacing.m, vertical = Spacing.xs),
+            )
+            Spacer(Modifier.width(Spacing.xs))
+        }
+    }
+    SectionHint(stringResource(R.string.holiday_presets_hint))
 }

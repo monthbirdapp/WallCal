@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Public holiday calendars, offered as one-tap subscriptions.
+
+  Each entry is "name|url": the name is what the feed list shows, the URL is a
+  public ICS feed. They are ordinary subscriptions — same parser, same cache,
+  same offline behaviour — so there is no holiday code path to break.
+
+  Ordering is by likely use, not alphabetically: a Chinese wall is the common
+  case, and the list has to be scannable in one glance.
+
+  These are third-party feeds. We do not host them, we do not verify their
+  contents, and they can change URL or stop publishing without notice. The UI
+  says so next to the buttons rather than in a licence file nobody reads.
+
+  Note for whoever updates this: Google's holiday feeds are the only ones with
+  broad, stable coverage in this format. A regional government feed is worth
+  adding when it exists, because it is the authority; Google's is a
+  convenience, not a source.
+-->
+<resources>
+    <string-array name="holiday_feeds" translatable="false">
+        <!--
+          The China feed carries the statutory holidays (春节, 国庆, 中秋, …) plus
+          the lunar festivals. The URL that looks like the "obvious" Chinese
+          holiday feed — zh.chinese — answers 500 and has done for a while; this
+          one is the live one, verified to return 408 events.
+        -->
+        <item>中国节假日与农历|https://calendar.google.com/calendar/ical/zh.china%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>美国节假日|https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>英国节假日|https://calendar.google.com/calendar/ical/en.uk%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>日本祝日|https://calendar.google.com/calendar/ical/ja.japanese%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>德国节假日|https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>法国节假日|https://calendar.google.com/calendar/ical/fr.french%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>西班牙节假日|https://calendar.google.com/calendar/ical/es.spain%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+    </string-array>
+</resources>

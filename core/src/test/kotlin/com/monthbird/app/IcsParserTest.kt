@@ -203,4 +203,68 @@ class IcsParserTest {
         )
         assertTrue(occ.isEmpty())
     }
+
+    /**
+     * A Google holiday feed, in the shape that feed actually ships.
+     *
+     * The preset buttons point at these feeds, and their events differ from a
+     * hand-added calendar in ways that matter: all-day with a DATE value,
+     * TRANSP:TRANSPARENT (they do not block time), no TZID, CRLF line endings,
+     * and a comma-escaped description. A parser that only handled an ordinary
+     * timed event with a TZID would "support" holiday subscriptions while
+     * showing none of the holidays.
+     */
+    @Test
+    fun parsesAGoogleHolidayFeedEvent() {
+        val ics = listOf(
+            "BEGIN:VCALENDAR",
+            "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
+            "VERSION:2.0",
+            "BEGIN:VEVENT",
+            "DTSTART;VALUE=DATE:20261225",
+            "DTEND;VALUE=DATE:20261226",
+            "DTSTAMP:20261204T093615Z",
+            "UID:20261225_n54hau6sic4ebjqo468i9d912c@google.com",
+            "CLASS:PUBLIC",
+            "DESCRIPTION:节假日\\n如需隐藏节假日\\, 请前往 Google 日历",
+            "SEQUENCE:0",
+            "STATUS:CONFIRMED",
+            "SUMMARY:圣诞节",
+            "TRANSP:TRANSPARENT",
+            "END:VEVENT",
+            "END:VCALENDAR",
+            "",
+        ).joinToString("\r\n")
+        val events = IcsParser.parse(ics)
+        assertEquals("one event", 1, events.size)
+        val e = events[0]
+        assertEquals("圣诞节", e.summary)
+        val start = e.start as DtValue.AllDay
+        assertEquals(LocalDate.of(2026, 12, 25), start.date)
+    }
+
+    /** The same feed through the expander, which is what the wall reads. */
+    @Test
+    fun aHolidayFeedExpandsIntoAnAllDayOccurrence() {
+        val ics = listOf(
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "DTSTART;VALUE=DATE:20261225",
+            "DTEND;VALUE=DATE:20261226",
+            "UID:x@google.com",
+            "SUMMARY:圣诞节",
+            "TRANSP:TRANSPARENT",
+            "END:VEVENT",
+            "END:VCALENDAR",
+            "",
+        ).joinToString("\r\n")
+        val events = IcsParser.parse(ics)
+        val occ: List<Occurrence> = OccurrenceExpander.expand(
+            events, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31),
+            ZoneId.of("Asia/Shanghai"),
+        )
+        assertEquals("one occurrence", 1, occ.size)
+        assertEquals(LocalDate.of(2026, 12, 25), occ[0].day)
+        assertTrue("a holiday is all-day", occ[0].allDay)
+    }
 }

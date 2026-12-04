@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -75,6 +78,8 @@ fun WallStatusBar(
     /** Owned by the screen: the menu is drawn over the calendar, not inside the bar. */
     modeMenuOpen: Boolean = false,
     onToggleModeMenu: () -> Unit = {},
+    /** Reports the trigger's on-screen position so the menu opens under it. */
+    onMenuAnchor: (androidx.compose.ui.geometry.Offset) -> Unit = {},
 ) {
     val prefs by vm.displayPrefs.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
@@ -167,7 +172,7 @@ fun WallStatusBar(
                 Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu)
+                ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu, onMenuAnchor)
                 Spacer(Modifier.weight(1f))
                 if (viewMode != ViewMode.TABLE) {
                     NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
@@ -199,7 +204,7 @@ fun WallStatusBar(
                 modifier = Modifier.weight(1f),
             )
 
-            ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu)
+            ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu, onMenuAnchor)
             Spacer(Modifier.width(Spacing.s))
 
             // A table has no dates: paging a week or a month makes no sense on
@@ -340,7 +345,9 @@ private fun ModeDropdown(
     viewMode: ViewMode,
     open: Boolean,
     onToggle: () -> Unit,
+    onAnchor: (androidx.compose.ui.geometry.Offset) -> Unit,
 ) {
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val label = when (viewMode) {
         ViewMode.MONTH -> R.string.view_month
         ViewMode.WEEK -> R.string.view_week
@@ -351,11 +358,13 @@ private fun ModeDropdown(
         Modifier
             .heightIn(min = Touch.minTarget)
             .clip(RoundedCornerShape(8.dp))
+            .onGloballyPositioned { origin = it.positionInRoot() }
             .clickable {
                 // Press-to-menu, measured like every other interaction so the
                 // budget in PERF_TABLE covers the control and not just the mode
                 // switch it replaces.
                 com.monthbird.app.perf.PerfBaseline.interactionStart("mode-menu")
+                onAnchor(origin)
                 onToggle()
             }
             .padding(horizontal = Spacing.s),
@@ -389,6 +398,7 @@ private fun ModeDropdown(
 fun ModeMenu(
     vm: MonthbirdViewModel,
     viewMode: ViewMode,
+    anchor: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Zero,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -410,8 +420,17 @@ fun ModeMenu(
                 // Under the mode trigger, which sits at the start of the bar's
                 // control cluster. 44 dp is the short-panel bar height; the card
                 // hangs below it and has the whole calendar to open into.
-                .padding(start = if (com.monthbird.app.ui.theme.uiScreenWidthDp() < 420) Spacing.m else 92.dp,
-                    top = 44.dp)
+                // Anchored to the trigger's own position in the window, not a
+                // dp guess: the bar's control cluster sits at a different x on
+                // a 1920-wide panel than on a 800-wide one.
+                .padding(
+                    start = with(LocalDensity.current) {
+                        anchor.x.coerceAtLeast(0f).toDp()
+                    },
+                    top = with(LocalDensity.current) {
+                        (anchor.y + 40f).coerceAtLeast(0f).toDp()
+                    },
+                )
                 // A fixed width, not widthIn(min): the rows below use
                 // fillMaxWidth, and inside a Box that made the card take the
                 // whole panel width. Menu items are short labels.

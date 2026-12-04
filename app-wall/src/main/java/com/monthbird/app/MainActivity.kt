@@ -408,6 +408,9 @@ private fun WallRoleScreen(
     // Owned here, drawn over the calendar: see ModeMenu for why the menu is not
     // a Material DropdownMenu.
     var modeMenuOpen by remember { mutableStateOf(false) }
+    // Where the mode trigger sits, so the menu opens under the control that
+    // opened it rather than at a fixed dp guess.
+    var modeMenuAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val context = LocalContext.current
 
     LaunchedEffect(keepScreenOn) {
@@ -629,24 +632,32 @@ private fun WallRoleScreen(
                 onOpenSettings = { screen = "settings" },
                 modeMenuOpen = modeMenuOpen,
                 onToggleModeMenu = { modeMenuOpen = !modeMenuOpen },
+                onMenuAnchor = { modeMenuAnchor = it },
             )
-            Spacer(Modifier.height(Spacing.s))
-            CalendarScreen(
-                vm,
-                Modifier.weight(1f),
-                // The empty state jumps straight to subscriptions — the
-                // setup card is the onboarding, no dead-end index page.
-                onOpenSettings = { screen = "settings:calendar" },
-                onOpenDetail = onOpenDetail,
-            )
-            // Over the calendar, in this window: a popup menu's second window
-            // cost ~30% janky frames on the reference panel.
-            if (modeMenuOpen) {
-                com.monthbird.app.ui.ModeMenu(
-                    vm = vm,
-                    viewMode = viewMode,
-                    onDismiss = { modeMenuOpen = false },
+            // The calendar and the menu share a Box so the menu is a true
+            // overlay. As a sibling of CalendarScreen in the Column it was a
+            // non-weighted child asking for fillMaxSize, which is measured
+            // before weight() children — so the calendar got zero height and
+            // the wall went blank the moment the menu opened.
+            Box(Modifier.weight(1f)) {
+                CalendarScreen(
+                    vm,
+                    Modifier.fillMaxSize(),
+                    // The empty state jumps straight to subscriptions — the
+                    // setup card is the onboarding, no dead-end index page.
+                    onOpenSettings = { screen = "settings:calendar" },
+                    onOpenDetail = onOpenDetail,
                 )
+                // Over the calendar, in this window: a popup menu's second
+                // window cost ~30% janky frames on the reference panel.
+                if (modeMenuOpen) {
+                    com.monthbird.app.ui.ModeMenu(
+                        vm = vm,
+                        viewMode = viewMode,
+                        anchor = modeMenuAnchor,
+                        onDismiss = { modeMenuOpen = false },
+                    )
+                }
             }
         } else {
             SettingsScreen(

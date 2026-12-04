@@ -174,7 +174,11 @@ fun WallStatusBar(
             // Connectivity: no system bar, so the wall states it itself.
             // Read-only, and Wi-Fi without the SSID keeps the location
             // permission out of this app entirely.
-            ConnectivityBadge()
+            //
+            // Hidden in compact mode. A phone-turned-wall has a real status
+            // bar with its own icons, and on a 360dp-wide portrait panel the
+            // two extra glyphs squeezed the clock into a clipped "09:".
+            if (!compact) ConnectivityBadge()
 
             IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
                 Icon(

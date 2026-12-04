@@ -1349,7 +1349,8 @@
         "Disconnecting the network turns the Wi-Fi icon to the struck-through form and tints it with the error colour within a second.",
         "No SSID is read and ACCESS_FINE_LOCATION is not requested by this feature.",
         "When BLUETOOTH_CONNECT is not held on Android 12+, the Bluetooth icon is absent rather than showing a guessed state.",
-        "The observer registers and unregisters with the wall surface, so it does not outlive the screen."
+        "The observer registers and unregisters with the wall surface, so it does not outlive the screen.",
+        "On a narrow portrait panel (compact mode) the badge is not drawn: the phone-turned-wall already has a system status bar, and two extra glyphs pushed the clock into a clipped \"09:\"."
       ],
       "platforms": {
         "wall": {

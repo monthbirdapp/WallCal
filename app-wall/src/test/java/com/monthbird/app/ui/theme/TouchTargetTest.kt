@@ -34,13 +34,20 @@ class TouchTargetTest {
     }
 
     @Test
-    fun `edge inset defaults cover the measured frame occlusion`() {
-        // Measured on frame hardware: the shell covers 10-20 dp.
+    fun `edge inset defaults are zero because occlusion is per device`() {
+        // This used to assert 24 dp, on the reasoning that frame hardware covers
+        // 10-20 dp. But that is a property of *one* piece of hardware, and the
+        // default applied it to every panel: 60 px at 240 dpi, which on an
+        // 800x480 screen was 15% of the width and 25% of the height. The LX04
+        // speaker reports no cutout and no stable insets at all, so it was
+        // losing a quarter of its height to a frame it does not have.
+        //
+        // The value is set per device; the default must not spend space that
+        // nobody asked for.
         val d = EdgeInsets.Default
         listOf(d.left, d.top, d.right, d.bottom).forEach {
-            assertEquals(24f, it.value)
+            assertEquals(0f, it.value)
         }
-        assertTrue("default must exceed the 20 dp worst case", d.left.value > 20f)
     }
 
     @Test

@@ -467,7 +467,15 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                         }
                         // Three dots look identical on every busy day; the
                         // number tells a two-event day from a twelve-event one.
-                        if (!m.showTitles && total > 3) {
+                        //
+                        // Drawn only when the cell can afford it. On a short
+                        // cell (the LX04: ~24 px rows) the badge sat on top of
+                        // the day number and the dots became an unreadable
+                        // smear — three dots already say "busy", and a count
+                        // nobody can read is worse than no count.
+                        val badgeRoom = met.cellH - (dotY - (numberCy - textSize * 0.5f)) -
+                            dotRadius * 2f
+                        if (!m.showTitles && total > 3 && badgeRoom > 9f * density) {
                             val badgeSize = (textSize * 0.30f).coerceAtLeast(9f * density)
                             titlePaint.textSize = badgeSize
                             titlePaint.textAlign = Paint.Align.LEFT

@@ -235,16 +235,33 @@ fun CalendarScreen(
             WeekdaysHeader(prefs.firstDayOfWeek)
             MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
             Spacer(Modifier.height(Spacing.s))
-            // On a short window (portrait phone, or a big UI scale) an equal
-            // split leaves the agenda with a header and no room for a single
-            // event; give it more of the vertical space.
-            val shortWindow = com.monthbird.app.ui.theme.uiScreenHeightDp() < 700
-            DayList(
-                selected, occurrences.filter { it.day == selected },
-                Modifier.fillMaxWidth().weight(if (shortWindow) 0.8f else 0.45f),
-                onEventClick = onOpenDetail,
-                prefs = prefs,
-            )
+            // The agenda's share of a single column depends on how much
+            // height there is, and the split has to be decidable rather than a
+            // weight that fights the grid:
+            //
+            //  - >= 700 dp: the usual 45%, so the list and the grid both read.
+            //  - 420..699 dp: 80%, because an equal split left the list with a
+            //    header and no room for one event.
+            //  - < 420 dp (the LX04 at 533x320 dp): **not at all**. On a panel
+            //    this short the agenda card got 56 dp of a 175 dp column — a
+            //    header line and a clipped first row — while every millimetre
+            //    it took came out of the grid, which is the part that shows the
+            //    month. The grid keeps the space; the selected day's event count
+            //    rides on the grid cell itself.
+            val heightDp = com.monthbird.app.ui.theme.uiScreenHeightDp()
+            if (heightDp >= 420) {
+                // Named `agendaShare`, not `weight`: a local called `weight`
+                // shadows RowScope/ColumnScope's `weight` extension inside this
+                // lambda, and `weight(weight)` then resolves to the local Float
+                // — which crashed the wall with "invalid weight" on rotation.
+                val agendaShare = if (heightDp < 700) 0.8f else 0.45f
+                DayList(
+                    selected, occurrences.filter { it.day == selected },
+                    Modifier.fillMaxWidth().weight(agendaShare),
+                    onEventClick = onOpenDetail,
+                    prefs = prefs,
+                )
+            }
         }
     }
 }
@@ -267,16 +284,26 @@ private fun MonthHeader(
             java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
         )
     }
+    // On a narrow panel the title gets ~200 dp between the arrows and
+    // "Today", and `十二月 2026` at titleLarge (26 sp at 240 dpi) lands just
+    // over it — so it wrapped to two lines and ate a row of the grid. One step
+    // down in size plus maxLines=1 costs nothing on a wide panel (the title is
+    // still the biggest thing in the header) and keeps the month on one line
+    // everywhere.
+    val narrow = com.monthbird.app.ui.theme.uiScreenWidthDp() < 600
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrev) {
             Icon(WallIcons.ChevronLeft, contentDescription = stringResource(R.string.prev_cd))
         }
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
+            style = if (narrow) MaterialTheme.typography.titleMedium
+            else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         IconButton(onClick = onNext) {
             Icon(WallIcons.ChevronRight, contentDescription = stringResource(R.string.next_cd))

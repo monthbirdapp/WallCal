@@ -62,8 +62,13 @@ class EdgeInsetCodecTest {
 
     @Test
     fun `partial write starts from the default when nothing is stored`() {
+        // The default is "no occlusion" — a frame that covers part of the panel
+        // sets its own values once. Asserted against the constant rather than
+        // the literal so changing the default does not require editing a test
+        // that is really about the overlay rule.
+        val d = HubProtocol.DEFAULT_EDGE_INSETS
         assertEquals(
-            listOf(40, 24, 24, 24),
+            listOf(40, d[1], d[2], d[3]),
             EdgeInsetCodec.overlay(emptyList(), mapOf(0 to 40)),
         )
     }
@@ -74,6 +79,6 @@ class EdgeInsetCodecTest {
         // purpose. A mismatch would mean a wall reports one inset and draws
         // with another, which is exactly the bug this feature exists to fix.
         // The corresponding assertion lives in TouchTargetTest on the app side.
-        assertEquals(listOf(24, 24, 24, 24), HubProtocol.DEFAULT_EDGE_INSETS)
+        assertEquals(listOf(0, 0, 0, 0), HubProtocol.DEFAULT_EDGE_INSETS)
     }
 }

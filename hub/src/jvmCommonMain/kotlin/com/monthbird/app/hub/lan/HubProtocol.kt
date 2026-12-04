@@ -22,9 +22,16 @@ object HubProtocol {
     const val MAX_EDGE_DP = 96
 
     /**
-     * What an unconfigured wall reports. Matches `EdgeInsets.Default` in the
-     * app's design tokens; the two are asserted equal by a unit test because
-     * the hub is a data layer and must not import Compose types.
+     * What an unconfigured wall reports: nothing.
+     *
+     * Matches `EdgeInsets.Default` in the app's design tokens; the two are
+     * asserted equal by a unit test because the hub is a data layer and must
+     * not import Compose types.
+     *
+     * Zero rather than 24 dp: occlusion is a property of one piece of frame
+     * hardware, not of the product, and a 24 dp default cost 25% of the height
+     * on an 800x480 panel. A frame that really covers 20 dp sets its own value
+     * once, per device — which is what the setting is for.
      */
-    val DEFAULT_EDGE_INSETS = listOf(24, 24, 24, 24)
+    val DEFAULT_EDGE_INSETS = listOf(0, 0, 0, 0)
 }

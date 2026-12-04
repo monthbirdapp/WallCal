@@ -81,9 +81,27 @@ data class EdgeInsets(
     val bottom: Dp,
 ) {
     companion object {
-        /** Default covers the measured 10–20 dp occlusion plus margin. */
-        val Default = EdgeInsets(24.dp, 24.dp, 24.dp, 24.dp)
-        val None = EdgeInsets(0.dp, 0.dp, 0.dp, 0.dp)
+        /**
+         * Nothing, until a frame says otherwise.
+         *
+         * This used to be 24 dp on every edge as a blanket "covers the measured
+         * 10–20 dp occlusion". Two things were wrong with that:
+         *
+         *  - it applied a *physical* property of one piece of frame hardware to
+         *    every panel, including ones that occlude nothing (the LX04 speaker
+         *    reports no cutout and no stable insets at all);
+         *  - 24 dp is 60 px at 240 dpi regardless of panel size, so on an
+         *    800x480 screen the four edges ate 15% of the width and 25% of the
+         *    height. The smaller the panel, the more the margin cost — exactly
+         *    backwards, since a small panel is the one that cannot spare it.
+         *
+         * The default is therefore zero and the value is what the shell actually
+         * reports (or what the owner sets in Settings → Display). A frame that
+         * covers 20 dp must be told so once, per device, which is what this
+         * setting already is.
+         */
+        val Default = EdgeInsets(0.dp, 0.dp, 0.dp, 0.dp)
+        val None = Default
     }
 }
 

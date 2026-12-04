@@ -235,4 +235,36 @@ class MonthGridLayoutTest {
         assertNull(frame(daysInMonth = 0))
         assertNull(frame(leadingBlanks = 0, daysInMonth = 99))
     }
+
+    @Test
+    fun `a small landscape panel never draws a numeral taller than its row`() {
+        // The LX04 (XiaoAi speaker): 800x480 px at density 240 -> 533x320 dp.
+        // Six rows in roughly 79 px of grid height left ~13 px per row, while
+        // the 18 dp floor asked for 27 px. The numerals overlapped each other
+        // and the grid was unreadable. A floor is a preference; the cell is the
+        // limit.
+        val m = frame(widthPx = 800, heightPx = 79, leadingBlanks = 2, daysInMonth = 31,
+                      densityPx = 1.5f)!!
+        assertTrue(
+            m.dayTextPx <= m.cellH * MonthGridLayout.DAY_TEXT_MAX_OF_CELL + 0.01f,
+            "dayTextPx=${m.dayTextPx} must fit cellH=${m.cellH}",
+        )
+        assertTrue(
+            m.selectedRadius <= m.cellH * 0.42f + 0.01f,
+            "the highlight must not paint over the neighbouring row",
+        )
+        // Still legible: not collapsed to nothing either.
+        assertTrue(m.dayTextPx >= 5f, "dayTextPx=${m.dayTextPx}")
+    }
+
+    @Test
+    fun `a normal panel still gets the dp floor`() {
+        // The clamp must not shrink a panel that has room: the floor is what
+        // keeps a 1920x1080 TV from rendering 13 sp numerals.
+        val m = frame(widthPx = 1280, heightPx = 600, densityPx = 2f)!!
+        assertTrue(
+            m.dayTextPx >= MonthGridLayout.DAY_TEXT_MIN_DP * 2f - 0.01f,
+            "dayTextPx=${m.dayTextPx} should be at least the 18 dp floor",
+        )
+    }
 }

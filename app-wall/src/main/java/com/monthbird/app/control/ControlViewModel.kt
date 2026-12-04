@@ -149,7 +149,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
          * concrete values because the wire has no "unset" for four ints, so
          * this must track the wall's default rather than being free-floating.
          */
-        private val DEFAULT_EDGE_INSETS = listOf(24, 24, 24, 24)
+        private val DEFAULT_EDGE_INSETS = listOf(0, 0, 0, 0)
 
         private const val SERVICE_TYPE = "_monthbird._tcp."
         const val DEFAULT_PORT = 8734

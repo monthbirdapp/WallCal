@@ -1071,7 +1071,7 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                         vm.setEdgeInsets(emptyList())
                     } else {
                         val before = d.edgeInsets.takeIf { it.size == 4 }
-                            ?: listOf(24, 24, 24, 24)
+                            ?: listOf(0, 0, 0, 0)
                         insets.forEachIndexed { index, value ->
                             if (before.getOrElse(index) { -1 } != value) {
                                 vm.setDisplay(EDGE_KEYS[index] to value)

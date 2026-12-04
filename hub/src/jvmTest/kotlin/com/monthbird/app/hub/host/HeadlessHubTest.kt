@@ -110,15 +110,17 @@ class HeadlessHubTest {
         assertTrue(code < 400, "settings write rejected with $code")
 
         val after = kotlinx.coroutines.runBlocking { hub.store.edgeInsetsFlow.first() }
-        // Only the left edge was sent; the other three keep the default.
-        assertEquals(listOf(36, 24, 24, 24), after)
+        // Only the left edge was sent; the other three keep the default, which
+        // is zero since occlusion became a per-device setting rather than a
+        // blanket 24 dp (see HubProtocol.DEFAULT_EDGE_INSETS).
+        assertEquals(listOf(36, 0, 0, 0), after)
 
         val (_, statusBytes) = fetch("/status", "application/x-protobuf")
         val display = HubApi.StatusSnapshot.parseFrom(statusBytes).reported.display
         assertEquals(36, display.edgeLeft)
-        assertEquals(24, display.edgeTop)
-        assertEquals(24, display.edgeRight)
-        assertEquals(24, display.edgeBottom)
+        assertEquals(0, display.edgeTop)
+        assertEquals(0, display.edgeRight)
+        assertEquals(0, display.edgeBottom)
     }
 
     @Test

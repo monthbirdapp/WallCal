@@ -162,7 +162,7 @@ object SettingsWire {
      * keep the settings package free of the LAN package; a unit test asserts the
      * two are equal.
      */
-    val EDGE_DEFAULTS = listOf(24, 24, 24, 24)
+    val EDGE_DEFAULTS = listOf(0, 0, 0, 0)
 
     private fun Boolean.str() = if (this) "true" else "false"
     private fun Int.str() = toString()

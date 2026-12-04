@@ -39,8 +39,26 @@ object MonthGridLayout {
     const val DAY_TEXT_OF_HEIGHT = 0.24f
     /** Day-number size relative to cell width. */
     const val DAY_TEXT_OF_WIDTH = 0.30f
-    /** Floor in dp, applied after the density and font multipliers. */
+    /**
+     * Floor in dp, applied after the density and font multipliers.
+     *
+     * A *preference*, not a hard floor: it is clamped so the glyph can never be
+     * taller than the cell it sits in. On a 533x320 dp panel a six-row month
+     * leaves ~16 dp per row, and an 18 dp numeral is 12% taller than its cell —
+     * which is exactly how the day numbers came to overlap each other on a
+     * small landscape panel.
+     */
     const val DAY_TEXT_MIN_DP = 18f
+
+    /**
+     * The tallest a day numeral may be relative to its cell.
+     *
+     * Below 1.0 on purpose: the number sits above up to three event lines, and
+     * a glyph that fills the whole cell leaves no room to distinguish them. At
+     * this ratio a numeral is comfortably readable and still leaves a line of
+     * air under it.
+     */
+    const val DAY_TEXT_MAX_OF_CELL = 0.55f
     /** Ceiling relative to cell width: a narrow cell must not look crowded. */
     const val DAY_TEXT_MAX_OF_WIDTH = 0.40f
 
@@ -152,11 +170,22 @@ object MonthGridLayout {
         val density = densityPx * uiScale
         // Size in density-independent pixels, not as a screen fraction: a
         // 1920x1080 TV must not shrink the day number to 13sp.
-        val dayText = min(cellH * DAY_TEXT_OF_HEIGHT, cellW * DAY_TEXT_OF_WIDTH)
+        //
+        // The cell-derived sizes are computed first and the dp floor is applied
+        // *inside* a ceiling taken from the cell, then the width ceiling closes
+        // over it. Order matters: applying the floor last is what let an 18 dp
+        // numeral overflow a 16 dp row on a small landscape panel, and the two
+        // cores of this bug were the floor and the missing cell ceiling.
+        val roomy = min(cellH * DAY_TEXT_OF_HEIGHT, cellW * DAY_TEXT_OF_WIDTH)
+        val dayText = roomy
             .coerceAtLeast(DAY_TEXT_MIN_DP * density * fontScale)
+            .coerceAtMost(cellH * DAY_TEXT_MAX_OF_CELL)
             .coerceAtMost(cellW * DAY_TEXT_MAX_OF_WIDTH)
+        // Lines may not exceed what the cell can hold either: an 11 dp line on a
+        // 16 dp cell pushes the second one out of the row.
         val lineText = (dayText * LINE_TEXT_OF_DAY)
             .coerceAtLeast(LINE_TEXT_MIN_DP * density * fontScale)
+            .coerceAtMost(cellH * 0.32f)
 
         return Metrics(
             cellW = cellW,
@@ -168,8 +197,11 @@ object MonthGridLayout {
             // The number sits near the top of the cell so event lines stack
             // underneath; a bare centred number leaves the grid empty.
             dayBaselineOffset = cellH * 0.10f + dayText * 0.5f,
-            selectedRadius = dayText * 0.95f,
-            todayRingRadius = dayText * 0.88f,
+            // The highlight discs are derived from the *rendered* glyph and
+            // then bounded by the cell: a 0.95x disc around an 18 dp numeral is
+            // 17 dp of radius in a 16 dp row, which paints over the row above.
+            selectedRadius = min(dayText * 0.95f, cellH * 0.42f),
+            todayRingRadius = min(dayText * 0.88f, cellH * 0.40f),
             dotRadius = (dayText * 0.075f).coerceAtLeast(2.4f),
         )
     }

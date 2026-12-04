@@ -80,9 +80,53 @@ fun WallStatusBar(
     // left the date Text zero width, so it wrapped one character per line and
     // grew the bar to half the screen. Below 600dp the bar keeps only what it
     // needs: short date, clock, mode switch, icons.
-    val compact = com.monthbird.app.ui.theme.uiScreenWidthDp() < 600
+    val widthDp = com.monthbird.app.ui.theme.uiScreenWidthDp()
+    val compact = widthDp < 600
+
+    /**
+     * Narrow enough that the clock and the controls cannot share a line.
+     *
+     * On the LX04 (800x480 at 240 dpi = 533x320 dp) portrait is 320 dp across:
+     * four mode labels plus two icons take the whole width. The clock Column
+     * held `weight(1f)`, was measured to zero, and Compose drew nothing at all —
+     * so the wall showed a mode switch and no time. Two rows instead of one.
+     */
+    val stacked = widthDp < 420
 
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        if (stacked) {
+            // Row one: the clock alone, with the whole width. The date and the
+            // time are what a wall calendar is for; they get the space first
+            // and the controls take what is left.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ClockBlock(now = now, prefs = prefs, compact = compact, fontScale = fontScale)
+                Spacer(Modifier.width(Spacing.xs))
+                if (!compact) ConnectivityBadge()
+                IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.refresh_now),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(end = Spacing.s, bottom = Spacing.xs),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ModeSwitch(vm, viewMode, compact)
+                SettingsButton(onOpenSettings)
+            }
+            Hairline()
+            return
+        }
+
         Row(
             Modifier
                 .fillMaxWidth()
@@ -90,23 +134,8 @@ fun WallStatusBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Editorial clock block: small muted date over a solid time.
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    prefs.timeText(now),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    // Title role (18–22sp): a 27sp clock competes with the
-                    // month name instead of leading the bar.
-                    fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
-                    maxLines = 1,
-                )
+            Box(Modifier.weight(1f)) {
+                ClockBlock(now = now, prefs = prefs, compact = compact, fontScale = fontScale)
             }
 
             // Fixed slot: without a city the bar must not collapse and pull
@@ -132,44 +161,7 @@ fun WallStatusBar(
                 Spacer(Modifier.width(Spacing.xl))
             }
 
-            // Flat mode switch: accent for the active side, no pill fills.
-            listOf(
-                ViewMode.MONTH to R.string.view_month,
-                ViewMode.WEEK to R.string.view_week,
-                ViewMode.TIMELINE to R.string.view_timeline,
-                ViewMode.TABLE to R.string.view_table,
-            ).forEach { (mode, labelRes) ->
-                val active = mode == viewMode
-                Box(
-                    Modifier
-                        .heightIn(min = Touch.minTarget)
-                        // Press-time start: the mode-switch baseline includes
-                        // the finger-down half of the gesture.
-                        .pointerInput(mode, viewMode) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    if (event.type == PointerEventType.Press && mode != viewMode) {
-                                        com.monthbird.app.perf.PerfBaseline
-                                            .interactionStart("mode")
-                                    }
-                                }
-                            }
-                        }
-                        .clickable { vm.setViewMode(mode) }
-                        .padding(horizontal = if (compact) Spacing.s else Spacing.m),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(labelRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
+            ModeSwitch(vm, viewMode, compact)
             Spacer(Modifier.width(Spacing.s))
 
             // Connectivity: no system bar, so the wall states it itself.
@@ -190,28 +182,110 @@ fun WallStatusBar(
             }
             // The settings baseline starts at finger-down, not onClick: the
             // press part of the gesture is time the user feels too.
-            androidx.compose.foundation.layout.Box(
-                Modifier.pointerInput(Unit) {
+            SettingsButton(onOpenSettings)
+        }
+        Hairline()
+    }
+}
+
+
+/** Small muted date over a solid clock, the wall's editorial time block. */
+@Composable
+private fun ClockBlock(
+    now: java.time.LocalDateTime,
+    prefs: com.monthbird.app.data.DisplayPrefs,
+    compact: Boolean,
+    fontScale: Float,
+) {
+    Column {
+        Text(
+            if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            prefs.timeText(now),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            // Title role (18-22sp): a 27sp clock competes with the month name
+            // instead of leading the bar.
+            fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Month / week / timeline / table, as flat text buttons.
+ *
+ * One row of [Touch.minTarget]-tall boxes, no pill fills: the active side is
+ * accent-coloured and semibold. Extracted so the stacked (narrow) layout can
+ * place it on its own line under the clock.
+ */
+@Composable
+private fun ModeSwitch(vm: MonthbirdViewModel, viewMode: ViewMode, compact: Boolean) {
+    listOf(
+        ViewMode.MONTH to R.string.view_month,
+        ViewMode.WEEK to R.string.view_week,
+        ViewMode.TIMELINE to R.string.view_timeline,
+        ViewMode.TABLE to R.string.view_table,
+    ).forEach { (mode, labelRes) ->
+        val active = mode == viewMode
+        Box(
+            Modifier
+                .heightIn(min = Touch.minTarget)
+                // Press-time start: the mode-switch baseline includes the
+                // finger-down half of the gesture.
+                .pointerInput(mode, viewMode) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.type == PointerEventType.Press) {
-                                com.monthbird.app.perf.PerfBaseline.interactionStart("settings")
+                            if (event.type == PointerEventType.Press && mode != viewMode) {
+                                com.monthbird.app.perf.PerfBaseline.interactionStart("mode")
                             }
                         }
                     }
                 }
-            ) {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        com.monthbird.app.ui.icons.WallIcons.Sliders,
-                        contentDescription = stringResource(R.string.settings_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                .clickable { vm.setViewMode(mode) }
+                .padding(horizontal = if (compact) Spacing.s else Spacing.m),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(labelRes),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** The settings entry. Its timing mark starts at finger-down, not onClick. */
+@Composable
+private fun SettingsButton(onOpenSettings: () -> Unit) {
+    Box(
+        Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Press) {
+                        com.monthbird.app.perf.PerfBaseline.interactionStart("settings")
+                    }
                 }
             }
         }
-        Hairline()
+    ) {
+        IconButton(onClick = onOpenSettings) {
+            Icon(
+                com.monthbird.app.ui.icons.WallIcons.Sliders,
+                contentDescription = stringResource(R.string.settings_cd),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

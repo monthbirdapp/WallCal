@@ -151,6 +151,16 @@ data class PaletteSpec(
     val gridText: Color,
     /** Feed dot colors, index-stable across skins. */
     val feedDots: List<Color>,
+    /**
+     * Printed facsimile rather than a display palette.
+     *
+     * Lives on the palette, not the skin enum, because every renderer already
+     * receives a `PaletteSpec`/`GridPalette` and none of them receives a `Skin`.
+     * Putting it here means the classic Views learn the style from the colour
+     * they are already handed, with no new parameter threaded through eight
+     * call sites.
+     */
+    val facsimile: Boolean = false,
 )
 
 data class SkinSpec(
@@ -162,7 +172,18 @@ data class SkinSpec(
 
 enum class Skin(val spec: SkinSpec) {
     CLASSIC(Skins.classic),
-    MONO(Skins.mono);
+    MONO(Skins.mono),
+    PAPER(Skins.paper);
+
+    /**
+     * Whether this skin is a printed facsimile.
+     *
+     * Used by the classic-View renderers to pick a serif face and draw the
+     * printed rules between cells. A flag rather than a typeface field on
+     * [SkinSpec]: the spec describes *colour*, and the typeface belongs with
+     * the drawing code that owns the paint.
+     */
+    val facsimile: Boolean get() = this == PAPER
 
     companion object {
         fun from(raw: String?): Skin = entries.firstOrNull { it.name.equals(raw, true) } ?: CLASSIC
@@ -268,6 +289,66 @@ private object Skins {
             feedDots = feedDots,
         ),
     )
+
+    /**
+     * Facsimile: a printed desk calendar, not a screen.
+     *
+     * The other two skins are digital palettes on a display. This one imitates
+     * paper — ink on stock, thin printed rules between cells, a serif for the
+     * numerals, and a subtle texture (drawn by the grid, not a bitmap, so there
+     * is no asset to ship and no decode cost on first frame). It is the skin for
+     * a wall that is meant to look like it has always been in the house.
+     *
+     * The dark variant is deliberately *not* an inverted print. A paper
+     * calendar cannot be read by candlelight; the honest dark version is a
+     * dimmed sheet, which is what this is.
+     */
+    val paper = SkinSpec(
+        id = "paper",
+        label = "Facsimile",
+        light = PaletteSpec(
+            background = Color(0xFFF7F3E8),
+            surface = Color(0xFFFBF8F0),
+            surfaceVariant = Color(0xFFEFE9D9),
+            surfaceContainer = Color(0xFFFBF8F0),
+            primary = Color(0xFF7A2E22),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFF0DCD4),
+            secondaryContainer = Color(0xFFE8E2D0),
+            onSurface = Color(0xFF2A2419),
+            onSurfaceVariant = Color(0xFF6E6452),
+            outline = Color(0xFFB9AE96),
+            error = Color(0xFF9A3325),
+            divider = Color(0xFFD8CFB8),
+            gridSelected = Color(0xFFEFD9CF),
+            gridToday = Color(0xFFE8E2D0),
+            gridOnFill = Color(0xFF2A2419),
+            gridText = Color(0xFF2A2419),
+            feedDots = feedDots,
+            facsimile = true,
+        ),
+        dark = PaletteSpec(
+            background = Color(0xFF17150F),
+            surface = Color(0xFF1E1B14),
+            surfaceVariant = Color(0xFF2A261C),
+            surfaceContainer = Color(0xFF1E1B14),
+            primary = Color(0xFFD9A08F),
+            onPrimary = Color(0xFF3A1B12),
+            primaryContainer = Color(0xFF4A2A20),
+            secondaryContainer = Color(0xFF33301F),
+            onSurface = Color(0xFFE7DFC9),
+            onSurfaceVariant = Color(0xFFA99E85),
+            outline = Color(0xFF6B6350),
+            error = Color(0xFFE09A8A),
+            divider = Color(0xFF2E2A20),
+            gridSelected = Color(0xFF4A2A20),
+            gridToday = Color(0xFF33301F),
+            gridOnFill = Color(0xFFE7DFC9),
+            gridText = Color(0xFFE7DFC9),
+            feedDots = feedDots,
+            facsimile = true,
+        ),
+    )
 }
 
 /** Compose color scheme derived from a palette — no color literals beyond this file. */
@@ -314,6 +395,8 @@ data class GridPalette(
     val paper: Int,
     /** Hairline for the agenda card outline. */
     val outline: Int,
+    /** Printed facsimile: serif numerals and rules between cells. */
+    val facsimile: Boolean = false,
 )
 
 fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
@@ -326,4 +409,5 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
     dots = p.feedDots.map { it.toArgb() },
     paper = p.background.toArgb(),
     outline = p.outline.toArgb(),
+    facsimile = p.facsimile,
 )

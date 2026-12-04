@@ -265,6 +265,18 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private var dotColors = intArrayOf()
     private var mutedColor = 0xFF6B675E.toInt()
 
+    /** Printed facsimile skin: serif numerals and hairline rules between cells. */
+    private var facsimile = false
+    private var ruleColor = 0xFFB7B1A5.toInt()
+    private var serifBold: Typeface = Typeface.DEFAULT_BOLD
+    private var serifPlain: Typeface = Typeface.DEFAULT
+    private val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+    }
+    /** Cached so a rule is one `drawLine`, not a per-frame allocation. */
+    private val ruleWidth = 1f
+
     /**
      * Whole palette from the design tokens (same spec the Compose skin uses).
      * Skinning the classic View is therefore a data swap, never a code change.
@@ -279,6 +291,13 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         textPaint.color = baseColor
         dotColors = p.dots.toIntArray()
         mutedColor = p.muted
+        ruleColor = p.outline
+        facsimile = p.facsimile
+        // The facsimile skin's whole point is printed-looking numerals, and the
+        // difference between DEFAULT and SERIF at a grid cell's size is the
+        // difference between "a screen with brown text" and "a calendar".
+        serifBold = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        serifPlain = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
         invalidate()
     }
 
@@ -324,6 +343,25 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         val ringRadius = met.todayRingRadius
         ringPaint.strokeWidth = (textSize * 0.045f).coerceAtLeast(1.5f)
 
+        // Facsimile skin: the printed rules first, so every other mark draws on
+        // top of them. Two hairlines per cell (left and top) plus one closing
+        // line below the last row and right of the last column — i.e. a ruled
+        // table, not a set of boxed cells, which is what a desk calendar looks
+        // like. One pass of (usedRows+1) + (COLS+1) drawLine calls; no new
+        // bitmap, no shader, no second traversal of the days.
+        if (facsimile) {
+            rulePaint.color = ruleColor
+            rulePaint.strokeWidth = ruleWidth
+            for (r in 0..usedRows) {
+                val y = gridTop + r * cellH
+                canvas.drawLine(0f, y, COLS * cellW, y, rulePaint)
+            }
+            for (c in 0..COLS) {
+                val x = c * cellW
+                canvas.drawLine(x, gridTop, x, gridTop + usedRows * cellH, rulePaint)
+            }
+        }
+
         for (row in 0 until usedRows) {
             for (col in 0 until COLS) {
                 val index = row * COLS + col
@@ -354,17 +392,17 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                     isSelected -> {
                         cellBgPaint.color = selectedBg
                         canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
-                        textPaint.typeface = Typeface.DEFAULT_BOLD
+                        textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
                         textPaint.color = onBg
                     }
                     isToday -> {
                         ringPaint.color = accentColor
                         canvas.drawCircle(cx, numberCy, ringRadius, ringPaint)
-                        textPaint.typeface = Typeface.DEFAULT_BOLD
+                        textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
                         textPaint.color = accentColor
                     }
                     else -> {
-                        textPaint.typeface = Typeface.DEFAULT
+                        textPaint.typeface = if (facsimile) serifPlain else Typeface.DEFAULT
                         textPaint.color = baseColor
                     }
                 }

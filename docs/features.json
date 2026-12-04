@@ -62,6 +62,22 @@
       ],
       "strings": [
         "view_week"
+      ],
+      "acceptance": [
+        "Seven columns, one per weekday, with events listed under their day and coloured by feed.",
+        "Tapping an event opens the same detail card the month view uses.",
+        "A week with no events still draws the seven columns with their dates."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: open week view on a seeded month; tap an event"
       ]
     },
     {
@@ -88,6 +104,22 @@
       "strings": [
         "view_timeline",
         "timeline_empty"
+      ],
+      "acceptance": [
+        "One narrow column per member; a member colour already taken cannot be picked again.",
+        "Each day is a group row with the members' events in their own columns.",
+        "Horizontal pinch changes the per-day zoom bucket without re-laying out on every frame."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: open timeline on a week with events from 2+ members"
       ]
     },
     {
@@ -114,6 +146,22 @@
         "view_month",
         "view_week",
         "view_timeline"
+      ],
+      "acceptance": [
+        "The status-bar toggle cycles month, week and timeline, and the choice survives a restart.",
+        "Switching triggers a stale-check refresh, not a forced refetch.",
+        "The remote /render frame shows the same view mode the wall is in."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: cycle the three modes from the status bar, restart"
       ]
     },
     {
@@ -137,6 +185,22 @@
       "protocol": [],
       "strings": [
         "today"
+      ],
+      "acceptance": [
+        "A horizontal swipe on the grid moves one month and the arrows do the same.",
+        "Dragging the week columns moves one week; Today returns to the current month and selection.",
+        "A swipe that ends below the touch slop does not change the month."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: swipe the grid left and right; tap Today"
       ]
     },
     {
@@ -159,6 +223,22 @@
       "protocol": [],
       "strings": [
         "settings_cd"
+      ],
+      "acceptance": [
+        "Shows date and live time in the display timezone, honouring the 12/24-hour setting.",
+        "Weather temperature appears only when a city is configured.",
+        "The settings tap target is at least 48 dp and sits inside the safe area."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: check time against the system clock in 12h and 24h"
       ]
     },
     {
@@ -235,6 +315,22 @@
       ],
       "strings": [
         "refresh_now"
+      ],
+      "acceptance": [
+        "Feeds refresh about every six hours in the background without user action.",
+        "The status-bar refresh button, Settings and a controller request all force a refresh.",
+        "A failed refresh keeps the cached events and reports the reason rather than blanking the wall."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: wait for or force a refresh and watch the hint"
       ]
     },
     {
@@ -257,6 +353,22 @@
       "protocol": [],
       "strings": [
         "feeds_sync_problem_one"
+      ],
+      "acceptance": [
+        "A failing feed shows its reason under that feed in Settings; a healthy feed shows nothing.",
+        "While a feed is failing the wall says it is showing cached events rather than silently showing stale data.",
+        "The hint clears on the next successful refresh with no manual dismissal."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: point a feed at a 404 and open Settings"
       ]
     },
     {
@@ -279,6 +391,22 @@
       "strings": [
         "location",
         "notes"
+      ],
+      "acceptance": [
+        "Opens as a centred card with the time range, location, notes and reminders.",
+        "Times respect the display timezone and the 12/24-hour setting.",
+        "The card dismisses on outside tap and on BACK without changing the selection."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: open an event with notes, location and reminders"
       ]
     },
     {
@@ -302,6 +430,22 @@
       ],
       "strings": [
         "event_reminders"
+      ],
+      "acceptance": [
+        "Each VALARM in the event fires a high-priority notification at its lead time.",
+        "Tapping the notification opens that event's detail card.",
+        "An event with no VALARM produces no notification."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: add VALARM 1 minute ahead and wait for the notification"
       ]
     },
     {
@@ -314,8 +458,8 @@
         "en": "Skins and light/dark"
       },
       "desc": {
-        "zh": "经典与 Mono 两套皮肤，自动跟随系统深浅色；换肤同时作用于日历方格与所有界面。",
-        "en": "Classic and Mono skins follow the system light/dark mode and restyle the calendar grid along with every screen."
+        "zh": "经典、Mono 与仿真三套皮肤，自动跟随系统深浅色；换肤同时作用于日历方格与所有界面。仿真皮肤把月历画成印刷台历：衬线数字、细格线、纸色。",
+        "en": "Classic, Mono and Facsimile skins follow the system light/dark mode and restyle the calendar grid along with every screen. Facsimile draws the month as a printed desk calendar: serif numerals, hairline rules and paper stock."
       },
       "code": [
         "ui/theme/DesignSystem.kt",
@@ -326,7 +470,23 @@
       ],
       "strings": [
         "skin"
-      ]
+      ],
+      "acceptance": [
+        "Switching skins restyles the grid and every screen at once; no screen keeps a stale colour.",
+        "The Facsimile skin draws hairline rules between cells and serif numerals, in one onDraw pass with no new bitmap or shader.",
+        "The Facsimile light palette reads as ink on paper; its dark palette is a dimmed sheet, not an inversion."
+      ],
+      "tests": [
+        "manual: switch to Facsimile at 1920x1080 and 1080x1920; compare /render with the device"
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      }
     },
     {
       "id": "display_language",
@@ -350,6 +510,22 @@
       ],
       "strings": [
         "display_language"
+      ],
+      "acceptance": [
+        "Font size, language, clock format, week start, temperature unit and timezone all live on one page and apply immediately.",
+        "Changing the language relabels the whole UI without restarting the app by hand.",
+        "An invalid timezone is refused rather than silently stored."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: change language and clock format; check the grid"
       ]
     },
     {
@@ -377,6 +553,22 @@
         "display_size",
         "display_size_hint",
         "font_size"
+      ],
+      "acceptance": [
+        "Only resolutions matching the panel aspect ratio are offered.",
+        "The chosen size applies to the whole UI, including the remote /render default.",
+        "Changing size does not lose the selected month or day."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: pick each offered resolution and confirm the layout"
       ]
     },
     {
@@ -403,6 +595,22 @@
         "privacy_policy",
         "privacy_policy_summary",
         "close"
+      ],
+      "acceptance": [
+        "The full policy is readable in-app with no network access.",
+        "It states item by item what leaves the device and what never does.",
+        "No account, no ads, no analytics claim is verifiable from Settings."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: open the policy with the device offline"
       ]
     },
     {
@@ -429,6 +637,22 @@
         "copy_diagnostics",
         "feedback_hint",
         "no_email_app"
+      ],
+      "acceptance": [
+        "Opens a pre-filled mail draft addressed to support@monthbird.com.",
+        "The draft includes version, device, role, feed count, last sync and display settings.",
+        "Nothing is sent automatically; the user still has to press send."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: tap feedback with no mail app installed"
       ]
     },
     {
@@ -456,6 +680,22 @@
         "help_ics_title",
         "licenses",
         "licenses_body"
+      ],
+      "acceptance": [
+        "Four help answers are reachable from Settings with no network.",
+        "Each answer names the next concrete step rather than restating the question.",
+        "Help text is bilingual."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: open each of the four answers"
       ]
     },
     {
@@ -527,6 +767,22 @@
       "strings": [
         "weather",
         "city_name"
+      ],
+      "acceptance": [
+        "A configured city shows current temperature in the status bar and the screensaver.",
+        "Today's high/low come from the same Open-Meteo response.",
+        "With no city set, no weather is shown and no request is made."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: set a city and compare with a public forecast"
       ]
     },
     {
@@ -553,6 +809,22 @@
       "strings": [
         "message_board",
         "write_note"
+      ],
+      "acceptance": [
+        "A note sent from the controller appears on the wall without reopening the app.",
+        "Only the newest note shows; older notes stay in Settings.",
+        "Dismissing the strip is session-local and does not delete the note."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: send a note from the controller"
       ]
     },
     {
@@ -641,6 +913,22 @@
       "strings": [
         "keep_screen_on",
         "brightness"
+      ],
+      "acceptance": [
+        "Brightness from 10% to 100% is set on the app window, leaving system brightness alone.",
+        "Keep-awake adds FLAG_KEEP_SCREEN_ON and clearing it removes the flag.",
+        "Both settings survive a restart and are reported over the LAN."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: set 10% and 100%; check dumpsys window sbrt"
       ]
     },
     {
@@ -662,6 +950,22 @@
       "protocol": [],
       "strings": [
         "wizard_title"
+      ],
+      "acceptance": [
+        "First wall launch asks for the first feed and allows skipping it.",
+        "On API 33+ notification permission is requested with a rationale, and refusal does not block the wall.",
+        "The wizard does not reappear once completed, and an upgrade that has calendars does not re-run it."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: clear app data and walk the wizard; also skip it"
       ]
     },
     {
@@ -685,6 +989,28 @@
       "protocol": [],
       "strings": [
         "change_role"
+      ],
+      "acceptance": [
+        "First launch asks wall or controller; the choice persists.",
+        "Either role can switch to the other from Settings without reinstalling.",
+        "Switching roles keeps each role's own stored state."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: switch roles both ways and check stored state"
       ]
     },
     {
@@ -709,6 +1035,28 @@
       ],
       "strings": [
         "lang_zh"
+      ],
+      "acceptance": [
+        "Every user-visible string is bilingual, including plurals and date formats.",
+        "The app follows the system language unless a per-app language is chosen.",
+        "Weekday and month names follow the chosen locale, not English fallbacks."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: switch zh/en, including a plural and a weekday name"
       ]
     },
     {
@@ -731,6 +1079,22 @@
       "protocol": [],
       "strings": [
         "last_crash"
+      ],
+      "acceptance": [
+        "An unexpected exit is recorded locally, keeping the last five.",
+        "Settings shows the latest summary with copy and dismiss actions.",
+        "Recording a crash never itself crashes the app and never leaves the device."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: force a crash and reopen Settings"
       ]
     },
     {
@@ -755,6 +1119,22 @@
       ],
       "strings": [
         "your_units"
+      ],
+      "acceptance": [
+        "Walls on the LAN are discovered automatically, with a manual host:port fallback when mDNS fails.",
+        "Pairing works by QR scan or manual IP, and bound devices persist across restarts.",
+        "Unreachable bound devices are marked rather than silently retried forever."
+      ],
+      "platforms": {
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: discover a wall, then pair by manual IP"
       ]
     },
     {
@@ -781,6 +1161,22 @@
       ],
       "strings": [
         "display_language"
+      ],
+      "acceptance": [
+        "Keep-awake, brightness, reminders, view mode, screensaver and display options are editable from the phone.",
+        "A change made from the phone appears on the wall within one refresh, and vice versa.",
+        "An out-of-range value is refused with a reason rather than stored."
+      ],
+      "platforms": {
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: change brightness from the phone and watch the wall"
       ]
     },
     {
@@ -806,6 +1202,22 @@
       ],
       "strings": [
         "feeds_title"
+      ],
+      "acceptance": [
+        "The phone lists the wall's feeds and can add or remove a subscription link.",
+        "A refresh requested from the phone reaches the wall and updates the phone's view.",
+        "Removing a feed does not delete local events."
+      ],
+      "platforms": {
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: add and remove a feed from the phone"
       ]
     },
     {
@@ -1046,13 +1458,14 @@
         "en": "Birthdays and countdowns"
       },
       "desc": {
-        "zh": "生日和纪念日按年重复，墙端显示最近一个的倒计时；节日当天显示“就是今天”。",
-        "en": "Birthdays and anniversaries repeat yearly; the wall shows the nearest countdown and switches to today on the day itself."
+        "zh": "生日和纪念日按年重复，墙端显示最近一个的倒计时；选中任意一天时，日期卡显示距今天还有多少天，或已过去多少天。",
+        "en": "Birthdays and anniversaries repeat yearly; the wall shows the nearest countdown, and selecting any day shows how many days away it is or how long ago it was."
       },
       "code": [
         "hub/src/commonMain/kotlin/com/monthbird/app/hub/model/LocalEvent.kt",
         "ui/CalendarScreen.kt",
-        "ui/MonthbirdViewModel.kt"
+        "ui/MonthbirdViewModel.kt",
+        "core/src/main/kotlin/com/monthbird/app/calendar/DayDistance.kt"
       ],
       "protocol": [
         "events"
@@ -1068,7 +1481,9 @@
         "A birthday added once appears on the matching day every year without re-entry.",
         "A Feb 29 birthday falls back to Feb 28 in non-leap years.",
         "The wall shows only the nearest upcoming birthday or anniversary, counting today as 0 days.",
-        "One-off local events and ICS events never appear in the countdown strip."
+        "One-off local events and ICS events never appear in the countdown strip.",
+        "Selecting a day after today reads \"in N days\"; a day before today reads \"N days ago\"; today reads \"today\".",
+        "Day distance uses calendar days, not epoch arithmetic: 28 Mar -> 30 Mar 2027 in a DST zone is 2 days."
       ],
       "platforms": {
         "wall": {
@@ -1086,7 +1501,8 @@
       },
       "tests": [
         "app-wall/src/test/java/com/monthbird/app/data/LocalEventTest.kt",
-        "manual: birthday today -> 0 days; tomorrow -> 1 day; Feb 29 entry in 2026"
+        "manual: birthday today -> 0 days; tomorrow -> 1 day; Feb 29 entry in 2026",
+        "core/src/test/kotlin/com/monthbird/app/calendar/DayDistanceTest.kt"
       ]
     },
     {
@@ -1496,6 +1912,139 @@
       },
       "tests": [
         "manual: connect tools/thin-display.html, tap the wall on-device and in the page, verify both redraw without polling"
+      ]
+    },
+    {
+      "id": "state_memory",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "状态记忆",
+        "en": "State memory"
+      },
+      "desc": {
+        "zh": "重新上电或崩溃重启后，墙回到离开时的月份与选中日，而不是跳回今天。墙是被停电重启的，不是被人重启的。",
+        "en": "After a power cut or crash the wall comes back to the month and day it was left on, rather than jumping to today. A wall is rebooted by the mains, not by a person."
+      },
+      "code": [
+        "ui/MonthbirdViewModel.kt",
+        "data/SettingsStore.kt"
+      ],
+      "protocol": [
+        "settings"
+      ],
+      "strings": [],
+      "acceptance": [
+        "Selecting a day and force-stopping the app restores that month and day on the next start.",
+        "The stored position is not controller-writable: a phone must not move the wall's selection.",
+        "A stored month in the past is honoured; only an unparseable value falls back to today."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: select a day, force-stop, relaunch; check last_month/last_selected in datastore"
+      ]
+    },
+    {
+      "id": "panel_orientation",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "画面方向",
+        "en": "Panel orientation"
+      },
+      "desc": {
+        "zh": "强制竖向/横向或倒置，适合没有重力感应的挂墙面板——相框外壳、侧装的平板。自动档交还给设备传感器。",
+        "en": "Force upright, sideways or either flipped, for wall panels with no gravity sensor: a portrait photo frame, a tablet mounted on its side. Automatic hands the question back to the device."
+      },
+      "code": [
+        "MainActivity.kt",
+        "ui/DisplaySettings.kt"
+      ],
+      "protocol": [
+        "rotation"
+      ],
+      "strings": [
+        "panel_orientation",
+        "orientation_auto",
+        "orientation_portrait",
+        "orientation_portrait_flipped",
+        "orientation_landscape",
+        "orientation_landscape_flipped",
+        "orientation_hint"
+      ],
+      "acceptance": [
+        "Changing the setting rotates the wall without recreating the Activity (configChanges covers orientation|screenSize).",
+        "The remote /render frame follows the panel: a 1080x1920 request draws the portrait layout.",
+        "Automatic leaves the device to its own sensor."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: cycle auto/0/90/180/270 and check dumpsys window mRotation"
+      ]
+    },
+    {
+      "id": "sleep",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "睡眠",
+        "en": "Sleep"
+      },
+      "desc": {
+        "zh": "长时间无人操作后调低亮度并释放常亮锁，屏幕按系统超时自行熄灭；触摸任意位置唤醒。屏保是给有人的房间看的，睡眠是给没人的时段用的。",
+        "en": "After a long idle the wall dims and releases the screen-on lock so the panel turns off on its normal timeout; a touch wakes it. A screensaver is for a room with people in it; sleep is for the hours when nobody is."
+      },
+      "code": [
+        "MainActivity.kt",
+        "ui/ExtrasSettings.kt"
+      ],
+      "protocol": [
+        "sleep_enabled",
+        "sleep_after_min",
+        "sleep_brightness"
+      ],
+      "strings": [
+        "sleep_title",
+        "sleep_desc",
+        "sleep_after",
+        "sleep_brightness",
+        "sleep_hint",
+        "sleep_disabled_hint"
+      ],
+      "acceptance": [
+        "Entering sleep sets the window brightness to sleep_brightness and clears FLAG_KEEP_SCREEN_ON; both, or an LCD still glows.",
+        "The first touch after sleep only wakes: it must not also select a day or open a screen.",
+        "Waking restores the wall's own brightness setting, not full brightness.",
+        "Sleeping does not pause syncing; the wall stays the data authority.",
+        "With both enabled the screensaver fires first, sleep after its own longer threshold."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "manual: sleep_after_min=1, sleep_brightness=3; check sbrt=0.03 and no KEEP_SCREEN_ON; tap and check sbrt=1.0"
       ]
     }
   ]

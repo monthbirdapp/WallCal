@@ -63,6 +63,9 @@ class AgendaListView(context: Context) : View(context), RegionSource {
      */
     private var pressBg = 0x1A3E5A4B
     private var dotColors = intArrayOf()
+    /** Facsimile skin: printed rows use a serif, like the grid numerals. */
+    private var facsimile = false
+    private var serifRegular: android.graphics.Typeface = android.graphics.Typeface.DEFAULT
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,6 +80,11 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         accentColor = p.accent
         pressBg = (p.accent and 0x00FFFFFF) or (0x18 shl 24)
         dotColors = p.dots.toIntArray()
+        facsimile = p.facsimile
+        serifRegular = android.graphics.Typeface.create(
+            android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL,
+        )
+        textPaint.typeface = if (facsimile) serifRegular else android.graphics.Typeface.DEFAULT
         textPaint.color = baseColor
         ringPaint.color = accentColor
         invalidate()

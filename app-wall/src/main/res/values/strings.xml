@@ -199,6 +199,13 @@
     <string name="edge_increase">Increase %1$s edge</string>
     <string name="edge_reset">Reset</string>
     <string name="edge_inset_hint">Keep controls clear of the frame. The shell covers 10–20 dp of the panel and touches there never reach the screen.</string>
+    <string name="panel_orientation">Panel orientation</string>
+    <string name="orientation_auto">Automatic</string>
+    <string name="orientation_portrait">Upright</string>
+    <string name="orientation_portrait_flipped">Upside down</string>
+    <string name="orientation_landscape">Sideways</string>
+    <string name="orientation_landscape_flipped">Sideways (flipped)</string>
+    <string name="orientation_hint">Only needed on a panel with no gravity sensor. Automatic follows the device; the four fixed options pin the layout regardless of how it is mounted.</string>
     <string name="edge_insets">Edge safe area</string>
     <string name="net_online">Connected</string>
     <string name="net_offline">No network</string>

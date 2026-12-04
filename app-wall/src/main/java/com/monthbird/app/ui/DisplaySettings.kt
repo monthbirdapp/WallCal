@@ -64,6 +64,29 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
         SettingLabel(stringResource(R.string.edge_insets))
         EdgeInsetSteppers(values = edgeInsets, onChange = vm::setEdgeInsets)
 
+        // Mounting orientation. Placed next to the panel geometry because it is
+        // the same kind of fact — how this particular piece of hardware sits —
+        // and because a device with no gravity sensor has no other way to
+        // change it.
+        val rotation by vm.rotation.collectAsState()
+        SettingLabel(stringResource(R.string.panel_orientation))
+        SettingChipRow(
+            options = listOf(
+                ChipOption("auto", stringResource(R.string.orientation_auto)),
+                ChipOption("0", stringResource(R.string.orientation_portrait)),
+                ChipOption("180", stringResource(R.string.orientation_portrait_flipped)),
+                ChipOption("90", stringResource(R.string.orientation_landscape)),
+                ChipOption("270", stringResource(R.string.orientation_landscape_flipped)),
+            ),
+            selected = rotation,
+            onSelect = { vm.setRotation(it) },
+        )
+        Text(
+            stringResource(R.string.orientation_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         SettingLabel(stringResource(R.string.motion_mode))
         SettingChipRow(
             options = listOf(

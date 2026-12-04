@@ -98,6 +98,27 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsStore.DEFAULT_BRIGHTNESS)
 
     /**
+     * Forced panel orientation: "auto", "0", "90", "180", "270".
+     *
+     * Some wall panels have no gravity sensor — a photo frame in a portrait
+     * shell, a tablet mounted sideways — so Android never rotates and the UI is
+     * stuck at whatever the hardware calls "natural". This setting is the only
+     * way those devices can be turned upright without repainting the enclosure.
+     *
+     * Read from the settings catalog rather than a typed store field: it is one
+     * enum whose valid values already live in [SettingsCatalog.ROTATIONS], and a
+     * second validation here is a second thing to keep in step.
+     */
+    val rotation: StateFlow<String> = settings.settingsFlow
+        .map { it["rotation"] ?: "auto" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "auto")
+
+    /** Writes the orientation; rejects anything the catalog refuses. */
+    fun setRotation(value: String) {
+        viewModelScope.launch { settings.setSetting("rotation", value) }
+    }
+
+    /**
      * Memory-first: the UI flips modes immediately and the DataStore write
      * follows. Reading the mode back through DataStore made a tap take ~800 ms
      * on the reference panel (write + flow round trip before any recomposition).

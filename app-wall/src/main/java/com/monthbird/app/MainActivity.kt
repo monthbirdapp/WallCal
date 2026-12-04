@@ -423,6 +423,28 @@ private fun WallRoleScreen(
         }
     }
 
+    // Forced orientation, for a panel with no gravity sensor. The manifest
+    // already lists orientation|screenSize in configChanges, so this does not
+    // recreate the Activity — it re-lays the same composition out, which is
+    // what keeps a forced rotation from costing a cold start.
+    //
+    // Android has no "rotate the content by N degrees" API; it has four screen
+    // orientations. The four catalog values are those, named by the mounting
+    // angle a person would describe: 0 and 180 are the two portrait mountings,
+    // 90 and 270 the two landscape ones. `auto` hands the question back to the
+    // sensor, which is the only correct answer for a device that has one.
+    val rotation by vm.rotation.collectAsState()
+    LaunchedEffect(rotation) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        activity.requestedOrientation = when (rotation) {
+            "0" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            "180" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            "90" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            "270" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     // API 33+: notifications are opt-in at runtime; ask once when the wall UI starts.
     if (android.os.Build.VERSION.SDK_INT >= 33) {
         val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(

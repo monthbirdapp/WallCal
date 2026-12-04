@@ -199,6 +199,13 @@
     <string name="edge_increase">增大%1$s边</string>
     <string name="edge_reset">恢复默认</string>
     <string name="edge_inset_hint">让控件避开相框。外壳会遮挡屏幕边缘 10–20 dp，那部分触摸到不了系统。</string>
+    <string name="panel_orientation">屏幕方向</string>
+    <string name="orientation_auto">自动</string>
+    <string name="orientation_portrait">竖向</string>
+    <string name="orientation_portrait_flipped">竖向（倒置）</string>
+    <string name="orientation_landscape">横向</string>
+    <string name="orientation_landscape_flipped">横向（倒置）</string>
+    <string name="orientation_hint">仅在设备没有重力感应时需要。自动跟随设备；四个固定方向会无视安装方式锁定画面朝向。</string>
     <string name="edge_insets">边缘安全区</string>
     <string name="net_online">已联网</string>
     <string name="net_offline">无网络</string>

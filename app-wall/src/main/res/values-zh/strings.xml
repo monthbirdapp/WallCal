@@ -164,6 +164,7 @@
 
     <!-- Calendar screen -->
     <string name="today">今天</string>
+    <string name="view_mode_cd">切换视图</string>
     <string name="view_month">月</string>
     <string name="view_week">周</string>
     <string name="view_timeline">时间轴</string>

@@ -37,9 +37,21 @@ class WeekGridView(context: Context) : View(context) {
         fun onSwipe(direction: Int)
     }
 
-    /** One drawable agenda row. Text is already composed by the UI layer. */
+    /**
+     * One drawable agenda row. Text is already composed by the UI layer.
+     *
+     * [time] and [title] are carried separately as well as in [label] because
+     * a narrow column cannot show both: at 100 px per column, "16:00 送小宇上学"
+     * ellipsized to "16:0…", which told the reader nothing at all. The View
+     * picks [time] alone when the column is too narrow and [label] when it is
+     * not, so a phone-width wall still says *when*, and the title is one tap
+     * away in the day agenda.
+     */
     data class Row(
         val label: String,
+        /** Empty for an all-day event. */
+        val time: String = "",
+        val title: String = "",
         val feedIndex: Int,
         val occurrence: Occurrence,
     )
@@ -259,7 +271,17 @@ class WeekGridView(context: Context) : View(context) {
                 // Baseline centring for a single line.
                 val baseline = centerY - (textPaint.descent() + textPaint.ascent()) / 2f
                 textPaint.color = baseColor
-                drawEllipsized(canvas, row.label, textX, baseline, contentRight - textX)
+                // A column this narrow fits a clock or a title, not both. Prefer
+                // the clock: "16:00" is complete information, "16:0…" is not.
+                val room = contentRight - textX
+                val text = if (textPaint.measureText(row.label) > room &&
+                    row.time.isNotEmpty() && textPaint.measureText(row.time) <= room
+                ) {
+                    row.time
+                } else {
+                    row.label
+                }
+                drawEllipsized(canvas, text, textX, baseline, room)
             }
 
             if (visible < rows.size || column.total > visible) {

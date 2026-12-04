@@ -68,6 +68,10 @@ fun WeekView(
                     WeekGridView.Row(
                         label = if (it.allDay) it.title
                         else timePrefix(it, prefs) + it.title,
+                        // Carried apart from `label` so a too-narrow column can
+                        // fall back to the clock instead of truncating both.
+                        time = if (it.allDay) "" else timePrefix(it, prefs).trim(),
+                        title = it.title,
                         feedIndex = it.feedIndex,
                         occurrence = it,
                     )

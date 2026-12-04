@@ -164,6 +164,7 @@
 
     <!-- Calendar screen -->
     <string name="today">Today</string>
+    <string name="view_mode_cd">View mode</string>
     <string name="view_month">Month</string>
     <string name="view_week">Week</string>
     <string name="view_timeline">Timeline</string>

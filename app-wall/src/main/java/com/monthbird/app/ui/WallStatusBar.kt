@@ -12,9 +12,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,10 +72,15 @@ fun WallStatusBar(
     vm: MonthbirdViewModel,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Owned by the screen: the menu is drawn over the calendar, not inside the bar. */
+    modeMenuOpen: Boolean = false,
+    onToggleModeMenu: () -> Unit = {},
 ) {
     val prefs by vm.displayPrefs.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
+    val month by vm.month.collectAsState()
+    val selected by vm.selectedDay.collectAsState()
     val fontScale = LocalFontScale.current
     val context = LocalContext.current
     val weather = remember(context) { WeatherStore.get(context) }
@@ -93,6 +106,40 @@ fun WallStatusBar(
      */
     val stacked = widthDp < 420
 
+    /**
+     * A panel too short to spend two text lines on the clock.
+     *
+     * On 480 px of height the status bar was 100 px — 21% of the panel for the
+     * date and time — before the month title and the weekday strip took their
+     * share, which left the calendar itself with 56% of the screen. Below 420 dp
+     * tall the date moves beside the clock instead of above it.
+     */
+    val short = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
+
+    // Navigation lives in the bar rather than in a row of its own.
+    //
+    // The month header used to be a second row: "‹ 十二月 2026 › 今天". On the
+    // LX04 that row plus the mode-switch row was 130 px of a 480 px screen for
+    // two lines that both said where you are. With the modes behind a dropdown
+    // and the arrows here, the wall spends one row where it used to spend two,
+    // and the calendar gets the rest.
+    val weekStart = remember(selected, prefs.firstDayOfWeek) {
+        selected.minusDays(
+            ((selected.dayOfWeek.value - prefs.firstDayOfWeek.value) % 7L + 7) % 7L
+        )
+    }
+    val title = when (viewMode) {
+        ViewMode.MONTH -> month.atDay(1).format(
+            java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+        )
+        else -> {
+            val end = weekStart.plusDays(6)
+            "${weekStart.monthValue}/${weekStart.dayOfMonth} – ${end.monthValue}/${end.dayOfMonth}"
+        }
+    }
+    val onPrev = { if (viewMode == ViewMode.MONTH) vm.prevMonth() else vm.prevWeek() }
+    val onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() }
+
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         if (stacked) {
             // Row one: the clock alone, with the whole width. The date and the
@@ -105,7 +152,7 @@ fun WallStatusBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ClockBlock(now = now, prefs = prefs, compact = compact, fontScale = fontScale)
-                Spacer(Modifier.width(Spacing.xs))
+                Spacer(Modifier.weight(1f))
                 if (!compact) ConnectivityBadge()
                 IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
                     Icon(
@@ -114,14 +161,16 @@ fun WallStatusBar(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                SettingsButton(onOpenSettings)
             }
             Row(
-                Modifier.fillMaxWidth().padding(end = Spacing.s, bottom = Spacing.xs),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ModeSwitch(vm, viewMode, compact)
-                SettingsButton(onOpenSettings)
+                ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu)
+                Spacer(Modifier.weight(1f))
+                NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
+                NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
             }
             Hairline()
             return
@@ -130,18 +179,45 @@ fun WallStatusBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s, bottom = Spacing.s),
+                .padding(
+                    start = Spacing.xl,
+                    end = Spacing.s,
+                    // A short panel cannot pay 8 dp above and below for one row
+                    // of chrome. The bar is 100 px of a 480 px screen; halving
+                    // that padding buys 40 px back for the calendar.
+                    top = if (short) Spacing.xs else Spacing.s,
+                    bottom = if (short) Spacing.xs else Spacing.s,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Editorial clock block: small muted date over a solid time.
-            Box(Modifier.weight(1f)) {
-                ClockBlock(now = now, prefs = prefs, compact = compact, fontScale = fontScale)
-            }
+            ClockBlock(
+                now = now, prefs = prefs, compact = compact,
+                fontScale = fontScale, inline = short,
+                modifier = Modifier.weight(1f),
+            )
+
+            ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu)
+            Spacer(Modifier.width(Spacing.s))
+
+            NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
+            Text(
+                title,
+                style = if (compact) MaterialTheme.typography.titleSmall
+                else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.widthIn(min = if (compact) 84.dp else 132.dp),
+            )
+            NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
 
             // Fixed slot: without a city the bar must not collapse and pull
             // the mode switch and icons sideways. Not worth the width on a phone.
             if (!compact) {
-                Box(Modifier.widthIn(min = 120.dp), contentAlignment = Alignment.CenterStart) {
+                Spacer(Modifier.width(Spacing.m))
+                Box(Modifier.widthIn(min = 96.dp), contentAlignment = Alignment.CenterStart) {
                     if (refreshing) {
                         // First load and manual refreshes both land here; the
                         // grid keeps its previous content while this shows.
@@ -158,20 +234,13 @@ fun WallStatusBar(
                         )
                     }
                 }
-                Spacer(Modifier.width(Spacing.xl))
             }
 
-            ModeSwitch(vm, viewMode, compact)
-            Spacer(Modifier.width(Spacing.s))
-
             // Connectivity: no system bar, so the wall states it itself.
-            // Read-only, and Wi-Fi without the SSID keeps the location
-            // permission out of this app entirely.
-            //
-            // Hidden in compact mode. A phone-turned-wall has a real status
-            // bar with its own icons, and on a 360dp-wide portrait panel the
-            // two extra glyphs squeezed the clock into a clipped "09:".
-            if (!compact) ConnectivityBadge()
+            if (!compact) {
+                Spacer(Modifier.width(Spacing.s))
+                ConnectivityBadge()
+            }
 
             IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
                 Icon(
@@ -196,8 +265,32 @@ private fun ClockBlock(
     prefs: com.monthbird.app.data.DisplayPrefs,
     compact: Boolean,
     fontScale: Float,
+    modifier: Modifier = Modifier,
+    /** Date beside the clock rather than above it; for short panels only. */
+    inline: Boolean = false,
 ) {
-    Column {
+    if (inline) {
+        Row(modifier, verticalAlignment = Alignment.Bottom) {
+            Text(
+                prefs.timeText(now),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(Spacing.s))
+            Text(
+                if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+        return
+    }
+    Column(modifier) {
         Text(
             if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
             style = MaterialTheme.typography.labelMedium,
@@ -218,50 +311,172 @@ private fun ClockBlock(
 }
 
 /**
- * Month / week / timeline / table, as flat text buttons.
+ * Month / week / timeline / table, behind one control.
  *
- * One row of [Touch.minTarget]-tall boxes, no pill fills: the active side is
- * accent-coloured and semibold. Extracted so the stacked (narrow) layout can
- * place it on its own line under the clock.
+ * Four flat labels took the whole width of a 533 dp panel, which is why the
+ * clock had to move to its own row. A single label plus a chevron shows the
+ * current mode at a glance and puts the other three one tap away.
+ *
+ * The menu itself is *not* drawn here. It is a [ModeMenu] rendered by the
+ * screen over the calendar, because a menu inside this Row is clipped to the
+ * bar's height and a Material `DropdownMenu` costs a second window — measured
+ * at 29.95% janky frames on the LX04, the same popup penalty the detail sheet
+ * had. This function owns the trigger and the state lives with the caller.
  */
 @Composable
-private fun ModeSwitch(vm: MonthbirdViewModel, viewMode: ViewMode, compact: Boolean) {
-    listOf(
-        ViewMode.MONTH to R.string.view_month,
-        ViewMode.WEEK to R.string.view_week,
-        ViewMode.TIMELINE to R.string.view_timeline,
-        ViewMode.TABLE to R.string.view_table,
-    ).forEach { (mode, labelRes) ->
-        val active = mode == viewMode
+private fun ModeDropdown(
+    vm: MonthbirdViewModel,
+    viewMode: ViewMode,
+    open: Boolean,
+    onToggle: () -> Unit,
+) {
+    val label = when (viewMode) {
+        ViewMode.MONTH -> R.string.view_month
+        ViewMode.WEEK -> R.string.view_week
+        ViewMode.TIMELINE -> R.string.view_timeline
+        else -> R.string.view_table
+    }
+    Row(
+        Modifier
+            .heightIn(min = Touch.minTarget)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable {
+                // Press-to-menu, measured like every other interaction so the
+                // budget in PERF_TABLE covers the control and not just the mode
+                // switch it replaces.
+                com.monthbird.app.perf.PerfBaseline.interactionStart("mode-menu")
+                onToggle()
+            }
+            .padding(horizontal = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+        )
+        Icon(
+            Icons.Filled.ArrowDropDown,
+            contentDescription = stringResource(R.string.view_mode_cd),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/**
+ * The mode menu, drawn in the screen's own window under the trigger.
+ *
+ * A plain scrim + card instead of a Material popup: see [ModeDropdown]. The
+ * scrim is what makes "tap anywhere else to dismiss" work without a second
+ * window, and it dims nothing — a wall in a kitchen should not blink darker
+ * because someone opened a four-item menu.
+ */
+@Composable
+fun ModeMenu(
+    vm: MonthbirdViewModel,
+    viewMode: ViewMode,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxSize()) {
         Box(
             Modifier
-                .heightIn(min = Touch.minTarget)
-                // Press-time start: the mode-switch baseline includes the
-                // finger-down half of the gesture.
-                .pointerInput(mode, viewMode) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.type == PointerEventType.Press && mode != viewMode) {
-                                com.monthbird.app.perf.PerfBaseline.interactionStart("mode")
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                )
+        )
+        androidx.compose.material3.Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                // Under the mode trigger, which sits at the start of the bar's
+                // control cluster. 44 dp is the short-panel bar height; the card
+                // hangs below it and has the whole calendar to open into.
+                .padding(start = if (com.monthbird.app.ui.theme.uiScreenWidthDp() < 420) Spacing.m else 92.dp,
+                    top = 44.dp)
+                // A fixed width, not widthIn(min): the rows below use
+                // fillMaxWidth, and inside a Box that made the card take the
+                // whole panel width. Menu items are short labels.
+                .width(180.dp),
+        ) {
+            Column(Modifier.padding(vertical = Spacing.xs)) {
+                LaunchedEffect(Unit) {
+                    com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame("mode-menu")
+                }
+                listOf(
+                    ViewMode.MONTH to R.string.view_month,
+                    ViewMode.WEEK to R.string.view_week,
+                    ViewMode.TIMELINE to R.string.view_timeline,
+                    ViewMode.TABLE to R.string.view_table,
+                ).forEach { (mode, res) ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 40.dp)
+                            .clickable {
+                                onDismiss()
+                                if (mode != viewMode) vm.setViewMode(mode)
                             }
-                        }
+                            .padding(horizontal = Spacing.m),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            stringResource(res),
+                            fontWeight = if (mode == viewMode) FontWeight.SemiBold
+                            else FontWeight.Normal,
+                            color = if (mode == viewMode) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
-                .clickable { vm.setViewMode(mode) }
-                .padding(horizontal = if (compact) Spacing.s else Spacing.m),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                stringResource(labelRes),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (active) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            }
         }
     }
+}
+
+/** A paging chevron: 32 dp box on a short panel, 48 dp otherwise. */
+@Composable
+private fun NavArrow(
+    onClick: () -> Unit,
+    description: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+) {
+    val short = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
+    val size = if (short) 32.dp else Touch.minTarget
+    Box(
+        Modifier.size(size).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = stringResource(description),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun TodayButton(onClick: () -> Unit) {
+    val short = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
+    Text(
+        stringResource(R.string.today),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .heightIn(min = if (short) 0.dp else Touch.minTarget)
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = if (short) Spacing.s else Spacing.m,
+                vertical = if (short) Spacing.xs else Spacing.s,
+            ),
+    )
 }
 
 /** The settings entry. Its timing mark starts at finger-down, not onClick. */

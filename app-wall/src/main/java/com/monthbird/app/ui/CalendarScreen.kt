@@ -103,7 +103,17 @@ fun CalendarScreen(
     // Breakpoints follow window width (DESIGN §4), not orientation: a
     // landscape phone is narrow and must stay single-column.
     val widthDp = com.monthbird.app.ui.theme.uiScreenWidthDp()
-    val twoPane = widthDp >= 960
+    val heightDpNow = com.monthbird.app.ui.theme.uiScreenHeightDp()
+    // Two panes on a wide panel, and also on a *short landscape* one.
+    //
+    // 960 dp is the width at which a panorama of a month plus a list stops
+    // being cramped. The LX04 is 533x320: far below it, so the wall showed a
+    // single column, and with the grid reduced to dots (no room for titles)
+    // that column answered "there are three things on the 4th" and nothing
+    // else — the day's actual events were unreadable on the device. A short
+    // panel in landscape has width to spare and no height, which is exactly a
+    // two-pane shape; it does not need to be as wide as a tablet.
+    val twoPane = widthDp >= 960 || (widthDp >= 480 && heightDpNow < 420)
     // The list keeps roughly a quarter of a wide screen; on 1080p-and-up
     // panels 320dp left titles truncated while the grid was enormous.
     val listWidth = if (widthDp >= 1600) 420.dp else 320.dp
@@ -119,7 +129,9 @@ fun CalendarScreen(
     // gutter + header padding + weekday strip was 40% of the height before a
     // single cell of the month was drawn.
     val tight = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
-    Column(modifier.padding(if (tight) Spacing.xs else Spacing.m)) {
+    val today = LocalDate.now(prefs.zone)
+    Box(modifier) {
+    Column(Modifier.fillMaxSize().padding(if (tight) Spacing.xs else Spacing.m)) {
         val latestNote = messages.firstOrNull()
         if (latestNote != null && latestNote.second != dismissedNoteAt) {
             NoteStrip(
@@ -187,17 +199,12 @@ fun CalendarScreen(
 
         // Any month/week/timeline path republishes without a table, which is
         // what clears one that was showing before the switch.
+        //
+        // There is no month header row here any more. Paging arrows, the title
+        // and "today" live in the status bar: on a 320 dp panel this row plus
+        // the mode-switch row was 130 px of chrome saying where you are, twice.
+        // The grid now starts immediately below the bar.
 
-        MonthHeader(
-            month = month,
-            weekStart = week,
-            viewMode = viewMode,
-            refreshing = refreshing,
-            onPrev = { if (viewMode == ViewMode.MONTH) vm.prevMonth() else vm.prevWeek() },
-            onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() },
-            onToday = vm::goToday,
-        )
-        Spacer(Modifier.height(Spacing.s))
         if (viewMode == ViewMode.TIMELINE) {
             TimelineWeekView(
                 weekStart = week,
@@ -207,7 +214,11 @@ fun CalendarScreen(
                 today = LocalDate.now(prefs.zone),
                 onSelectDay = vm::select,
                 onSelectEvent = onOpenDetail,
-                modifier = Modifier.fillMaxSize(),
+                // weight(), not fillMaxSize(): inside a Column, fillMaxSize asks
+                // for the full parent height *after* the header has already
+                // taken its share, and the View was measured to zero — which is
+                // why the timeline never laid out and never anchored its scroll.
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 prefs = prefs,
             )
         } else if (viewMode == ViewMode.WEEK) {
@@ -217,22 +228,36 @@ fun CalendarScreen(
                 selected = selected,
                 today = LocalDate.now(prefs.zone),
                 onSelect = vm::select,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 onSelectEvent = onOpenDetail,
                 prefs = prefs,
                 onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
             )
         } else if (twoPane) {
+            // A wide panel prints event titles in the cells and the list is a
+            // fixed 320-420 dp sidebar. A 533 dp landscape panel cannot: three
+            // character titles are noise, so the cells keep dots and the list
+            // carries the text — at which point the list needs a real share of
+            // the width, not a fixed sidebar that would leave the grid 200 dp.
+            val wideGrid = widthDp >= 960
             Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(2f)) {
+                Column(Modifier.weight(if (wideGrid) 2f else 1.6f)) {
                     WeekdaysHeader(prefs.firstDayOfWeek)
-                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+                    MonthGrid(
+                        showEventText = wideGrid,
+                        month = month, occurrences = occurrences, selected = selected,
+                        modifier = Modifier.weight(1f), onSelect = vm::select,
+                        today = LocalDate.now(prefs.zone),
+                        firstDay = prefs.firstDayOfWeek,
+                        onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs,
+                    )
                 }
-                Spacer(Modifier.width(Spacing.l))
+                Spacer(Modifier.width(if (wideGrid) Spacing.l else Spacing.s))
                 DayList(
                     selected,
                     occurrences.filter { it.day == selected },
-                    Modifier.width(listWidth).fillMaxHeight(),
+                    if (wideGrid) Modifier.width(listWidth).fillMaxHeight()
+                    else Modifier.weight(1f).fillMaxHeight(),
                     onEventClick = onOpenDetail,
                     prefs = prefs,
                 )
@@ -270,70 +295,49 @@ fun CalendarScreen(
             }
         }
     }
-}
 
-@Composable
-private fun MonthHeader(
-    month: YearMonth,
-    weekStart: LocalDate,
-    viewMode: ViewMode,
-    refreshing: Boolean,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onToday: () -> Unit,
-) {
-    val title = if (viewMode != ViewMode.MONTH) {
-        val weekEnd = weekStart.plusDays(6)
-        "${weekStart.monthValue}/${weekStart.dayOfMonth} – ${weekEnd.monthValue}/${weekEnd.dayOfMonth}"
-    } else {
-        month.atDay(1).format(
-            java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
-        )
-    }
-    // On a narrow panel the title gets ~200 dp between the arrows and
-    // "Today", and `十二月 2026` at titleLarge (26 sp at 240 dpi) lands just
-    // over it — so it wrapped to two lines and ate a row of the grid. One step
-    // down in size plus maxLines=1 costs nothing on a wide panel (the title is
-    // still the biggest thing in the header) and keeps the month on one line
-    // everywhere.
-    val narrow = com.monthbird.app.ui.theme.uiScreenWidthDp() < 600
-    // The arrows and "Today" are Touch.minTarget tall (48 dp) whether or not
-    // there is room. On a 320 dp-high panel that is 15% of the screen for one
-    // row of chrome, so the row keeps only the title's own line height and the
-    // buttons' padding makes up the target.
-    val tight = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = if (tight) Modifier.heightIn(max = Touch.minTarget) else Modifier,
-    ) {
-        IconButton(onClick = onPrev) {
-            Icon(WallIcons.ChevronLeft, contentDescription = stringResource(R.string.prev_cd))
+        // "Today" as a floating button, only when the wall is showing some
+        // other day.
+        //
+        // It was a permanent button in the title row, which cost its width and
+        // padding on every screen so that it could mostly do nothing: a wall
+        // calendar is on today's page the overwhelming majority of the time,
+        // and a button that is always present and usually a no-op trains people
+        // to ignore that spot. When the selected day is not today it appears in
+        // the corner, which is also the moment its meaning is obvious.
+        //
+        // A table gets no button: it has no dates to return to.
+        if (viewMode != ViewMode.TABLE && selected != today) {
+            androidx.compose.material3.Surface(
+                onClick = vm::goToday,
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(Spacing.m),
+            ) {
+                Row(
+                    Modifier.padding(
+                        horizontal = Spacing.m,
+                        vertical = if (tight) Spacing.xs else Spacing.s,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        WallIcons.ChevronLeft,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(
+                        stringResource(R.string.today),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
         }
-        Text(
-            title,
-            style = if (narrow) MaterialTheme.typography.titleMedium
-            else MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        IconButton(onClick = onNext) {
-            Icon(WallIcons.ChevronRight, contentDescription = stringResource(R.string.next_cd))
-        }
-        // Label stays "Today" during a refresh (the status bar owns progress).
-        // Height comes from Touch.minTarget: 44 dp measured too small on the
-        // reference panel once the shell covers the panel edge.
-        Text(
-            stringResource(R.string.today),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .heightIn(min = Touch.minTarget)
-                .clickable(onClick = onToday)
-                .padding(horizontal = Spacing.m, vertical = Spacing.s),
-        )
     }
 }
 

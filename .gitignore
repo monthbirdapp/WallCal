@@ -30,3 +30,6 @@ config/channel.properties
 config/keystore.properties
 *.jks
 *.keystore
+
+# Scratch: device screenshots and debug captures, never published.
+_shot/

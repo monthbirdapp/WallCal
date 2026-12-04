@@ -404,6 +404,10 @@ private fun WallRoleScreen(
 ) {
     val keepScreenOn by vm.keepScreenOn.collectAsState()
     val brightness by vm.brightness.collectAsState()
+    val viewMode by vm.viewMode.collectAsState()
+    // Owned here, drawn over the calendar: see ModeMenu for why the menu is not
+    // a Material DropdownMenu.
+    var modeMenuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LaunchedEffect(keepScreenOn) {
@@ -623,6 +627,8 @@ private fun WallRoleScreen(
             com.monthbird.app.ui.WallStatusBar(
                 vm,
                 onOpenSettings = { screen = "settings" },
+                modeMenuOpen = modeMenuOpen,
+                onToggleModeMenu = { modeMenuOpen = !modeMenuOpen },
             )
             Spacer(Modifier.height(Spacing.s))
             CalendarScreen(
@@ -633,6 +639,15 @@ private fun WallRoleScreen(
                 onOpenSettings = { screen = "settings:calendar" },
                 onOpenDetail = onOpenDetail,
             )
+            // Over the calendar, in this window: a popup menu's second window
+            // cost ~30% janky frames on the reference panel.
+            if (modeMenuOpen) {
+                com.monthbird.app.ui.ModeMenu(
+                    vm = vm,
+                    viewMode = viewMode,
+                    onDismiss = { modeMenuOpen = false },
+                )
+            }
         } else {
             SettingsScreen(
                 vm,

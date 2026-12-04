@@ -111,6 +111,12 @@ class TimelineGridView(context: Context) : View(context) {
     private var zoomFactor = 1f
     private var anchorSet = false
 
+    /** True once the user has moved the view; stops content changes re-anchoring. */
+    private var scrolledSinceAnchor = false
+
+    /** True once the user has pinched; stops the first-show auto-fit. */
+    private var userZoomed = false
+
     private val scroller = Scroller(context)
 
     private val scaleDetector = ScaleGestureDetector(
@@ -185,7 +191,12 @@ class TimelineGridView(context: Context) : View(context) {
             anchorSet = false
         }
         clampScroll()
-        if (!anchorSet && height > 0) anchorScroll()
+        // Re-anchor whenever the week's *content* changes and the user has not
+        // scrolled since. The View is created before events arrive, so the first
+        // anchor was computed on an empty model (no first event, so "an hour
+        // before now") and was never revisited: opening the wall at 21:10 left
+        // the week pinned to the evening with the whole morning above the fold.
+        if (height > 0 && (!anchorSet || !scrolledSinceAnchor)) anchorScroll()
         pendingRender = true
         invalidate()
     }
@@ -314,23 +325,88 @@ class TimelineGridView(context: Context) : View(context) {
         get() = resources.displayMetrics.density * (model?.uiScale ?: 1f)
 
     private val colW: Float get() = 82f * density
-    private val gutterW: Float get() = 46f * density
-    private val headerH: Float get() = 44f * density
-    private val allDayRowH: Float get() = 20f * density
+
+    /**
+     * Chrome above the time grid, capped by a share of the View's own height.
+     *
+     * The numbers below were dp constants, which is only safe on a panel tall
+     * enough to absorb them. The LX04 is 320 dp tall; after the status bar, the
+     * month header and the screen gutter the timeline View got 255 px, and a
+     * fixed 44 dp header + 20 dp all-day rows took 135 of them — 53% of the
+     * View, before a single event was drawn. The day header is a label for the
+     * grid, so on a short View it gives way to the grid rather than the other
+     * way round. Fractions are of the View height, so a large panel keeps its
+     * full-size chrome and looks unchanged.
+     */
+    private val headerH: Float
+        get() = (44f * density).let { if (height > 0) min(it, height * 0.14f) else it }
+
+    private val hourTextPx: Float
+        get() = (9.5f * density * (model?.fontScale ?: 1f))
+            .coerceAtLeast(8.5f * density)
+            // On a 255 px View a 19 px label leaves nothing for the grid; the
+            // label is a scale, the grid is the content.
+            .let { if (height > 0) min(it, height * 0.055f) else it }
+
+    /**
+     * Width of the time gutter: enough for its widest label, never more than a
+     * sixth of the height.
+     *
+     * A fixed 46 dp is 92 px of a 255 px View — 36% of the width band for six
+     * characters. Measuring the label keeps it exact on every panel: "21:00" at
+     * this text size, plus the 3 dp inset, plus 4 dp of breathing room.
+     */
+    private val gutterW: Float
+        get() {
+            val key = hourTextPx
+            // Measured once per text size: onDraw asks for this on every frame,
+            // and 24 measureText calls per frame is a cost a 1 GB device pays
+            // visibly. Two floats are enough to invalidate it.
+            if (gutterCachePx != key || gutterCacheH != height) {
+                textPaint.textSize = key
+                textPaint.textAlign = Paint.Align.LEFT
+                val widest = (0..23).maxOf { textPaint.measureText(hourLabels[it]) }
+                gutterCachePx = key
+                gutterCacheH = height
+                gutterCacheW = (widest + 7f * density).coerceAtMost(
+                    if (height > 0) height * 0.17f else Float.MAX_VALUE
+                )
+            }
+            return gutterCacheW
+        }
+
+    private var gutterCachePx = -1f
+    private var gutterCacheH = -1
+    private var gutterCacheW = 46f
+
+    private val allDayRowH: Float
+        get() = (20f * density).let { if (height > 0) min(it, height * 0.045f) else it }
 
     private fun hasAllDay(): Boolean = allDay.isNotEmpty()
 
     private fun allDayH(): Float =
-        if (!hasAllDay()) 0f else allDayRowH * 2f + 6f * density
+        if (!hasAllDay()) 0f else min(allDayRowH * 2f + 6f * density, height * 0.11f)
 
     private fun gridTop(): Float = headerH + allDayH()
 
     private fun memberCount(): Int = model?.members?.size ?: 0
 
+    /**
+     * One day's width: always a seventh of what is left.
+     *
+     * This used to be `max(colW * members, fillW)`, which forced every day to at
+     * least 82 dp per member. With one member that is 82 dp = 205 px at 240 dpi,
+     * so seven days needed 1435 px on an 800 px panel: Friday and Saturday were
+     * off the right edge, and the week could only be read by scrolling
+     * sideways — on a wall, where nobody scrolls to find out what day it is.
+     *
+     * A week view that does not show seven days is not a week view. Days share
+     * the width, and members share their day; a narrow panel gets narrow
+     * columns, which is honest, rather than wide columns and a hidden Friday.
+     */
     private fun dayW(): Float {
-        val minW = colW * max(1, memberCount())
         val fillW = (width - gutterW) / 7f
-        return max(minW, fillW)
+        return if (fillW > 0f) fillW else colW
     }
 
     /** Width of one member column inside a day group. */
@@ -350,6 +426,7 @@ class TimelineGridView(context: Context) : View(context) {
     private fun scrollByPx(dx: Float, dy: Float) {
         if (scaleDetector.isInProgress) return
         scrollX = (scrollX + dx).coerceIn(0f, maxScrollX())
+        scrolledSinceAnchor = true
         scrollY = (scrollY + dy).coerceIn(0f, maxScrollY())
         invalidate()
     }
@@ -359,23 +436,99 @@ class TimelineGridView(context: Context) : View(context) {
         scrollY = scrollY.coerceIn(0f, maxScrollY())
     }
 
-    /** First show lands on the morning; today lands an hour before now. */
+    /**
+     * First show lands where the day's content starts.
+     *
+     * The old rule asked "is the View shorter than three hours?" and treated
+     * only that as short. On the LX04 the View is 255 px and three hours at the
+     * default zoom is 243 px, so the check said "roomy", the anchor went to
+     * now - 90 minutes, and opening the wall at 21:37 pinned the whole week to
+     * 20:00-23:00. Every morning event was above the fold: a week with nineteen
+     * events looked like it had two.
+     *
+     * The question that actually matters is whether the visible band can hold
+     * the day's events at all. If it cannot, the only useful anchor is the
+     * events themselves. If it can, "an hour before now" is right, because a
+     * panel that fits the day should centre the user's attention on the present.
+     * The now-line is still drawn either way, so "where am I" is answered by the
+     * marker rather than by the scroll position.
+     */
     private fun anchorScroll() {
         val m = model ?: return
         if (height <= 0) return
         anchorSet = true
-        scrollY = if (m.today in m.days) {
-            val now = java.time.LocalTime.now()
-            (now.hour * 60 + now.minute - 90).coerceAtLeast(0) * pxPerMin()
+        scrolledSinceAnchor = false
+
+        val band = height - gridTop()
+        val timed = m.events.filter { !it.allDay }
+        val firstEventMin = timed.minOfOrNull { it.startMin }
+        val lastEventMin = timed.maxOfOrNull { it.endMin }
+
+        // First show: pick the zoom that fits the day, unless the user has
+        // already pinched. Defaulting to bucket 2 was calibrated on a 1080p
+        // wall; on a 320 dp panel the same bucket shows three hours and a
+        // fourteen-hour Saturday is mostly off-screen, which reads as "the
+        // timeline lost my events" rather than "scroll down".
+        if (!userZoomed && firstEventMin != null && lastEventMin != null) {
+            fitZoomToDay(band, firstEventMin, lastEventMin)
+        }
+
+        // Does the day's whole span fit in the band, with an hour of air?
+        val spanMin = if (firstEventMin != null && lastEventMin != null) {
+            (lastEventMin - firstEventMin) + 60
         } else {
-            7 * 60 * pxPerMin()
+            0
+        }
+        val fitsDay = spanMin > 0 && spanMin * pxPerMin() <= band
+
+        scrollY = when {
+            !fitsDay && firstEventMin != null ->
+                // Half an hour above the first event, not fifteen minutes.
+                // Thirty left the block's *top* on the edge and its title
+                // baseline — which sits ~textSize above the top — was clipped
+                // by the header band. The first event's name is the single most
+                // useful thing on the screen, so it gets real air.
+                (firstEventMin - 45).coerceAtLeast(0) * pxPerMin()
+            m.today in m.days -> {
+                val now = java.time.LocalTime.now()
+                (now.hour * 60 + now.minute - 90).coerceAtLeast(0) * pxPerMin()
+            }
+            else -> 7 * 60 * pxPerMin()
         }
         scrollY = scrollY.coerceIn(0f, maxScrollY())
         invalidate()
     }
 
+    /**
+     * Smallest zoom that shows the day's events end to end.
+     *
+     * Walks the buckets from the most detailed down and takes the first one
+     * whose px-per-minute fits [firstMin]..[lastMin] into [bandPx]. If even the
+     * coarsest bucket cannot fit it, the coarsest is still the honest answer:
+     * the user scrolls, but sees the shape of the day rather than an hour of it.
+     *
+     * The floor matters on a 480 px panel. Bucket 0 is 0.4 dp/min = 96 px for
+     * six hours, where a 30-minute block is 9 px and no title can be drawn.
+     * "Everything visible but unreadable" is worse than "scroll to the evening",
+     * so the walk stops at the first bucket where a 30-minute block still has
+     * room for its time label.
+     */
+    private fun fitZoomToDay(bandPx: Float, firstMin: Int, lastMin: Int) {
+        val span = (lastMin - firstMin).coerceAtLeast(60).toFloat()
+        val neededPxPerMin = bandPx / span
+        var best = 0
+        for (i in ZOOM_DP_PER_MIN.indices.reversed()) {
+            if (ZOOM_DP_PER_MIN[i] * density >= neededPxPerMin) best = i
+        }
+        // Never drop below the bucket where a half-hour block keeps its label.
+        val labelFloor = ZOOM_DP_PER_MIN.indexOfFirst { 30f * it * density >= 22f * density }
+        zoomIndex = best.coerceAtLeast(if (labelFloor >= 0) labelFloor else 0)
+        zoomFactor = 1f
+    }
+
     private fun adjustZoom(factor: Float, focusY: Float) {
         if (factor.isNaN() || factor <= 0f) return
+        userZoomed = true
         val focusContentY = scrollY + (focusY - gridTop()).coerceAtLeast(0f)
         val focusMin = focusContentY / pxPerMin()
         zoomFactor *= factor
@@ -524,27 +677,35 @@ class TimelineGridView(context: Context) : View(context) {
     }
 
     private fun drawHeader(canvas: Canvas, m: Model, dayW: Float, gutter: Float, d: Float) {
-        textPaint.textSize = (10f * d * m.fontScale).coerceAtLeast(9f * d)
+        // Positions come from headerH, not fixed dp: on a short View the header
+        // shrinks, and a baseline still at 31 dp would draw the date below the
+        // band and over the first hour line.
+        val h = headerH
+        val weekdayPx = (10f * d * m.fontScale).coerceAtLeast(9f * d).coerceAtMost(h * 0.30f)
+        val datePx = (16f * d * m.fontScale).coerceAtLeast(13f * d).coerceAtMost(h * 0.44f)
+        textPaint.textSize = weekdayPx
         textPaint.color = mutedColor
         textPaint.textAlign = Paint.Align.CENTER
-        datePaint.textSize = (16f * d * m.fontScale).coerceAtLeast(13f * d)
+        datePaint.textSize = datePx
         datePaint.color = baseColor
         datePaint.textAlign = Paint.Align.CENTER
-        val radius = 14f * d
+        val radius = min(14f * d, h * 0.28f)
+        val weekdayBaseline = h * 0.34f
+        val dateBaseline = h * 0.78f
 
         canvas.save()
-        canvas.clipRect(gutter, 0f, width.toFloat(), headerH)
+        canvas.clipRect(gutter, 0f, width.toFloat(), h)
         canvas.translate(-scrollX, 0f)
         for (i in 0 until 7) {
             val day = m.days[i]
             val centerX = gutter + i * dayW + dayW / 2f
             val weekday = m.dayLabels.getOrNull(i) ?: day.dayOfWeek.name.take(3)
-            canvas.drawText(weekday, centerX, 15f * d, textPaint)
+            canvas.drawText(weekday, centerX, weekdayBaseline, textPaint)
             val dateText = day.dayOfMonth.toString()
-            val cy = 31f * d
+            val cy = dateBaseline
             if (day == m.today) {
                 fillPaint.color = accentColor
-                canvas.drawCircle(centerX, cy - 5f * d, radius, fillPaint)
+                canvas.drawCircle(centerX, cy - datePx * 0.35f, radius, fillPaint)
                 datePaint.color = 0xFFF7F5EF.toInt()
             }
             canvas.drawText(dateText, centerX, cy, datePaint)
@@ -568,7 +729,12 @@ class TimelineGridView(context: Context) : View(context) {
         canvas.save()
         canvas.clipRect(gutter, bandTop, width.toFloat(), gridTop())
         canvas.translate(-scrollX, 0f)
-        textPaint.textSize = (10f * d * m.fontScale).coerceAtLeast(9f * d)
+        // The pill row can be squeezed to 14 px on a short View; a 10 dp text
+        // size would then be taller than its own row and the label would be
+        // clipped by the pill rather than by the text. Size from the row.
+        textPaint.textSize = (10f * d * m.fontScale)
+            .coerceAtLeast(9f * d)
+            .coerceAtMost(allDayRowH * 0.62f)
         for (slot in allDay) {
             if (slot.lane > 1) continue
             val left = gutter + slot.dayIndex * dayW + slot.memberIndex * memberW
@@ -705,7 +871,7 @@ class TimelineGridView(context: Context) : View(context) {
     }
 
     private fun drawHourLabels(canvas: Canvas, px: Float, d: Float) {
-        textPaint.textSize = (9.5f * d * (model?.fontScale ?: 1f)).coerceAtLeast(8.5f * d)
+        textPaint.textSize = hourTextPx
         textPaint.color = mutedColor
         val first = floor(scrollY / (60f * px)).toInt().coerceAtLeast(0)
         val last = min(23, ((scrollY + height) / (60f * px)).toInt() + 1)

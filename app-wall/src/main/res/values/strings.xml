@@ -330,4 +330,8 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="photo_sent">Photo added to the screensaver</string>
     <string name="photo_failed">Could not send the photo</string>
     <string name="photo_too_large">Photo is larger than 12 MB</string>
+    <string name="preview_wall">Preview the wall</string>
+    <string name="preview_wall_cd">Show the wall screen</string>
+    <string name="preview_hint">This frame comes from the wall itself. Tap a day to select it there.</string>
+    <string name="preview_failed">Could not fetch the wall frame</string>
 </resources>

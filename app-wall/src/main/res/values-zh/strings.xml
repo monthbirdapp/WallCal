@@ -330,4 +330,8 @@ NanoHTTPD - BSD 3-Clause
     <string name="photo_sent">照片已加入屏保</string>
     <string name="photo_failed">照片发送失败</string>
     <string name="photo_too_large">照片超过 12 MB</string>
+    <string name="preview_wall">预览墙上画面</string>
+    <string name="preview_wall_cd">显示墙自己的屏幕</string>
+    <string name="preview_hint">这是墙自己绘制并回传的画面。点一下即可在墙上选中对应日期。</string>
+    <string name="preview_failed">无法获取墙上的画面</string>
 </resources>

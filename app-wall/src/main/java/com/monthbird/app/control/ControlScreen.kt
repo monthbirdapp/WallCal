@@ -99,6 +99,10 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     val endpoint by vm.endpoint.collectAsState()
     var manualHost by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    // A separate screen rather than one more settings card: the frame is the
+    // whole wall at its own aspect ratio, and squeezing it between two cards
+    // would make it too small to judge or to tap accurately.
+    var showingPreview by rememberSaveable { mutableStateOf(false) }
 
     // QR pairing: scan the code shown on the wall unit's Settings tab.
     val scanPrompt = stringResource(R.string.scan_prompt)
@@ -121,6 +125,12 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
     // BACK from a device page returns to the device list instead of closing
     // the app (the header arrow did this; system BACK did not).
     BackHandler(enabled = selected != null) { vm.clearSelection() }
+    BackHandler(enabled = showingPreview) { showingPreview = false }
+
+    if (showingPreview) {
+        PreviewScreen(vm) { showingPreview = false }
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         // Header lives outside the scroll container: BACK must never scroll
@@ -164,6 +174,19 @@ internal fun ControlScreen(vm: ControlViewModel = viewModel()) {
                     }
                 }
                 ConnectionChip(online, connected = true)
+                // The wall's own screen. Placed in the header rather than as a
+                // section because it is a thing to look at, not a field to set;
+                // it is also the only entry that can be disabled by the wall
+                // (a hub with no renderer answers "unavailable"), so it stays
+                // out of the form where a tap would otherwise look destructive.
+                if (online) {
+                    IconButton(onClick = { showingPreview = true }) {
+                        Icon(
+                            WallIcons.Device,
+                            contentDescription = stringResource(R.string.preview_wall_cd),
+                        )
+                    }
+                }
                 // Offline, the header action is a reconnect, not a device
                 // refresh: a refresh POST would be refused by the guard.
                 TextButton(onClick = { if (online) vm.triggerRefresh() else vm.refreshStatus() }) {

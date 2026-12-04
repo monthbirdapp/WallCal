@@ -206,6 +206,15 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     private val _online = MutableStateFlow(false)
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
+    /** The wall's frame at the last preview, or null when there is none yet. */
+    private val _preview = MutableStateFlow<android.graphics.Bitmap?>(null)
+    val preview: StateFlow<android.graphics.Bitmap?> = _preview.asStateFlow()
+
+    /** Frame size of the last preview; a tap is scaled to it. */
+    private var previewSize: Pair<Int, Int>? = null
+    private val _previewBusy = MutableStateFlow(false)
+    val previewBusy: StateFlow<Boolean> = _previewBusy.asStateFlow()
+
     /** Path that currently reaches the wall (LAN or tunnel); null before a probe wins. */
     private val _endpoint = MutableStateFlow<WallEndpoint?>(null)
     val endpoint: StateFlow<WallEndpoint?> = _endpoint.asStateFlow()
@@ -1138,6 +1147,115 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }
     }
 
+    /**
+     * Fetches the wall's own frame, at the phone's pixel size.
+     *
+     * The point of routing this through `/render` rather than drawing a month
+     * from `/status` is that the picture is not a reconstruction. It is the wall
+     * running its own `onDraw` offscreen, so the preview cannot show a calendar
+     * that differs from the one on the device — which is the failure mode of
+     * every "preview" that re-implements the view.
+     *
+     * The size is the phone's own screen, so what is sent back by a tap is in
+     * the same coordinate space the wall just rendered. A fixed 1280×800 would
+     * work too, but then the tap coordinates would be in a space nobody can see.
+     */
+    fun loadPreview() {
+        val device = _selected.value ?: return
+        val app = getApplication<android.app.Application>()
+        val metrics = app.resources.displayMetrics
+        // Half resolution keeps the transfer sane over a phone link while
+        // staying recognisable; the frame is a month, not a photo.
+        val w = (metrics.widthPixels / 2).coerceIn(320, 1600)
+        val h = (metrics.heightPixels / 2).coerceIn(240, 1600)
+        if (_previewBusy.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _previewBusy.value = true
+            try {
+                val baseUrl = (_endpoint.value
+                    ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
+                val png = execute(
+                    client, device, baseUrl, "GET",
+                    "/render?w=$w&h=$h&format=png",
+                    accept = "image/png",
+                    // A PNG cannot arrive inside a JSON envelope and still be a
+                    // PNG. Signing stays on; only the sealing is skipped.
+                    sealedReply = false,
+                    onResponse = { resp -> previewScene = resp.header("X-MB-Scene") },
+                )
+                val bitmap = android.graphics.BitmapFactory
+                    .decodeByteArray(png, 0, png.size)
+                if (bitmap != null) {
+                    previewSize = bitmap.width to bitmap.height
+                    _online.value = true
+                    withContext(Dispatchers.Main) {
+                        _preview.value?.recycle()
+                        _preview.value = bitmap
+                    }
+                } else {
+                    _message.value = app.getString(com.monthbird.app.R.string.preview_failed)
+                }
+            } catch (e: Exception) {
+                _message.value = app.getString(com.monthbird.app.R.string.preview_failed)
+            } finally {
+                _previewBusy.value = false
+            }
+        }
+    }
+
+    /** Releases the last preview; the screen is going away. */
+    fun clearPreview() {
+        _preview.value?.recycle()
+        _preview.value = null
+        previewSize = null
+    }
+
+    /**
+     * Replays a tap on the preview at the wall.
+     *
+     * The coordinate is in the *frame's* pixels, which is what the wall rendered
+     * and what `/tap` expects; the caller converts from the on-screen box before
+     * getting here. The scene identity comes from the last frame's header, so a
+     * tap made against a preview the wall has since left is refused rather than
+     * applied to whatever now occupies that pixel.
+     */
+    fun tapPreview(x: Int, y: Int) {
+        val device = _selected.value ?: return
+        val scene = previewScene ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val baseUrl = (_endpoint.value
+                    ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
+                val request = HubApi.TapRequest.newBuilder()
+                    .setSceneGen(scene)
+                    .setX(x)
+                    .setY(y)
+                    .build()
+                val reply = execute(
+                    client, device, baseUrl, "POST", "/tap",
+                    request.toByteArray(),
+                )
+                val response = HubApi.TapResponse.parseFrom(reply)
+                if (!response.ok) {
+                    // Stale picture: re-fetch rather than reporting a failure.
+                    // The tap is not wrong, it is late.
+                    withContext(Dispatchers.Main) { loadPreview() }
+                    return@launch
+                }
+                if (response.changed) {
+                    withContext(Dispatchers.Main) { loadPreview() }
+                }
+            } catch (e: Exception) {
+                _message.value = getApplication<android.app.Application>()
+                    .getString(com.monthbird.app.R.string.preview_failed)
+            }
+        }
+    }
+
+    /** Scene identity of the last frame fetched, needed by `/tap`. */
+    @Volatile
+    private var previewScene: String? = null
+
     fun setScreensaverIdle(minutes: Int) {
         val device = _selected.value ?: return
         postSettings(
@@ -1503,6 +1621,23 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         body: ByteArray = ByteArray(0),
         contentType: MediaType = protoType,
         accept: String = OccurrencePage.PROTOBUF,
+        /**
+         * Ask the wall to seal its reply.
+         *
+         * False for `/render`: the reply there is a PNG, and a sealed envelope is
+         * a JSON wrapper around ciphertext. Requesting one would hand this method
+         * a document where it expected pixels, and the image would decode to
+         * nothing. Signing still happens, so the frame stays authenticated; only
+         * the envelope is skipped.
+         */
+        sealedReply: Boolean = true,
+        /**
+         * Runs before the body is consumed, so a caller can read response
+         * headers that only exist on media responses — `/render` puts the scene
+         * identity in `X-MB-Scene`, and that value is the only thing `/tap`
+         * accepts.
+         */
+        onResponse: ((okhttp3.Response) -> Unit)? = null,
     ): ByteArray {
         val builder = Request.Builder().url("$baseUrl$path")
         // Query params (since/wait) are pagination hints; sign/seal the path.
@@ -1519,7 +1654,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         // whose payload is a binary image by design). Signatures cover the
         // bytes on the wire; the wall unseals before routing.
         var wireBody = body
-        if (sealable && method == "POST" && path != "/photo") {
+        if (sealable && sealedReply && method == "POST" && path != "/photo") {
             val recipient = com.monthbird.app.crypto.PublicIdentity(
                 device.wallSignKey.orEmpty(), device.wallSealKey.orEmpty(),
             )
@@ -1542,7 +1677,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             builder.addHeader("X-MB-TS", signed.timestamp.toString())
             builder.addHeader("X-MB-NONCE", signed.nonce)
             builder.addHeader("X-MB-SIG", signed.signature)
-            if (sealable) builder.addHeader(com.monthbird.app.pairing.SealedEnvelope.HEADER, "1")
+            if (sealable && sealedReply) {
+                builder.addHeader(com.monthbird.app.pairing.SealedEnvelope.HEADER, "1")
+            }
         }
         builder.header("Accept", accept)
         if (method == "GET") {
@@ -1551,6 +1688,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             builder.method(method, wireBody.toRequestBody(contentType))
         }
         http.newCall(builder.build()).execute().use { resp ->
+            onResponse?.invoke(resp)
             // Read bytes, not text: a page may be protobuf, and decoding a
             // binary body to a String corrupts it irreversibly.
             val raw = resp.body?.bytes() ?: ByteArray(0)

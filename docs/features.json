@@ -1395,7 +1395,8 @@
         "The weekday row is aligned with the grid's own leading blanks, so the first column's label matches the day numbers beneath it at every month and first-day setting.",
         "A palette id produces exactly the colours of that palette (a Spectra 6 frame contains no colour outside its six), and an unknown palette is refused rather than approximated.",
         "format=rle returns the raw run-length stream; format=png returns an image a browser can display.",
-        "w or h outside the supported range is a 400, never a partial frame."
+        "w or h outside the supported range is a 400, never a partial frame.",
+        "The header lays out without overlap at every panel size: on a wide panel the month title sits between the date and the controls on one row, on a portrait panel it takes its own row below them, and at neither size does any label touch another."
       ],
       "platforms": {
         "wall": {

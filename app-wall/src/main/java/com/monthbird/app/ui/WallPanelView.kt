@@ -149,8 +149,19 @@ class WallPanelView(context: Context) : ViewGroup(context) {
 
     private fun dp(v: Float) = v * density
 
-    /** Height of the header block above the grid, in pixels. */
-    private val headerH get() = dp(56f) * (model?.uiScale ?: 1f)
+    /**
+     * Height of the header block above the grid, in pixels.
+     *
+     * Two lines on a narrow panel: the date and clock stack on the left and the
+     * month title needs its own row, because a portrait phone leaves about
+     * 260 px between the clock and the first chevron and neither title fits
+     * there at a readable size. 112 dp is what the two rows actually need —
+     * 96 dp put the title's descenders on top of the weekday strip.
+     */
+    private fun headerH(widthPx: Int): Float =
+        dp(if (isNarrow(widthPx)) 112f else 56f) * (model?.uiScale ?: 1f)
+
+    private fun isNarrow(widthPx: Int): Boolean = (widthPx / density) < 600f
 
     /** Height of the weekday strip, in pixels. */
     private val weekdayH get() = dp(28f) * (model?.uiScale ?: 1f)
@@ -179,7 +190,8 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             return
         }
 
-        val contentTop = margin + headerH + weekdayH
+        val header = headerH(w)
+        val contentTop = margin + header + weekdayH
         val contentBottom = h - margin
         val contentH = (contentBottom - contentTop).coerceAtLeast(1f)
 
@@ -247,8 +259,9 @@ class WallPanelView(context: Context) : ViewGroup(context) {
 
     override fun dispatchDraw(canvas: Canvas) {
         val m = model ?: return
-        chrome.drawHeader(canvas, width, margin, headerH, m)
-        chrome.drawWeekdays(canvas, margin + headerH, weekdayH, m, gridRect)
+        val header = headerH(width)
+        chrome.drawHeader(canvas, width, margin, header, m)
+        chrome.drawWeekdays(canvas, margin + header, weekdayH, m, gridRect)
         if (m.twoPane) chrome.drawCard(canvas, listRect, m)
         super.dispatchDraw(canvas)
     }
@@ -277,7 +290,7 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         }
 
         // Header controls first: they sit above everything else.
-        val controls = chrome.controlRects(width, margin, headerH, m)
+        val controls = chrome.controlRects(width, margin, headerH(width), m)
         when {
             controls[Region.PREV]!!.contains(x, y) -> { listener?.onPrevMonth(); return true }
             controls[Region.NEXT]!!.contains(x, y) -> { listener?.onNextMonth(); return true }
@@ -387,15 +400,8 @@ class WallPanelView(context: Context) : ViewGroup(context) {
                 .format(DateTimeFormatter.ofPattern(if (m.prefs.clock24) "HH:mm" else "h:mm"))
             canvas.drawText(now, margin, base + dp(24f) * fontScale, text)
 
-            // Centre: the month title.
-            bold.color = palette.text
-            bold.textSize = dp(20f) * fontScale
-            val title = m.month.month.atDay(1).format(
-                DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
-            )
-            canvas.drawText(title, width / 2f - bold.measureText(title) / 2f, cy + dp(7f), bold)
-
-            // Right: prev / next / today, hit-testable.
+            // Right: prev / next / today, hit-testable. Laid out before the
+            // title because the title has to fit in what is left.
             val controls = controlRects(width, margin, headerH, m)
             stroke.color = palette.text
             stroke.strokeWidth = dp(2f)
@@ -425,6 +431,33 @@ class WallPanelView(context: Context) : ViewGroup(context) {
                 cy + dp(5f),
                 text,
             )
+
+            // The date, the title and the controls used to be placed
+            // independently — left margin, width/2, right edge — and on a
+            // portrait phone the date text and the title drew on top of each
+            // other. Measured first, then either clamped into the gap the side
+            // blocks leave (one row) or moved to its own row (two rows).
+            bold.color = palette.text
+            bold.textSize = dp(20f) * fontScale
+            val title = m.month.month.atDay(1).format(
+                DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+            )
+            val titleW = bold.measureText(title)
+            if (headerH > dp(70f) * uiScale) {
+                // Two-row header: the title owns the second row, centred, with
+                // room between its descenders and the weekday strip below.
+                val secondRowY = margin + headerH - dp(18f) * uiScale
+                canvas.drawText(title, width / 2f - titleW / 2f, secondRowY, bold)
+            } else {
+                val leftEdge = margin + maxOf(
+                    text.measureText(dateText),
+                    // The clock is larger than the date line beside it.
+                    dp(22f) * fontScale * 2.6f,
+                ) + dp(8f)
+                val rightEdge = controls[Region.PREV]!!.left - dp(8f)
+                val x = (width / 2f - titleW / 2f).coerceIn(leftEdge, rightEdge - titleW)
+                canvas.drawText(title, x, cy + dp(7f), bold)
+            }
         }
 
         /**
@@ -478,7 +511,14 @@ class WallPanelView(context: Context) : ViewGroup(context) {
          */
         fun controlRects(width: Int, margin: Float, headerH: Float, m: Model): Map<Region, RectF> {
             val size = Touch.minTargetPx(density, uiScale)
-            val cy = margin + headerH / 2f
+            // A two-row header puts the controls on the first row, next to the
+            // clock: centring them in a 96 dp block would leave them floating
+            // between the two rows with no row of text they belong to.
+            val cy = if (headerH > dp(70f) * uiScale) {
+                margin + dp(28f) * uiScale
+            } else {
+                margin + headerH / 2f
+            }
             val top = cy - size / 2f
             val right = width - margin
             val todayW = dp(56f) * fontScale

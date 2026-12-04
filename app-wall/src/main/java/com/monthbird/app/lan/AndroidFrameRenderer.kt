@@ -106,7 +106,10 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
                         WallPanelView.Model(
                             month = snapshot.model,
                             palette = snapshot.palette,
-                            selectedDayEvents = snapshot.selectedDayEvents,
+                            // The drawn day's events, derived from the same model
+                            // the grid is about to draw, so the ring and the list
+                            // cannot disagree.
+                            selectedDayEvents = snapshot.selectedDayEvents(),
                             today = snapshot.today,
                             weekStart = snapshot.weekStart,
                             prefs = snapshot.prefs,

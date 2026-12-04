@@ -180,6 +180,22 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         val needsMore = m.total > fit || m.rows.size > fit
         val visible = min(m.rows.size, if (needsMore) fit - 1 else fit).coerceAtLeast(0)
 
+        // An empty day is a normal state, not a failed render — but a blank band
+        // looks like one. Say so, with the same phrase the wall's Compose list
+        // uses, so the remote frame is not the one place a blank day is
+        // ambiguous.
+        if (m.rows.isEmpty()) {
+            textPaint.color = mutedColor
+            val baseline = rowH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(
+                resources.getString(com.monthbird.app.R.string.no_events),
+                left + dotRadius * 2f + 6f * density,
+                baseline,
+                textPaint,
+            )
+            return
+        }
+
         for (i in 0 until visible) {
             val row = m.rows[i]
             val centerY = i * rowH + rowH / 2f

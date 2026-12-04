@@ -150,20 +150,53 @@ object LocalEvents {
      * 0). One-off events are ignored: they are already visible in the grid.
      */
     fun nextCountdown(events: List<LocalEvent>, today: LocalDate): Countdown? {
-        val upcoming = events.filter { it.yearly }.mapNotNull { event ->
-            val thisYear = MonthDay.from(event.date).atYear(today.year)
-            val next = if (thisYear < today) MonthDay.from(event.date).atYear(today.year + 1) else thisYear
-            val days = java.time.temporal.ChronoUnit.DAYS.between(today, next)
-            if (days in 0..366) Countdown(event.title, next, days.toInt(), event.kind) else null
+        /**
+         * The anniversary on or after [from], in the previous cycle.
+         *
+         * Asking the same helper "on or after the day before the next one" is
+         * what makes this correct for 29 February: a bare `minusYears(1)` on
+         * 28 February 2027 would try to build 29 February 2026 and throw.
+         */
+        fun previousAnniversary(date: LocalDate, next: LocalDate): LocalDate =
+            com.monthbird.app.calendar.DayDistance.nextAnniversary(date, next.minusDays(1))
+
+        val candidates = events.filter { it.yearly }.mapNotNull { event ->
+            val next = com.monthbird.app.calendar.DayDistance.nextAnniversary(event.date, today)
+            val ahead = com.monthbird.app.calendar.DayDistance.between(today, next)
+            val previous = previousAnniversary(event.date, next)
+            val behind = -com.monthbird.app.calendar.DayDistance.between(today, previous)
+
+            // Prefer the nearer side. The days right after a birthday read as
+            // "3 days ago"; everything else reads as the countdown. The past
+            // reading is capped at a month because "340 days ago" is not a
+            // countdown, it is a bug in the arithmetic.
+            if (behind in 1..30 && behind < ahead) {
+                Countdown(event.title, previous, behind.toInt(), event.kind, past = true)
+            } else if (ahead in 0..366) {
+                Countdown(event.title, next, ahead.toInt(), event.kind)
+            } else {
+                null
+            }
         }
-        return upcoming.minByOrNull { it.date }
+        return candidates.minByOrNull { it.days }
     }
 
     data class Countdown(
         val title: String,
         val date: LocalDate,
+        /** Whole days from today; never negative — [past] carries the side. */
         val days: Int,
         val kind: LocalEventKind,
+        /**
+         * True when this anniversary has already passed and the reading is
+         * "N days ago".
+         *
+         * A yearly birthday has a past reading worth showing: the week after a
+         * birthday, "3 days ago" is more useful than jumping straight to next
+         * year's "in 362 days". The nearest anniversary in either direction is
+         * what a person means by "coming up".
+         */
+        val past: Boolean = false,
     )
 
     private fun LocalEvent.toOccurrence(day: LocalDate, zone: ZoneId): Occurrence {

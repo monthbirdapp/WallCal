@@ -121,7 +121,12 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         grid.setPalette(model.palette)
         grid.setModel(model.month)
         agenda.setPalette(model.palette)
-        agenda.visibility = if (model.twoPane) View.VISIBLE else View.GONE
+        // Visible in both layouts. It was `GONE` when the panel was narrow,
+        // which contradicted `onMeasure`: the single-column branch reserves the
+        // bottom band for the day list and then drew nothing in it, so a
+        // 1280x800 frame showed a grid, a blank half-screen, and no agenda —
+        // while the wall at the same width shows the grid and the list stacked.
+        agenda.visibility = View.VISIBLE
         agenda.setModel(
             AgendaListView.Model(
                 rows = model.selectedDayEvents.take(24).map { occ ->
@@ -175,8 +180,13 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         return (listDp * density * (model?.uiScale ?: 1f)).toInt()
     }
 
+    /** Height of the agenda card's own header, in pixels. */
+    private fun cardHeaderH(): Float = dp(64f) * (model?.uiScale ?: 1f)
+
     private val gridRect = RectF()
     private val listRect = RectF()
+    /** The child list's band: [listRect] minus the card's header. */
+    private val agendaRect = RectF()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -200,7 +210,14 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             val gap = dp(16f) * m.uiScale
             gridRect.set(margin, contentTop, w - margin - listW - gap, contentBottom)
             listRect.set(w - margin - listW, contentTop, w - margin.toFloat(), contentBottom)
-            agenda.measure(exactly(listRect.width().toInt()), exactly(contentH.toInt()))
+            agendaRect.set(
+                listRect.left, listRect.top + cardHeaderH(),
+                listRect.right, listRect.bottom,
+            )
+            agenda.measure(
+                exactly(agendaRect.width().toInt().coerceAtLeast(1)),
+                exactly(agendaRect.height().toInt().coerceAtLeast(1)),
+            )
         } else {
             // Single column: the wall gives the agenda a share of the remaining
             // height and the grid the rest, with a gap between them. The weight
@@ -220,9 +237,17 @@ class WallPanelView(context: Context) : ViewGroup(context) {
                 w - margin.toFloat(),
                 contentBottom,
             )
+            // The card's own header (weekday, date, distance line) sits above
+            // the rows, exactly as the wall's Compose card has it. Passing the
+            // whole card height to the child would draw row zero underneath the
+            // header text.
+            agendaRect.set(
+                listRect.left, listRect.top + cardHeaderH(),
+                listRect.right, listRect.bottom,
+            )
             agenda.measure(
-                exactly(listRect.width().toInt()),
-                exactly(listRect.height().toInt().coerceAtLeast(1)),
+                exactly(agendaRect.width().toInt().coerceAtLeast(1)),
+                exactly(agendaRect.height().toInt().coerceAtLeast(1)),
             )
         }
 
@@ -235,8 +260,8 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             gridRect.right.toInt(), gridRect.bottom.toInt(),
         )
         agenda.layout(
-            listRect.left.toInt(), listRect.top.toInt(),
-            listRect.right.toInt(), listRect.bottom.toInt(),
+            agendaRect.left.toInt(), agendaRect.top.toInt(),
+            agendaRect.right.toInt(), agendaRect.bottom.toInt(),
         )
     }
 
@@ -250,8 +275,8 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             gridRect.right.toInt(), gridRect.bottom.toInt(),
         )
         agenda.layout(
-            listRect.left.toInt(), listRect.top.toInt(),
-            listRect.right.toInt(), listRect.bottom.toInt(),
+            agendaRect.left.toInt(), agendaRect.top.toInt(),
+            agendaRect.right.toInt(), agendaRect.bottom.toInt(),
         )
     }
 
@@ -262,7 +287,12 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         val header = headerH(width)
         chrome.drawHeader(canvas, width, margin, header, m)
         chrome.drawWeekdays(canvas, margin + header, weekdayH, m, gridRect)
-        if (m.twoPane) chrome.drawCard(canvas, listRect, m)
+        // The card is drawn in both layouts: wide panels put it beside the grid,
+        // narrow ones below it, exactly as the wall does. The two-pane case used
+        // to be the only one with an outline, which made a stacked panel look
+        // like an unstyled list floating under the calendar.
+        chrome.drawCard(canvas, listRect, m)
+        chrome.drawCardHeader(canvas, listRect, m)
         super.dispatchDraw(canvas)
     }
 
@@ -500,6 +530,65 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             card.strokeWidth = dp(1f)
             rounded.set(rect)
             canvas.drawRoundRect(rounded, dp(10f), dp(10f), card)
+        }
+
+        /**
+         * The card's own header: weekday, date and how far that day is from today.
+         *
+         * The distance line is the state-memory/countdown feature ("已过去 2 天" /
+         * "还有 16 天"), and it belongs here rather than in a grid cell because
+         * the number is about the *selected* day and a cell has no room for a
+         * sentence. A remote panel that omitted it would be missing the one
+         * thing a person looks at this card for.
+         *
+         * The strings are literal Chinese rather than resources: this renderer
+         * draws a fixed frame for the wall's own language, and a `Resources`
+         * lookup would need the panel's language, which is wall state the model
+         * does not carry yet.
+         */
+        fun drawCardHeader(canvas: Canvas, rect: RectF, m: Model) {
+            val left = rect.left + dp(14f) * uiScale
+            val top = rect.top + dp(18f) * uiScale
+
+            // `m.month` is the MonthGridView model: its `month` is the YearMonth
+            // and its `selectedDay` the highlighted day.
+            val selected = if (m.month.selectedDay >= 1) {
+                runCatching { m.month.month.atDay(m.month.selectedDay) }.getOrNull()
+            } else null
+
+            if (selected != null) {
+                text.color = palette.muted
+                text.textSize = dp(12f) * fontScale
+                canvas.drawText(
+                    selected.format(
+                        java.time.format.DateTimeFormatter.ofPattern("EEEE", Locale.getDefault())
+                    ),
+                    left, top, text,
+                )
+
+                bold.color = palette.text
+                bold.textSize = dp(18f) * fontScale
+                canvas.drawText(
+                    selected.format(
+                        java.time.format.DateTimeFormatter
+                            .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                            .withLocale(Locale.getDefault())
+                    ),
+                    left, top + dp(26f) * uiScale, bold,
+                )
+
+                val distance = com.monthbird.app.calendar.DayDistance.read(m.today, selected)
+                val label = when (distance.direction) {
+                    com.monthbird.app.calendar.DayDistance.Direction.TODAY -> "今天"
+                    com.monthbird.app.calendar.DayDistance.Direction.FUTURE ->
+                        "还有 ${distance.days} 天"
+                    com.monthbird.app.calendar.DayDistance.Direction.PAST ->
+                        "已过去 ${distance.days} 天"
+                }
+                text.color = palette.accent
+                text.textSize = dp(13f) * fontScale
+                canvas.drawText(label, left, top + dp(48f) * uiScale, text)
+            }
         }
 
         /**

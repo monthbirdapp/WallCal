@@ -69,7 +69,7 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
                         WallPanelView.Model(
                             month = snapshot.model,
                             palette = snapshot.palette,
-                            selectedDayEvents = snapshot.selectedDayEvents,
+                            selectedDayEvents = snapshot.selectedDayEvents(),
                             today = snapshot.today,
                             weekStart = snapshot.weekStart,
                             prefs = snapshot.prefs,

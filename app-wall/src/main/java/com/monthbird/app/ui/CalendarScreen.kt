@@ -359,7 +359,7 @@ internal fun MonthGrid(
             WallSnapshot.publish(
                 model = model,
                 palette = palette,
-                selectedDayEvents = occurrences.filter { it.day == selected },
+                monthEvents = occurrences,
                 today = today,
                 weekStart = selected.minusDays(
                     (selected.dayOfWeek.value - firstDay.value + 7) % 7L
@@ -413,10 +413,14 @@ private fun NoteStrip(text: String, onDismiss: () -> Unit) {
 /** Nearest birthday/anniversary, kept to one line so it never crowds the grid. */
 @Composable
 private fun CountdownStrip(countdown: LocalEvents.Countdown) {
-    val relative = if (countdown.days == 0) {
-        stringResource(R.string.countdown_today)
-    } else {
-        pluralStringResource(R.plurals.countdown_days, countdown.days, countdown.days)
+    val relative = when {
+        countdown.days == 0 -> stringResource(R.string.countdown_today)
+        countdown.past -> pluralStringResource(
+            R.plurals.countdown_days_ago, countdown.days, countdown.days,
+        )
+        else -> pluralStringResource(
+            R.plurals.countdown_days, countdown.days, countdown.days,
+        )
     }
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -534,6 +538,30 @@ private fun DayList(
                     )
                 }
             }
+            // How far this day is from today. A wall that only ever says
+            // "December 20" makes the reader count on the grid; the distance is
+            // the thing people actually want, and it reads the same whether the
+            // day is ahead or behind.
+            val distance = com.monthbird.app.calendar.DayDistance.read(
+                from = LocalDate.now(prefs.zone),
+                to = day,
+            )
+            Text(
+                text = when (distance.direction) {
+                    com.monthbird.app.calendar.DayDistance.Direction.TODAY ->
+                        stringResource(R.string.selected_today)
+                    com.monthbird.app.calendar.DayDistance.Direction.FUTURE ->
+                        pluralStringResource(
+                            R.plurals.selected_in_days, distance.days.toInt(), distance.days.toInt(),
+                        )
+                    com.monthbird.app.calendar.DayDistance.Direction.PAST ->
+                        pluralStringResource(
+                            R.plurals.selected_days_ago, distance.days.toInt(), distance.days.toInt(),
+                        )
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
             Spacer(Modifier.height(Spacing.s))
             if (occurrences.isEmpty()) {
                 // A single grey line pinned to the top reads as "unfinished";

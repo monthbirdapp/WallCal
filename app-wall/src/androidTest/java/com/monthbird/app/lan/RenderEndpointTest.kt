@@ -252,7 +252,7 @@ class RenderEndpointTest {
                     WallPanelView.Model(
                         month = snap.model,
                         palette = snap.palette,
-                        selectedDayEvents = snap.selectedDayEvents,
+                        selectedDayEvents = snap.selectedDayEvents(),
                         today = snap.today,
                         weekStart = snap.weekStart,
                         prefs = snap.prefs,

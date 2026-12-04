@@ -325,6 +325,20 @@ NanoHTTPD - BSD 3-Clause
         <item quantity="one">还有 %1$d 天</item>
         <item quantity="other">还有 %1$d 天</item>
     </plurals>
+    <plurals name="countdown_days_ago">
+        <item quantity="one">%1$d 天前</item>
+        <item quantity="other">%1$d 天前</item>
+    </plurals>
+    <string name="selected_today">今天</string>
+    <plurals name="selected_in_days">
+        <item quantity="one">还有 %1$d 天</item>
+        <item quantity="other">还有 %1$d 天</item>
+    </plurals>
+    <plurals name="selected_days_ago">
+        <item quantity="one">已过去 %1$d 天</item>
+        <item quantity="other">已过去 %1$d 天</item>
+    </plurals>
+    <string name="selected_day_title">选中日</string>
     <string name="photo_push_title">推送照片</string>
     <string name="send_photo">选择照片</string>
     <string name="photo_sent">照片已加入屏保</string>

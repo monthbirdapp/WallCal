@@ -33,18 +33,42 @@ object WallSnapshot {
          */
         val panelSize: Pair<Int, Int>? = null,
         /**
-         * Events of the selected day, for the remote panel's agenda column.
+         * Every occurrence of the published month, for the remote panel's agenda
+         * column.
          *
-         * Published rather than re-fetched by the renderer: the wall already
-         * filtered occurrences to the selected day, and a remote panel must not
-         * be able to apply a different filter and show a different day.
+         * The whole month rather than the selected day, because the selection a
+         * frame is drawn with is not always the wall's: a remote `/tap` changes
+         * `model.selectedDay` in [forRendering], and a pre-filtered day list
+         * would then describe a different day than the one highlighted. The
+         * agenda showed the wall's day while the grid ringed the tapped day —
+         * a frame that contradicted itself.
+         *
+         * Filtering here is one pass over a list the wall already holds; the
+         * alternative is publishing a map of day → events, which is the same
+         * data with more ways to go stale.
          */
-        val selectedDayEvents: List<com.monthbird.app.ics.Occurrence> = emptyList(),
+        val monthEvents: List<com.monthbird.app.ics.Occurrence> = emptyList(),
         val today: java.time.LocalDate = java.time.LocalDate.now(),
         val weekStart: java.time.LocalDate = java.time.LocalDate.now(),
         val prefs: com.monthbird.app.data.DisplayPrefs =
             com.monthbird.app.data.DisplayPrefs.DEFAULT,
-    )
+    ) {
+        /**
+         * Events of the day this snapshot highlights.
+         *
+         * Derived from the *drawn* model rather than from the wall's own
+         * selection, so a remote tap's agenda matches the ringed cell. The
+         * wall's Compose list filters the same list the same way, which is why
+         * this can live here instead of in each consumer.
+         */
+        fun selectedDayEvents(): List<com.monthbird.app.ics.Occurrence> {
+            val day = model.selectedDay
+            if (day < 1) return emptyList()
+            val date = runCatching { model.month.atDay(day) }.getOrNull()
+                ?: return emptyList()
+            return monthEvents.filter { it.day == date }
+        }
+    }
 
     @Volatile
     var current: Snapshot? = null
@@ -87,7 +111,7 @@ object WallSnapshot {
         model: MonthGridView.Model,
         palette: GridPalette,
         panelSize: Pair<Int, Int>? = null,
-        selectedDayEvents: List<com.monthbird.app.ics.Occurrence> = emptyList(),
+        monthEvents: List<com.monthbird.app.ics.Occurrence> = emptyList(),
         today: java.time.LocalDate = java.time.LocalDate.now(),
         weekStart: java.time.LocalDate = java.time.LocalDate.now(),
         prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
@@ -95,7 +119,7 @@ object WallSnapshot {
         // A fresh composition supersedes any remote selection: the wall is now
         // showing what the user did, and a stale remote override would fight it.
         remoteSelection = null
-        current = Snapshot(model, palette, panelSize, selectedDayEvents, today, weekStart, prefs)
+        current = Snapshot(model, palette, panelSize, monthEvents, today, weekStart, prefs)
         // Tell `/stream` subscribers. Published from here rather than from the
         // composable so *every* path that changes the wall — a swipe, a day tap,
         // a settings change, a sync — reaches a remote screen, including ones

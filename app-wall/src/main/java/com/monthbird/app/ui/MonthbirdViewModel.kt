@@ -15,6 +15,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -33,6 +34,11 @@ import java.time.ZoneId
 private const val PREFETCH_DELAY_MS = 400L
 
 class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
+
+    private companion object {
+        /** Pause before persisting the wall's position; see [rememberPosition]. */
+        const val PERSIST_DELAY_MS = 400L
+    }
 
     private val repo = IcsRepository.get(app)
     private val settings = SettingsStore.get(app)
@@ -291,6 +297,28 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
+        // Restore where the wall was left. A wall is a piece of furniture: it is
+        // rebooted by a power cut, not by a person, so "the wall comes back on
+        // today" loses the month someone was reading every time the mains blip.
+        //
+        // Done before the first frame matters: the fields start at today and are
+        // replaced synchronously from the stored map, so the grid never paints
+        // one month and then jumps to another.
+        viewModelScope.launch {
+            runCatching {
+                val stored = settings.settingsFlow.first()
+                val month = stored["last_month"]?.takeIf { it.isNotBlank() }
+                    ?.let { runCatching { java.time.YearMonth.parse(it) }.getOrNull() }
+                val selected = stored["last_selected"]?.takeIf { it.isNotBlank() }
+                    ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                if (selected != null) {
+                    _selectedDay.value = selected
+                    _month.value = java.time.YearMonth.from(selected)
+                } else if (month != null) {
+                    _month.value = month
+                }
+            }
+        }
         // The first cache load is a sync the user should see: same indicator
         // as a manual refresh. The grid re-reads by itself when refreshAll
         // bumps repo.changes; a second tick here expanded the month twice.
@@ -328,11 +356,37 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         val day = _selectedDay.value.dayOfMonth.coerceAtMost(target.lengthOfMonth())
         _month.value = target
         _selectedDay.value = target.atDay(day)
+        rememberPosition()
     }
 
     fun goToday() {
         _month.value = YearMonth.now()
         _selectedDay.value = LocalDate.now()
+        rememberPosition()
+    }
+
+    /**
+     * Writes the current month and selection.
+     *
+     * Debounced: a fling through ten months must not write ten times. The delay
+     * is the same one the prefetch uses, because both are "the user has paused"
+     * signals and using two different numbers would be an arbitrary difference
+     * nobody could explain. `viewModelScope` cancellation gives the debounce for
+     * free — each call cancels the previous pending write.
+     */
+    private var rememberJob: kotlinx.coroutines.Job? = null
+
+    private fun rememberPosition() {
+        val month = _month.value.toString()
+        val selected = _selectedDay.value.toString()
+        rememberJob?.cancel()
+        rememberJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(PERSIST_DELAY_MS)
+            runCatching {
+                settings.setSetting("last_month", month)
+                settings.setSetting("last_selected", selected)
+            }
+        }
     }
 
     private var prefetchJob: kotlinx.coroutines.Job? = null
@@ -360,6 +414,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     fun select(day: LocalDate) {
         _selectedDay.value = day
+        rememberPosition()
     }
 
     fun refresh() {

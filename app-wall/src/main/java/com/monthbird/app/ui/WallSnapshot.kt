@@ -32,6 +32,18 @@ object WallSnapshot {
          * one coordinate space.
          */
         val panelSize: Pair<Int, Int>? = null,
+        /**
+         * Events of the selected day, for the remote panel's agenda column.
+         *
+         * Published rather than re-fetched by the renderer: the wall already
+         * filtered occurrences to the selected day, and a remote panel must not
+         * be able to apply a different filter and show a different day.
+         */
+        val selectedDayEvents: List<com.monthbird.app.ics.Occurrence> = emptyList(),
+        val today: java.time.LocalDate = java.time.LocalDate.now(),
+        val weekStart: java.time.LocalDate = java.time.LocalDate.now(),
+        val prefs: com.monthbird.app.data.DisplayPrefs =
+            com.monthbird.app.data.DisplayPrefs.DEFAULT,
     )
 
     @Volatile
@@ -71,12 +83,41 @@ object WallSnapshot {
         remoteSelection = monthKey to day
     }
 
-    fun publish(model: MonthGridView.Model, palette: GridPalette, panelSize: Pair<Int, Int>? = null) {
+    fun publish(
+        model: MonthGridView.Model,
+        palette: GridPalette,
+        panelSize: Pair<Int, Int>? = null,
+        selectedDayEvents: List<com.monthbird.app.ics.Occurrence> = emptyList(),
+        today: java.time.LocalDate = java.time.LocalDate.now(),
+        weekStart: java.time.LocalDate = java.time.LocalDate.now(),
+        prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
+    ) {
         // A fresh composition supersedes any remote selection: the wall is now
         // showing what the user did, and a stale remote override would fight it.
         remoteSelection = null
-        current = Snapshot(model, palette, panelSize)
+        current = Snapshot(model, palette, panelSize, selectedDayEvents, today, weekStart, prefs)
+        // Tell `/stream` subscribers. Published from here rather than from the
+        // composable so *every* path that changes the wall — a swipe, a day tap,
+        // a settings change, a sync — reaches a remote screen, including ones
+        // added later.
+        listener?.invoke(MonthModelBuilder.contentKey(model))
     }
+
+    /**
+     * Called when a remote tap moves the selection.
+     *
+     * Separate from [publish] because a tap does not re-compose the wall: it
+     * changes what the *next frame* shows, which is exactly the kind of change a
+     * `/stream` subscriber must hear about. Without this a screen would wait for
+     * the next local interaction to see the result of its own tap.
+     */
+    fun notifyRemoteChange() {
+        listener?.invoke(contentKey())
+    }
+
+    /** Set by the host so scene changes reach `/stream`. */
+    @Volatile
+    var listener: ((String) -> Unit)? = null
 
     /**
      * The snapshot to draw, or an empty month when the wall has not composed.
@@ -120,6 +161,15 @@ object WallSnapshot {
         val palette = com.monthbird.app.ui.theme.gridPaletteOf(
             com.monthbird.app.ui.theme.Skin.CLASSIC.spec.light
         )
-        return Snapshot(model, palette)
+        val weekStart = today.minusDays(
+            (today.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L
+        )
+        return Snapshot(
+            model = model,
+            palette = palette,
+            today = today,
+            weekStart = weekStart,
+            prefs = prefs,
+        )
     }
 }

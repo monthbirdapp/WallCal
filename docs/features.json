@@ -1363,6 +1363,139 @@
       "tests": [
         "manual: toggle Wi-Fi and Bluetooth on the reference frame; verify the icons follow without a restart"
       ]
+    },
+    {
+      "id": "remote_display",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "远程画面",
+        "en": "Remote display"
+      },
+      "desc": {
+        "zh": "任何能发 HTTP GET 的屏幕都能显示墙上的整幅画面（状态栏、月份、星期、网格与当日日程），由墙自己离屏绘制，像素与墙一致。可选调色板为离散颜料电子墨水（Spectra 6、Gallery Palette 等）做抖动量化。",
+        "en": "Any screen that can issue an HTTP GET shows the wall's whole frame — status bar, month title, weekday row, grid and the day's agenda — drawn by the wall itself offscreen, so the pixels are the wall's own. Optional palettes quantise and dither for discrete-pigment e-ink panels."
+      },
+      "code": [
+        "ui/WallPanelView.kt",
+        "ui/OffscreenRender.kt",
+        "ui/WallSnapshot.kt",
+        "lan/AndroidFrameRenderer.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/RenderRoutes.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/render/PaletteQuantizer.kt"
+      ],
+      "protocol": [
+        "render"
+      ],
+      "strings": [],
+      "acceptance": [
+        "GET /render?w=&h= returns a PNG of the wall's whole screen, not a bare grid: the date, month title, weekday row, grid and the selected day's agenda are all present.",
+        "Two frames from the same scene and size are byte-identical; the route cache returns the same bytes without re-rendering.",
+        "The weekday row is aligned with the grid's own leading blanks, so the first column's label matches the day numbers beneath it at every month and first-day setting.",
+        "A palette id produces exactly the colours of that palette (a Spectra 6 frame contains no colour outside its six), and an unknown palette is refused rather than approximated.",
+        "format=rle returns the raw run-length stream; format=png returns an image a browser can display.",
+        "w or h outside the supported range is a 400, never a partial frame."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "remote"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/androidTest/java/com/monthbird/app/lan/RenderEndpointTest.kt",
+        "app-wall/src/androidTest/java/com/monthbird/app/ui/OffscreenRenderTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/render/PaletteQuantizerTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/render/RleEncoderTest.kt"
+      ]
+    },
+    {
+      "id": "remote_tap",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "远程点击",
+        "en": "Remote tap"
+      },
+      "desc": {
+        "zh": "显示器把用户点到的像素与它当时看到的画面标识一起 POST 回来，墙在真实视图树上重放一次触摸，结果持久到下一帧。坐标按收到的那一帧的尺寸解析，因此任何面板尺寸点击都落在同一格。",
+        "en": "A display POSTs the pixel the user tapped together with the identity of the frame it was looking at; the wall replays a real touch through its own view tree and the result persists into the next frame. Coordinates resolve against the frame they were measured on, so a tap lands on the same cell at any panel size."
+      },
+      "code": [
+        "lan/AndroidTouchInjector.kt",
+        "ui/WallPanelView.kt",
+        "ui/WallSnapshot.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/TapRoutes.kt"
+      ],
+      "protocol": [
+        "tap",
+        "render"
+      ],
+      "strings": [],
+      "acceptance": [
+        "POST /tap with the scene the client last rendered selects the day under that pixel and reports changed=true.",
+        "The next GET /render carries the selection the tap reply reported; an acknowledged tap that changes no frame is a bug.",
+        "A tap whose scene_gen does not match the wall's current scene is refused and the reply carries the current scene, so the client re-fetches instead of acting on a stale picture.",
+        "A tap at the same pixel resolves to the same day at 800x480, 1280x800 and 1920x1080.",
+        "Re-tapping the already selected day reports changed=false, letting an e-ink client skip a refresh.",
+        "A missing scene_gen or a coordinate beyond any supported panel is a 400."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "remote"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/androidTest/java/com/monthbird/app/lan/TapEndpointTest.kt"
+      ]
+    },
+    {
+      "id": "scene_stream",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "画面变化推送",
+        "en": "Scene change stream"
+      },
+      "desc": {
+        "zh": "GET /stream 是一条长连接，墙每次重绘就推一次画面标识；空闲时不发任何请求。显示器据此重取自己的那一帧，因此屏幕不必轮询。",
+        "en": "GET /stream is one long-lived connection; the wall pushes the scene identity on every repaint and sends nothing while idle. A display re-fetches its own frame on that event, so no screen has to poll."
+      },
+      "code": [
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/SceneBus.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/StreamRoutes.kt",
+        "ui/WallSnapshot.kt"
+      ],
+      "protocol": [
+        "stream"
+      ],
+      "strings": [],
+      "acceptance": [
+        "Connecting to GET /stream yields an `event: scene` immediately carrying the current scene.",
+        "A local change on the wall (day tap, swipe, sync) produces a scene event on an already-open stream.",
+        "A remote tap produces a scene event too: the screen that made it sees its own result without waiting for a local interaction.",
+        "An idle wall sends only keep-alive comment lines, no scene events.",
+        "A subscriber that disconnects is removed; the wall keeps serving other requests."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "remote"
+          ]
+        }
+      },
+      "tests": [
+        "manual: connect tools/thin-display.html, tap the wall on-device and in the page, verify both redraw without polling"
+      ]
     }
   ]
 }

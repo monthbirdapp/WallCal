@@ -5,9 +5,9 @@ import android.os.Handler
 import android.os.Looper
 import com.monthbird.app.hub.render.TapOutcome
 import com.monthbird.app.hub.render.TouchInjector
-import com.monthbird.app.ui.MonthGridView
 import com.monthbird.app.ui.MonthModelBuilder
 import com.monthbird.app.ui.OffscreenRender
+import com.monthbird.app.ui.WallPanelView
 import com.monthbird.app.ui.WallSnapshot
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -63,13 +63,27 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
 
         val posted = main.post {
             try {
-                val view = MonthGridView(context).apply {
-                    setPalette(snapshot.palette)
-                    setModel(snapshot.model)
-                    listener = object : MonthGridView.Listener {
-                        override fun onDaySelected(day: Int) {
-                            selectedDay.set(day)
-                        }
+                val twoPane = (size.first / context.resources.displayMetrics.density) >= 960f
+                val view = WallPanelView(context).apply {
+                    setModel(
+                        WallPanelView.Model(
+                            month = snapshot.model,
+                            palette = snapshot.palette,
+                            selectedDayEvents = snapshot.selectedDayEvents,
+                            today = snapshot.today,
+                            weekStart = snapshot.weekStart,
+                            prefs = snapshot.prefs,
+                            twoPane = twoPane,
+                            fontScale = snapshot.model.fontScale,
+                            uiScale = snapshot.model.uiScale,
+                        )
+                    )
+                    listener = object : WallPanelView.Listener {
+                        override fun onPrevMonth() {}
+                        override fun onNextMonth() {}
+                        override fun onToday() {}
+                        override fun onDaySelected(day: Int) { selectedDay.set(day) }
+                        override fun onEventClick(occurrence: com.monthbird.app.ics.Occurrence) {}
                     }
                 }
                 // Lay out before touching: regionAt() divides by the cell size,
@@ -96,6 +110,11 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
                 // nothing a panel would need to redraw.
                 val changed = handled && hit != NO_SELECTION &&
                     hit != snapshot.model.selectedDay
+                // A remote tap changes what the next frame shows without the
+                // wall re-composing, so it must announce itself on its own. A
+                // screen waiting on /stream would otherwise not see the result
+                // of its own tap until someone touched the wall locally.
+                if (changed) WallSnapshot.notifyRemoteChange()
                 outcome = TapOutcome.Ok(
                     sceneGen = currentSceneGenAfter(hit) ?: current,
                     changed = changed,

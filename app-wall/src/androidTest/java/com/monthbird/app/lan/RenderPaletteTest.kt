@@ -51,6 +51,8 @@ class RenderPaletteTest {
         accent = 0xFF3E5A4B.toInt(),
         muted = 0xFF6B675E.toInt(),
         dots = listOf(0xFF3E5A4B.toInt(), 0xFFB3261E.toInt()),
+        paper = 0xFFFFFFFF.toInt(),
+        outline = 0xFFD0CCC4.toInt(),
     )
 
     private fun model() = MonthGridView.Model(

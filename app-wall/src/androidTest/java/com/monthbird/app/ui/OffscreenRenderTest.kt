@@ -62,6 +62,8 @@ class OffscreenRenderTest {
         accent = 0xFF3E5A4B.toInt(),
         muted = 0xFF6B675E.toInt(),
         dots = listOf(0xFF3E5A4B.toInt(), 0xFFB3261E.toInt(), 0xFF1B5E88.toInt()),
+        paper = 0xFFFFFFFF.toInt(),
+        outline = 0xFFD0CCC4.toInt(),
     )
 
     /**

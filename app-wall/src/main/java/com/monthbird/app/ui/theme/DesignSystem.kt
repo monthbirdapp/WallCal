@@ -303,6 +303,17 @@ data class GridPalette(
     /** Secondary text (the "+N" overflow hint). */
     val muted: Int,
     val dots: List<Int>,
+    /**
+     * The page behind the grid.
+     *
+     * The grid itself paints no background because on the wall it sits on the
+     * screen's own surface. An offscreen frame has no such surface, so it needs
+     * the colour to fill first — otherwise a PNG shows a transparent page and
+     * every e-ink client renders it as black.
+     */
+    val paper: Int,
+    /** Hairline for the agenda card outline. */
+    val outline: Int,
 )
 
 fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
@@ -313,4 +324,6 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
     accent = p.primary.toArgb(),
     muted = p.onSurfaceVariant.toArgb(),
     dots = p.feedDots.map { it.toArgb() },
+    paper = p.background.toArgb(),
+    outline = p.outline.toArgb(),
 )

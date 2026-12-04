@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.monthbird.app.ui.MonthGridView
+import com.monthbird.app.ui.WallPanelView
 import com.monthbird.app.ui.OffscreenRender
 import com.monthbird.app.ui.WallSnapshot
 import com.monthbird.app.ui.theme.GridPalette
@@ -65,6 +66,8 @@ class RenderEndpointTest {
         accent = 0xFF3E5A4B.toInt(),
         muted = 0xFF6B675E.toInt(),
         dots = listOf(0xFF3E5A4B.toInt(), 0xFFB3261E.toInt()),
+        paper = 0xFFFFFFFF.toInt(),
+        outline = 0xFFD0CCC4.toInt(),
     )
 
     private fun model() = MonthGridView.Model(
@@ -234,9 +237,30 @@ class RenderEndpointTest {
 
         var direct: android.graphics.Bitmap? = null
         instrumentation.runOnMainSync {
-            val view = MonthGridView(context).apply {
-                setPalette(palette())
-                setModel(model())
+            // The same composite the route draws. Comparing against a bare
+            // MonthGridView would pass while the served frame was missing the
+            // status bar, the weekday row and the agenda — the exact gap this
+            // test exists to catch.
+            // Built from the same snapshot the route uses, not from the test's
+            // own model(): the route's panel takes today/weekStart/prefs off
+            // the published snapshot, so a hand-built one would differ in the
+            // header (which prints today) and the comparison would fail for a
+            // reason unrelated to pixels.
+            val snap = com.monthbird.app.ui.WallSnapshot.forRendering()
+            val view = WallPanelView(context).apply {
+                setModel(
+                    WallPanelView.Model(
+                        month = snap.model,
+                        palette = snap.palette,
+                        selectedDayEvents = snap.selectedDayEvents,
+                        today = snap.today,
+                        weekStart = snap.weekStart,
+                        prefs = snap.prefs,
+                        twoPane = (1280 / context.resources.displayMetrics.density) >= 960f,
+                        fontScale = snap.model.fontScale,
+                        uiScale = snap.model.uiScale,
+                    )
+                )
             }
             direct = OffscreenRender.toBitmap(view, 1280, 800)
         }

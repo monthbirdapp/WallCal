@@ -36,6 +36,14 @@ class ControlServer(
 
     private val settings = SettingsStore.get(context)
 
+    /**
+     * The hub's fan-out of display changes, shared with `/stream`.
+     *
+     * One instance for the whole server: subscribers hang off it, and the wall
+     * publishes to it through [com.monthbird.app.ui.WallSnapshot.listener].
+     */
+    private val scenes = com.monthbird.app.hub.lan.SceneBus()
+
     private val handler = HubRequestHandler(
         LanContext(
             store = AndroidHubStore(context, settings),
@@ -52,13 +60,71 @@ class ControlServer(
             // /tap replays a remote touch through the same view tree, so the
             // 48dp padding and press feedback apply without a second hit test.
             touch = AndroidTouchInjector(context),
+            scenes = scenes,
         ),
         port,
     )
 
+    init {
+        // The wall tells the hub when its display changes; `/stream` carries
+        // that to remote screens so they redraw on the event rather than on a
+        // timer. Set once here: it is a property of the running server, not of
+        // any request.
+        com.monthbird.app.ui.WallSnapshot.listener = { scene -> scenes.publish(scene) }
+    }
+
     @Throws(IOException::class)
     fun startServing() {
+        setAsyncRunner(connectionRunner)
         start(SOCKET_READ_TIMEOUT, false)
+    }
+
+    /**
+     * Turns off Nagle's algorithm on every accepted connection.
+     *
+     * NanoHTTPD writes the status line and headers, then the body, as separate
+     * writes and never sets `TCP_NODELAY`, so the second write can sit in the
+     * kernel waiting for the peer to acknowledge the first. Setting it costs
+     * nothing and removes one class of stall where a response is a few KB.
+     */
+    override fun createClientHandler(
+        finalAccept: java.net.Socket,
+        inputStream: java.io.InputStream,
+    ): ClientHandler {
+        runCatching { finalAccept.tcpNoDelay = true }
+        return super.createClientHandler(finalAccept, inputStream)
+    }
+
+    /**
+     * Runs each connection on a reused thread instead of a fresh one.
+     *
+     * NanoHTTPD's default runner calls `new Thread(...)` for every accepted
+     * socket. On the low-end reference panel that is tens of milliseconds of
+     * thread creation *before* the request is read — a cost no amount of
+     * profiling inside `serve()` will show, because it happens before `serve()`
+     * is ever called. Measured: `serve()` itself spent 8–20 ms on a cached
+     * frame while the client waited 40–70 ms for the first byte, and the second
+     * request on the same connection was instant. A browser opens four to six
+     * connections and then reconnects, so this was paid repeatedly.
+     *
+     * A small fixed pool is the right shape here: the hub is not a public web
+     * server, connections are few and long-lived, and unbounded threads on a
+     * 1 GB panel are a worse failure than a queued request.
+     */
+    private val connectionPool = java.util.concurrent.Executors.newFixedThreadPool(4) { r ->
+        Thread(r, "monthbird-lan").apply { isDaemon = true }
+    }
+
+    private val connectionRunner = object : AsyncRunner {
+        override fun exec(clientHandler: ClientHandler) {
+            runCatching { connectionPool.execute(clientHandler) }
+        }
+
+        override fun closed(clientHandler: ClientHandler) { /* nothing to release */ }
+
+        override fun closeAll() {
+            connectionPool.shutdownNow()
+        }
     }
 
     /**
@@ -80,19 +146,29 @@ class ControlServer(
             rawBody = rawBody,
             params = session.parameters.mapValues { it.value.first() },
         )
-        val response = newFixedLengthResponse(
-            statusOf(result.status),
-            result.contentType,
-            result.body.inputStream(),
-            result.body.size.toLong(),
-        )
+        // A stream has no length. Chunked encoding is what HTTP offers for that,
+        // and NanoHTTPD will emit the chunk framing itself — a fixed-length
+        // response around an endless body would just hang the client after the
+        // first chunk's worth of bytes.
+        val stream = result.stream
+        val response = if (stream != null) {
+            newChunkedResponse(statusOf(result.status), result.contentType, stream)
+        } else {
+            newFixedLengthResponse(
+                statusOf(result.status),
+                result.contentType,
+                result.body.inputStream(),
+                result.body.size.toLong(),
+            )
+        }
         result.headers.forEach { (k, v) ->
             // NanoHTTPD already writes Content-Type and Content-Length from the
             // arguments above. Adding the handler's copies produces duplicate
             // headers on the wire, which is at best noise and at worst a reason
-            // for a strict client to reject the response.
+            // for a strict client to reject the response. A chunked response has
+            // no Content-Length at all, so only Content-Type is filtered there.
             if (!k.equals("Content-Type", ignoreCase = true) &&
-                !k.equals("Content-Length", ignoreCase = true)
+                (stream != null || !k.equals("Content-Length", ignoreCase = true))
             ) {
                 response.addHeader(k, v)
             }

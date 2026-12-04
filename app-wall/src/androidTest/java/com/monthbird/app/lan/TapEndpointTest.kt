@@ -57,6 +57,8 @@ class TapEndpointTest {
         accent = 0xFF3E5A4B.toInt(),
         muted = 0xFF6B675E.toInt(),
         dots = listOf(0xFF3E5A4B.toInt()),
+        paper = 0xFFFFFFFF.toInt(),
+        outline = 0xFFD0CCC4.toInt(),
     )
 
     private fun model(selectedDay: Int = 9) = MonthGridView.Model(
@@ -132,19 +134,43 @@ class TapEndpointTest {
         }
     }
 
-    /** Centre of a day cell, computed from the same geometry the view uses. */
+    /**
+     * Centre of a day cell, in the coordinate space the served frame uses.
+     *
+     * Asks the panel itself rather than re-deriving `MonthGridLayout` over the
+     * whole surface. The grid no longer fills the panel — the status bar, month
+     * header and weekday row sit above it, and in two-pane mode an agenda takes
+     * the right third — so a cell measured against (w, h) lands in the header
+     * and every tap misses.
+     */
     private fun centreOf(day: Int, w: Int, h: Int): Pair<Int, Int> {
-        val met = com.monthbird.app.hub.render.MonthGridLayout.measure(
-            widthPx = w,
-            heightPx = h,
-            leadingBlanks = 2,
-            daysInMonth = 31,
-            densityPx = context.resources.displayMetrics.density,
-            uiScale = 1f,
-            fontScale = 1f,
-        )!!
-        val cell = met.cellFor(day = day, leadingBlanks = 2, daysInMonth = 31)!!
-        return (cell.left + cell.width / 2f).toInt() to (cell.top + cell.height / 2f).toInt()
+        var centre: Pair<Int, Int>? = null
+        instrumentation.runOnMainSync {
+            val snap = WallSnapshot.forRendering()
+            val view = com.monthbird.app.ui.WallPanelView(context).apply {
+                setModel(
+                    com.monthbird.app.ui.WallPanelView.Model(
+                        month = snap.model,
+                        palette = snap.palette,
+                        selectedDayEvents = snap.selectedDayEvents,
+                        today = snap.today,
+                        weekStart = snap.weekStart,
+                        prefs = snap.prefs,
+                        twoPane = (w / context.resources.displayMetrics.density) >= 960f,
+                        fontScale = snap.model.fontScale,
+                        uiScale = snap.model.uiScale,
+                    )
+                )
+            }
+            view.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY),
+            )
+            view.layout(0, 0, w, h)
+            val r = view.dayCellBounds(day) ?: error("no cell for day $day at ${w}x$h")
+            centre = r.centerX() to r.centerY()
+        }
+        return centre ?: error("no bounds")
     }
 
     @Test

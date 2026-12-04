@@ -11,9 +11,9 @@ import com.monthbird.app.hub.render.Palettes
 import com.monthbird.app.hub.render.RenderFailure
 import com.monthbird.app.hub.render.RenderedFrame
 import com.monthbird.app.hub.render.RleEncoder
-import com.monthbird.app.ui.MonthGridView
 import com.monthbird.app.ui.MonthModelBuilder
 import com.monthbird.app.ui.OffscreenRender
+import com.monthbird.app.ui.WallPanelView
 import com.monthbird.app.ui.WallSnapshot
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -94,9 +94,27 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
         val posted = main.post {
             var bitmap: Bitmap? = null
             try {
-                val view = MonthGridView(context).apply {
-                    setPalette(snapshot.palette)
-                    setModel(snapshot.model)
+                // The whole wall, not just the grid: status bar, month title,
+                // weekday row, grid and the day's agenda. This was a bare
+                // MonthGridView, which is one component of the wall — a remote
+                // panel saw a grid with no date and no events beside it, so
+                // "the remote frame is the wall's own frame" was a claim the
+                // code did not support. See WallPanelView for the boundary.
+                val twoPane = (widthPx / context.resources.displayMetrics.density) >= 960f
+                val view = WallPanelView(context).apply {
+                    setModel(
+                        WallPanelView.Model(
+                            month = snapshot.model,
+                            palette = snapshot.palette,
+                            selectedDayEvents = snapshot.selectedDayEvents,
+                            today = snapshot.today,
+                            weekStart = snapshot.weekStart,
+                            prefs = snapshot.prefs,
+                            twoPane = twoPane,
+                            fontScale = snapshot.model.fontScale,
+                            uiScale = snapshot.model.uiScale,
+                        )
+                    )
                 }
                 bitmap = OffscreenRender.toBitmap(view, widthPx, heightPx)
                 val frame = bitmap

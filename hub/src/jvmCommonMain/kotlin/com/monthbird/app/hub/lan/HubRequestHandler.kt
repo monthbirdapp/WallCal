@@ -15,6 +15,19 @@ data class HandledResponse(
     val body: ByteArray,
     val contentType: String,
     val headers: Map<String, String>,
+    /**
+     * An unbounded body, when the answer is a stream rather than a document.
+     *
+     * `/stream` cannot be a `ByteArray`: it never ends while the subscriber is
+     * connected, and buffering it would mean holding every event for the life of
+     * the screen. A non-null value here means [body] is a placeholder and the
+     * host must pump this stream until it closes.
+     *
+     * Named separately instead of making [body] nullable because every existing
+     * caller expects bytes, and a nullable body would put a null check in a
+     * dozen places to serve one route.
+     */
+    val stream: java.io.InputStream? = null,
 )
 
 /**
@@ -31,6 +44,7 @@ class HubRequestHandler(
 ) {
     private val replay = ReplayGuard()
     private val router = LanRouter(ctx, port)
+    private val stream = StreamRoutes(ctx)
 
     companion object {
         const val MAX_BODY_BYTES = 12 * 1024 * 1024
@@ -88,7 +102,15 @@ class HubRequestHandler(
             ctx.setRawBody(body)
 
             val authFailure = checkAuth(method, path, rawBody, wantsSealed, headers)
-            val result = authFailure ?: router.route(
+            if (authFailure != null) return render(authFailure)
+
+            // A stream is the one answer that is not a document. It is handled
+            // here rather than inside `LanRouter` because the router's contract
+            // is "return a LanResponse" — a stream has no length and no end, so
+            // pretending it is a response body would mean buffering it forever.
+            if (method == "GET" && path == "/stream") return stream.stream()
+
+            val result = router.route(
                 method = method,
                 pathRaw = path,
                 params = params,

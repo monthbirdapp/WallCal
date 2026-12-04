@@ -353,7 +353,19 @@ internal fun MonthGrid(
             view.setModel(model)
             // Publish for GET /render: a remote panel must see the month and
             // selection the wall is actually showing, not a default snapshot.
-            WallSnapshot.publish(model, palette)
+            // The agenda events and prefs travel with it: the remote panel draws
+            // the whole screen, so re-deriving those there would let the two
+            // disagree about what "the selected day's events" means.
+            WallSnapshot.publish(
+                model = model,
+                palette = palette,
+                selectedDayEvents = occurrences.filter { it.day == selected },
+                today = today,
+                weekStart = selected.minusDays(
+                    (selected.dayOfWeek.value - firstDay.value + 7) % 7L
+                ),
+                prefs = prefs,
+            )
         },
     )
 }

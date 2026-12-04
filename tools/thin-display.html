@@ -153,6 +153,41 @@ const $ = (id) => document.getElementById(id);
 let baseUrl = null;     // "http://host:port"
 let sceneGen = null;    // identity of the frame currently on screen
 let busy = false;
+let source = null;      // the EventSource; one per connection
+
+/* A stream, not a timer.
+ *
+ * Polling made every frame pay a fresh TCP connection: measured on the
+ * reference panel, a cached /render took 67 ms to the client while the work
+ * inside the handler was 24 ms. The difference was the connect and the
+ * scheduler's wake-up. A poll is also always wrong in one direction — too slow
+ * after a tap, or a request per second per screen forever.
+ *
+ * `/stream` delivers the scene identity when the wall changes, and nothing
+ * while it is idle. The browser reconnects on its own (it honours the retry
+ * line), so a hub restart heals without a reload. */
+function connectStream() {
+  if (source) source.close();
+  source = new EventSource(`${baseUrl}/stream`);
+
+  source.addEventListener("scene", (ev) => {
+    const scene = ev.data;
+    // The first event is the current scene: if the screen already shows it,
+    // there is nothing to fetch.
+    if (scene === sceneGen) return;
+    log(`场景变化 ${scene.slice(0, 14)}…`, "ok");
+    fetchFrame();
+  });
+
+  source.onopen = () => log("事件流已连接", "ok");
+  source.onerror = () => {
+    // EventSource reconnects by itself; reporting it once is enough, and
+    // shouting every 3 s would bury the message that matters.
+    if (source && source.readyState === EventSource.CLOSED) {
+      log("事件流断开，正在重连…", "warn");
+    }
+  };
+}
 
 function log(msg, kind) {
   const el = $("log");
@@ -383,6 +418,10 @@ $("connect").addEventListener("click", async () => {
     localStorage.setItem("monthbird.host", $("host").value);
     log(`连接 ${baseUrl}`, "ok");
     await fetchFrame();
+    // Start the stream after the first frame: the page then knows the scene it
+    // is showing, so the stream's initial event does not trigger a second
+    // identical fetch.
+    connectStream();
   } catch (e) {
     setState("地址无效", "var(--err)");
     log(e.message, "err");
@@ -396,7 +435,7 @@ $("screen").addEventListener("click", tapAt);
 const saved = localStorage.getItem("monthbird.host");
 if (saved) $("host").value = saved;
 
-log("填 hub 地址后点「连接并显示」。跨源请求需要 hub 应答 CORS 预检——没有应答时会看到 Failed to fetch。");
+log("填 hub 地址后点「连接并显示」。连上后会订阅 /stream，墙一有变化就自动重画，不需要轮询。");
 </script>
 </body>
 </html>

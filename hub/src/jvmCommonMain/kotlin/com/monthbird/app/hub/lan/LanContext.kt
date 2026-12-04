@@ -41,6 +41,14 @@ class LanContext(
      * instead of appearing to accept input it drops.
      */
     val touch: com.monthbird.app.hub.render.TouchInjector? = null,
+    /**
+     * Fan-out of "the wall's display state changed".
+     *
+     * Always present: a host that never publishes (a headless hub with no
+     * display) simply leaves it empty, and a `/stream` subscriber then waits
+     * rather than being told about changes that are not happening.
+     */
+    val scenes: SceneBus = SceneBus(),
 ) {
     /**
      * The authenticated caller for the request being served.

@@ -64,6 +64,17 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         val twoPane: Boolean,
         val fontScale: Float = 1f,
         val uiScale: Float = 1f,
+        /**
+         * Set when the wall is in table mode.
+         *
+         * A table is not a projection of the month, so when this is present the
+         * frame is the table and nothing else: no weekday strip, no agenda
+         * column, and the header title is the table's own. A remote panel must
+         * see the same choice the wall made — showing a month grid while the
+         * device shows a timetable would be the one thing a remote frame must
+         * never do.
+         */
+        val table: TableGridView.Model? = null,
     )
 
     enum class Region { PREV, NEXT, TODAY, DAY_GRID, AGENDA, NONE }
@@ -75,6 +86,8 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         fun onToday()
         fun onDaySelected(day: Int)
         fun onEventClick(occurrence: Occurrence)
+        /** A table cell was tapped in table mode. */
+        fun onTableCellTap(row: Int, col: Int) {}
         /** A tap inside the frame's edge strip; the wall ignores these. */
         fun onEdgeTap() {}
     }
@@ -101,6 +114,15 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         }
     }
 
+    /** The table grid, laid out in the same band as the month grid when used. */
+    private val tableGrid = TableGridView(context).apply {
+        listener = object : TableGridView.Listener {
+            override fun onCellTap(row: Int, col: Int) {
+                this@WallPanelView.listener?.onTableCellTap(row, col)
+            }
+        }
+    }
+
     private val chrome = ChromePaint(context)
 
     init {
@@ -110,6 +132,7 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         setBackgroundColor(0xFFFFFFFF.toInt())
         addView(grid)
         addView(agenda)
+        addView(tableGrid)
     }
 
     fun setModel(model: Model) {
@@ -120,13 +143,19 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         setBackgroundColor(model.palette.paper)
         grid.setPalette(model.palette)
         grid.setModel(model.month)
+        tableGrid.setPalette(model.palette)
+        model.table?.let { tableGrid.setModel(it) }
+        // Exactly one of the two children is visible: a frame is either a
+        // calendar or a table, never both painted on top of each other.
+        grid.visibility = if (model.table == null) View.VISIBLE else View.GONE
+        tableGrid.visibility = if (model.table == null) View.GONE else View.VISIBLE
         agenda.setPalette(model.palette)
         // Visible in both layouts. It was `GONE` when the panel was narrow,
         // which contradicted `onMeasure`: the single-column branch reserves the
         // bottom band for the day list and then drew nothing in it, so a
         // 1280x800 frame showed a grid, a blank half-screen, and no agenda —
         // while the wall at the same width shows the grid and the list stacked.
-        agenda.visibility = View.VISIBLE
+        agenda.visibility = if (model.table == null) View.VISIBLE else View.GONE
         agenda.setModel(
             AgendaListView.Model(
                 rows = model.selectedDayEvents.take(24).map { occ ->
@@ -184,6 +213,7 @@ class WallPanelView(context: Context) : ViewGroup(context) {
     private fun cardHeaderH(): Float = dp(64f) * (model?.uiScale ?: 1f)
 
     private val gridRect = RectF()
+    private val tableRect = RectF()
     private val listRect = RectF()
     /** The child list's band: [listRect] minus the card's header. */
     private val agendaRect = RectF()
@@ -204,6 +234,25 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         val contentTop = margin + header + weekdayH
         val contentBottom = h - margin
         val contentH = (contentBottom - contentTop).coerceAtLeast(1f)
+
+        if (m.table != null) {
+            // A table takes the whole band: there is no agenda column because
+            // the grid is not pointing at a day, and there is no weekday strip
+            // because the columns are whatever the table's axis says.
+            tableRect.set(margin, margin + header, w - margin.toFloat(), contentBottom)
+            tableGrid.measure(
+                exactly(tableRect.width().toInt().coerceAtLeast(1)),
+                exactly(tableRect.height().toInt().coerceAtLeast(1)),
+            )
+            tableGrid.layout(
+                tableRect.left.toInt(), tableRect.top.toInt(),
+                tableRect.right.toInt(), tableRect.bottom.toInt(),
+            )
+            // Zero-size the calendar children so a stale measurement cannot draw.
+            grid.measure(exactly(0), exactly(0))
+            agenda.measure(exactly(0), exactly(0))
+            return
+        }
 
         if (m.twoPane) {
             val listW = listWidth(w)
@@ -270,6 +319,10 @@ class WallPanelView(context: Context) : ViewGroup(context) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         // Children were laid out in onMeasure; a ViewGroup still has to record
         // it, and doing it here keeps a re-layout without a re-measure correct.
+        tableGrid.layout(
+            tableRect.left.toInt(), tableRect.top.toInt(),
+            tableRect.right.toInt(), tableRect.bottom.toInt(),
+        )
         grid.layout(
             gridRect.left.toInt(), gridRect.top.toInt(),
             gridRect.right.toInt(), gridRect.bottom.toInt(),
@@ -286,6 +339,13 @@ class WallPanelView(context: Context) : ViewGroup(context) {
         val m = model ?: return
         val header = headerH(width)
         chrome.drawHeader(canvas, width, margin, header, m)
+        if (m.table != null) {
+            // No weekday strip in table mode: the columns are the table's axis,
+            // not the week, and drawing Mon..Sun over a meal plan's columns
+            // would label them wrongly.
+            super.dispatchDraw(canvas)
+            return
+        }
         chrome.drawWeekdays(canvas, margin + header, weekdayH, m, gridRect)
         // The card is drawn in both layouts: wide panels put it beside the grid,
         // narrow ones below it, exactly as the wall does. The two-pane case used
@@ -325,6 +385,15 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             controls[Region.PREV]!!.contains(x, y) -> { listener?.onPrevMonth(); return true }
             controls[Region.NEXT]!!.contains(x, y) -> { listener?.onNextMonth(); return true }
             controls[Region.TODAY]!!.contains(x, y) -> { listener?.onToday(); return true }
+        }
+
+        if (m.table != null) {
+            if (!tableRect.contains(x, y)) return true
+            return tableGrid.dispatchTouchEvent(
+                MotionEvent.obtain(event).apply {
+                    setLocation(x - tableRect.left, y - tableRect.top)
+                }
+            )
         }
 
         // Then the children, through their real hit-testing.
@@ -432,7 +501,20 @@ class WallPanelView(context: Context) : ViewGroup(context) {
 
             // Right: prev / next / today, hit-testable. Laid out before the
             // title because the title has to fit in what is left.
+            //
+            // In table mode they are not drawn at all. A table has no months to
+            // page and no "today" to jump to, and the touch handler already
+            // ignores them there — drawing controls that do nothing would be a
+            // promise the frame cannot keep.
             val controls = controlRects(width, margin, headerH, m)
+            if (m.table != null) {
+                bold.color = palette.text
+                bold.textSize = dp(20f) * fontScale
+                val tableTitle = m.table.table.title
+                val w = bold.measureText(tableTitle)
+                canvas.drawText(tableTitle, width / 2f - w / 2f, cy + dp(7f), bold)
+                return
+            }
             stroke.color = palette.text
             stroke.strokeWidth = dp(2f)
             for (region in listOf(Region.PREV, Region.NEXT)) {
@@ -469,7 +551,10 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             // blocks leave (one row) or moved to its own row (two rows).
             bold.color = palette.text
             bold.textSize = dp(20f) * fontScale
-            val title = m.month.month.atDay(1).format(
+            // In table mode the title is the table's own. It is the one piece
+            // of chrome that survives the switch, because a bare grid with no
+            // name does not say what it is.
+            val title = m.table?.table?.title ?: m.month.month.atDay(1).format(
                 DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
             )
             val titleW = bold.measureText(title)

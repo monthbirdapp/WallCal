@@ -271,6 +271,137 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("sleep_brightness", level.toString()) }
     }
 
+    // ---- tables -------------------------------------------------------------
+
+    /**
+     * The tables this wall holds, in menu order.
+     *
+     * Kept as state rather than a suspend call at the call site because the
+     * table screen needs to react to an edit made *by someone else* — a
+     * controller writing a cell bumps the revision, and the wall's own write
+     * comes back through the same path. One flow means the wall and a paired
+     * phone cannot disagree about what is in a cell.
+     */
+    private val _tables = MutableStateFlow<List<com.monthbird.app.table.Table>>(emptyList())
+    val tables: StateFlow<List<com.monthbird.app.table.Table>> = _tables.asStateFlow()
+
+    private val tableStore = com.monthbird.app.lan.AndroidTableStore.get(app)
+
+    init {
+        viewModelScope.launch { reloadTables() }
+        // A paired phone writes cells through the same database but a different
+        // call path, so the wall learns about it here rather than by polling.
+        // Without this a controller's edit was acknowledged, bumped the
+        // revision, persisted — and the wall kept showing the old table.
+        viewModelScope.launch {
+            tableStore.changes.collect { reloadTables() }
+        }
+    }
+
+    /** Which table the wall shows; blank means "the first one", see the catalog. */
+    val tableId: StateFlow<String> = settings.settingsFlow
+        .map { it["table_id"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /**
+     * The table actually on the wall.
+     *
+     * Falls back to the first table in menu order when the stored id is blank or
+     * names a table that has been deleted — so switching to table mode always
+     * shows something, and deleting the table being shown lands on the next one
+     * instead of a blank panel.
+     */
+    val currentTable: StateFlow<com.monthbird.app.table.Table?> = combine(
+        _tables, tableId,
+    ) { all, id ->
+        all.firstOrNull { it.id == id } ?: all.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun reloadTables() {
+        _tables.value = tableStore.tables()
+    }
+
+    /** Makes [id] the wall's current table; a blank id returns to menu order. */
+    fun selectTable(id: String) {
+        viewModelScope.launch { settings.setSetting("table_id", id) }
+    }
+
+    /**
+     * Writes one cell and refreshes.
+     *
+     * Single-cell rather than table-level on purpose: this is the write behind
+     * tapping a wall cell, and it is also the write a paired controller makes.
+     * Rewriting the table would make a two-character edit as expensive as a
+     * restore, and would overwrite a concurrent edit to a different cell.
+     */
+    fun writeCell(tableId: String, row: Int, col: Int, text: String, colorIndex: Int) {
+        viewModelScope.launch {
+            tableStore.writeCell(tableId, row, col, text, colorIndex)
+            reloadTables()
+            // A table edit moves the revision (unlike a day selection), so a
+            // cached /render frame is invalidated and a remote screen refetches.
+            com.monthbird.app.ui.WallSnapshot.notifyRemoteChange()
+        }
+    }
+
+    /** Creates a table of [kind] with a unique id and shows it. */
+    fun createTable(kind: com.monthbird.app.table.Kind) {
+        viewModelScope.launch {
+            val base = kind.id
+            val existing = _tables.value.map { it.id }.toSet()
+            var n = 1
+            var id = base
+            while (id in existing) { n++; id = "${base}_$n" }
+            val table = com.monthbird.app.table.Table(
+                id = id,
+                title = kind.defaultTitle,
+                rowAxis = kind.rowAxis,
+                colAxis = kind.colAxis,
+                cells = emptyMap(),
+                kind = kind,
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+            )
+            tableStore.upsert(table)
+            reloadTables()
+            settings.setSetting("table_id", id)
+        }
+    }
+
+    fun renameTable(id: String, title: String) {
+        viewModelScope.launch {
+            val t = _tables.value.firstOrNull { it.id == id } ?: return@launch
+            tableStore.upsert(t.copy(title = title, updatedAt = System.currentTimeMillis()))
+            reloadTables()
+        }
+    }
+
+    /**
+     * Resizes a table, dropping the cells outside the new shape.
+     *
+     * The shape is stored rather than derived because "add an empty row" has no
+     * cell to carry it — see [com.monthbird.app.table.Table.rowCount].
+     */
+    fun resizeTable(id: String, rows: Int, cols: Int) {
+        viewModelScope.launch {
+            val t = _tables.value.firstOrNull { it.id == id } ?: return@launch
+            tableStore.upsert(t.resized(rows, cols))
+            reloadTables()
+            com.monthbird.app.ui.WallSnapshot.notifyRemoteChange()
+        }
+    }
+
+    fun deleteTable(id: String) {
+        viewModelScope.launch {
+            tableStore.delete(id)
+            reloadTables()
+            // If the wall was showing the table that just went away, fall back
+            // to menu order. currentTable already resolves a blank id that way,
+            // so this only has to clear the stale name.
+            if (tableId.value == id) settings.setSetting("table_id", "")
+        }
+    }
+
     val weatherCity: StateFlow<String> = settings.weatherCityFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 

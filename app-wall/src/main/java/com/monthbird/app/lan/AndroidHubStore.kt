@@ -126,6 +126,23 @@ class AndroidHubStore(
     // ---- message board ------------------------------------------------------
     override suspend fun addMessage(text: String, at: Long) = settings.addMessage(text, at)
 
+    // ---- tables -------------------------------------------------------------
+    // The wall is a hub and owns its tables like a headless host does; only the
+    // storage differs (SQLite here, a file per table there).
+    private val tables = AndroidTableStore.get(context)
+
+    override suspend fun tables() = tables.tables()
+    override suspend fun table(id: String) = tables.table(id)
+    override suspend fun upsertTable(table: com.monthbird.app.table.Table) = tables.upsert(table)
+    override suspend fun deleteTable(id: String) = tables.delete(id)
+    override suspend fun writeTableCell(
+        tableId: String,
+        row: Int,
+        col: Int,
+        text: String,
+        colorIndex: Int,
+    ) = tables.writeCell(tableId, row, col, text, colorIndex)
+
     // ---- identity for sealing ----------------------------------------------
     override suspend fun identity(): com.monthbird.app.crypto.DeviceIdentity = settings.identity()
 }

@@ -116,6 +116,21 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
                             twoPane = twoPane,
                             fontScale = snapshot.model.fontScale,
                             uiScale = snapshot.model.uiScale,
+                            // Set only in table mode: the frame is then the
+                            // table and nothing else.
+                            table = snapshot.table?.let { t ->
+                                com.monthbird.app.ui.TableGridView.Model(
+                                    table = t,
+                                    todayCol = com.monthbird.app.ui.tableNowCol(t),
+                                    todayRow = com.monthbird.app.ui.tableNowRow(t),
+                                    fontScale = snapshot.model.fontScale,
+                                    uiScale = snapshot.model.uiScale,
+                                    emptyText = context.getString(
+                                        com.monthbird.app.R.string.table_empty
+                                    ),
+                                    editable = false,
+                                )
+                            },
                         )
                     )
                 }
@@ -166,7 +181,11 @@ class AndroidFrameRenderer(private val context: Context) : FrameRenderer {
         failure?.let { return FrameOutcome.Failed(it) }
         val out = bytes
             ?: return FrameOutcome.Failed(RenderFailure.Unavailable("no frame produced"))
-        val scene = MonthModelBuilder.contentKey(snapshot.model)
+        // Through WallSnapshot, not the month builder: in table mode the frame
+        // identity is the table's, and a month-derived scene would tell a client
+        // that editing Tuesday changed nothing — so its /tap would be accepted
+        // against a frame it is not looking at.
+        val scene = WallSnapshot.contentKey()
         return FrameOutcome.Ok(
             RenderedFrame(
                 bytes = out,

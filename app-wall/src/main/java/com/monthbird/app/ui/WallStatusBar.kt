@@ -137,6 +137,7 @@ fun WallStatusBar(
                 ViewMode.MONTH to R.string.view_month,
                 ViewMode.WEEK to R.string.view_week,
                 ViewMode.TIMELINE to R.string.view_timeline,
+                ViewMode.TABLE to R.string.view_table,
             ).forEach { (mode, labelRes) ->
                 val active = mode == viewMode
                 Box(

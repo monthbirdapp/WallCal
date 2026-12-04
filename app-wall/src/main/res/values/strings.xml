@@ -388,4 +388,34 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="preview_wall_cd">Show the wall screen</string>
     <string name="preview_hint">This frame comes from the wall itself. Tap a day to select it there.</string>
     <string name="preview_failed">Could not fetch the wall frame</string>
+
+    <!-- Tables: timetables, meal plans, chore charts. A table cell is the
+         record itself, so the copy talks about editing a cell, not about an
+         event behind it. -->
+    <string name="view_table">Table</string>
+    <string name="table_empty">No cells yet - tap one to type</string>
+    <string name="table_new">New table</string>
+    <string name="table_kind_timetable">Timetable</string>
+    <string name="table_kind_meal">Meal plan</string>
+    <string name="table_kind_chore">Chore chart</string>
+    <string name="table_kind_custom">Blank table</string>
+    <string name="table_edit_title">Cell</string>
+    <string name="table_edit_hint">Text for this cell</string>
+    <string name="table_clear_cell">Clear cell</string>
+    <string name="table_color">Colour</string>
+    <string name="table_color_default">Default</string>
+    <string name="table_add_row">Add row</string>
+    <string name="table_remove_row">Remove row</string>
+    <string name="table_add_col">Add column</string>
+    <string name="table_remove_col">Remove column</string>
+    <string name="table_rename">Rename table</string>
+    <string name="table_delete">Delete table</string>
+    <string name="table_delete_body">The table and everything in it will be removed from this wall.</string>
+    <string name="table_shrink_warning">This drops the cells outside the new size.</string>
+    <string name="table_none">No tables yet</string>
+    <string name="table_none_body">A timetable, a weekly menu or a chore chart. Each one is a grid you fill in directly.</string>
+    <string name="table_pick">Show</string>
+    <string name="table_shared_note">Paired phones see and edit the same cells.</string>
+    <string name="table_title_hint">Table name</string>
+    <string name="table_save">Save</string>
 </resources>

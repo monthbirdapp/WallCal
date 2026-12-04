@@ -120,7 +120,7 @@ object SettingsCatalog {
         // ---- wall behaviour -------------------------------------------------
         Def("keep_screen_on", BOOL, "true"),
         Def("brightness", INT, "100", range = 1..100),
-        Def("view_mode", ENUM, "month", allowed = setOf("month", "week", "timeline")),
+        Def("view_mode", ENUM, "month", allowed = setOf("month", "week", "timeline", "table")),
         Def("skin", ENUM, "classic", allowed = SKINS),
         Def("reminders", BOOL, "true"),
         Def("screensaver", BOOL, "false"),
@@ -150,6 +150,18 @@ object SettingsCatalog {
         Def("week_start", ENUM, "", scope = Scope.DISPLAY, allowed = WEEK_START),
         Def("temp_unit", ENUM, "C", scope = Scope.DISPLAY, allowed = setOf("C", "F")),
         Def("motion", ENUM, "", scope = Scope.DISPLAY, allowed = MOTION),
+        // Which table the wall shows when view_mode is "table". A blank id is
+        // not an error: it means "the first table in menu order", so switching
+        // the mode alone always shows something. The character set matches what
+        // the table routes accept, because the id becomes a filename on the
+        // headless host.
+        Def(
+            "table_id", STR, "", scope = Scope.DISPLAY,
+            check = { raw ->
+                raw.isEmpty() || (raw.length <= 64 &&
+                    raw.all { it.isLetterOrDigit() || it == '_' || it == '-' })
+            },
+        ),
         // Four values in one record ("l,t,r,b"): they describe one rectangle and
         // a half-applied set would move content twice. Packed records are the
         // reason [check] exists.

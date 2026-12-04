@@ -21,5 +21,6 @@ fun Context.openHubDatabase(): HubDatabase =
         .setDriver(AndroidSQLiteDriver())
         .setQueryCoroutineContext(kotlinx.coroutines.Dispatchers.IO)
         .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+        .addMigrations(*HubMigrations.ALL)
         .addCallback(HubDatabase.Pragmas)
         .build()

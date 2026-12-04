@@ -12,6 +12,7 @@ local.properties
 
 # Gradle
 .gradle/
+.kotlin/
 
 # Misc
 .DS_Store

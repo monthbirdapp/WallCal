@@ -19,6 +19,7 @@ fun openHubDatabase(path: File): HubDatabase {
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
         .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+        .addMigrations(*HubMigrations.ALL)
         .addCallback(HubDatabase.Pragmas)
         .build()
 }

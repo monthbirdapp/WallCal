@@ -364,6 +364,9 @@ message DisplayState {
   int32 edge_top = 12;
   int32 edge_right = 13;
   int32 edge_bottom = 14;
+  // Which table VIEW_MODE_TABLE shows. Empty means the first in menu order, so
+  // a wall that has tables is never blank merely because nobody picked one.
+  string table_id = 15;
 }
 
 enum ViewMode {
@@ -371,6 +374,15 @@ enum ViewMode {
   VIEW_MODE_MONTH = 1;
   VIEW_MODE_WEEK = 2;
   VIEW_MODE_TIMELINE = 3;
+  /**
+   * A table (timetable, meal plan, chore chart) instead of the calendar.
+   *
+   * Not a fourth projection of the same events: a table is content, and when
+   * this mode is on the wall shows a stored grid rather than the month. Which
+   * table is shown is `DesiredDisplay.table_id`; an unknown or empty id means
+   * "the first table in menu order", so a controller may switch the mode alone.
+   */
+  VIEW_MODE_TABLE = 4;
 }
 
 enum ScreensaverMode {
@@ -580,6 +592,8 @@ message DesiredDisplay {
   optional int32 edge_top = 10;
   optional int32 edge_right = 11;
   optional int32 edge_bottom = 12;
+  // Which table the view shows when view_mode is VIEW_MODE_TABLE.
+  optional string table_id = 13;
 }
 
 message SettingsWrite {
@@ -641,6 +655,77 @@ message TapResponse {
   // False when the tap changed nothing (a blank area, a pressed-but-same day).
   // Clients use it to skip a panel refresh, which on e-ink costs seconds.
   bool changed = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Tables
+// ---------------------------------------------------------------------------
+// A table is content, not a projection: a timetable cell holds "高数" and there
+// is no event behind it. The cell is the record, which is why the write below is
+// a single cell and why an empty cell is a delete.
+
+message TableCell {
+  int32 row = 1;
+  int32 col = 2;
+  string text = 3;
+  // Palette index, -1 for the default ink. Shared with feed colours so a member
+  // colour picked here matches the one on the calendar.
+  int32 color_index = 4;
+}
+
+message TableView {
+  string id = 1;
+  string title = 2;
+  // Axis ids, e.g. "period" / "weekday". A controller renders the labels from
+  // these rather than being sent every header string.
+  string row_axis = 3;
+  string col_axis = 4;
+  // "timetable" | "meal" | "chore" | "custom". A preset for axes and title only;
+  // it changes nothing about storage.
+  string kind = 5;
+  int32 rows = 6;
+  int32 cols = 7;
+  // Sparse: an absent cell is empty.
+  repeated TableCell cells = 8;
+}
+
+message TableListResponse {
+  repeated TableView tables = 1;
+  // Which table the wall is showing, if any. A controller can then offer "edit
+  // what is on screen" without a second request.
+  string current_id = 2;
+}
+
+// Create or reshape. Cells are not carried here: a table is created empty and
+// filled one cell at a time, which is how it is edited too.
+message TableWrite {
+  WriteContext context = 1;
+  string id = 2;
+  string title = 3;
+  string row_axis = 4;
+  string col_axis = 5;
+  string kind = 6;
+  // Set to delete the whole table.
+  bool remove = 7;
+  /**
+   * New shape, when the caller is resizing.
+   *
+   * Absent (0) keeps the table's own shape. Present shrinks or grows it, and a
+   * shrink drops the cells outside the new bounds: a cell the grid cannot show
+   * is a cell nobody can see to delete.
+   */
+  int32 rows = 8;
+  int32 cols = 9;
+}
+
+// The write behind tap-to-edit.
+message TableCellWrite {
+  WriteContext context = 1;
+  string table_id = 2;
+  int32 row = 3;
+  int32 col = 4;
+  string text = 5;
+  int32 color_index = 6;
 }
 
 // ---------------------------------------------------------------------------

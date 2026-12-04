@@ -12,7 +12,17 @@ import kotlinx.coroutines.flow.Flow
 
 /** Wall display view mode; every value here is also settable over the LAN protocol. */
 enum class ViewMode {
-    MONTH, WEEK, TIMELINE;
+    MONTH, WEEK, TIMELINE,
+    /**
+     * A stored table instead of the calendar.
+     *
+     * The first three are projections of the same event set onto different time
+     * axes; TABLE is not. It shows data the household typed into cells, so it
+     * exists in a mode list whose other members are "the same events, drawn
+     * differently" — the group is "what fills the wall", not "how the month is
+     * drawn".
+     */
+    TABLE;
 
     companion object {
         fun from(raw: String?): ViewMode =
@@ -145,6 +155,37 @@ interface HubStore {
 
     // ---- message board ------------------------------------------------------
     suspend fun addMessage(text: String, at: Long)
+
+    // ---- tables -------------------------------------------------------------
+    /**
+     * Tables the wall shows, in menu order, without their cells.
+     *
+     * A separate call from [table] because the menu needs names and nothing
+     * else, and loading every cell of every table to draw a list of six titles
+     * is the kind of thing that is invisible until a household has a big one.
+     */
+    suspend fun tables(): List<com.monthbird.app.table.Table>
+
+    /** One table with its cells, or null when it does not exist. */
+    suspend fun table(id: String): com.monthbird.app.table.Table?
+
+    suspend fun upsertTable(table: com.monthbird.app.table.Table)
+
+    suspend fun deleteTable(id: String)
+
+    /**
+     * Writes one cell, or clears it when [text] is empty and [colorIndex] < 0.
+     *
+     * Single-cell on purpose: this is the write behind a tap-to-edit gesture,
+     * and it must not rewrite the table.
+     */
+    suspend fun writeTableCell(
+        tableId: String,
+        row: Int,
+        col: Int,
+        text: String,
+        colorIndex: Int,
+    )
 }
 
 /**

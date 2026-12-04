@@ -388,4 +388,31 @@ NanoHTTPD - BSD 3-Clause
     <string name="preview_wall_cd">显示墙自己的屏幕</string>
     <string name="preview_hint">这是墙自己绘制并回传的画面。点一下即可在墙上选中对应日期。</string>
     <string name="preview_failed">无法获取墙上的画面</string>
+
+    <string name="view_table">表格</string>
+    <string name="table_empty">还没有内容，点格子输入</string>
+    <string name="table_new">新建表格</string>
+    <string name="table_kind_timetable">课程表</string>
+    <string name="table_kind_meal">每周食谱</string>
+    <string name="table_kind_chore">家务表</string>
+    <string name="table_kind_custom">空白表格</string>
+    <string name="table_edit_title">格子</string>
+    <string name="table_edit_hint">这一格的内容</string>
+    <string name="table_clear_cell">清空这一格</string>
+    <string name="table_color">颜色</string>
+    <string name="table_color_default">默认</string>
+    <string name="table_add_row">加一行</string>
+    <string name="table_remove_row">减一行</string>
+    <string name="table_add_col">加一列</string>
+    <string name="table_remove_col">减一列</string>
+    <string name="table_rename">表格改名</string>
+    <string name="table_delete">删除表格</string>
+    <string name="table_delete_body">表格和里面的内容都会从这台墙上移除。</string>
+    <string name="table_shrink_warning">缩小会丢弃超出范围的格子。</string>
+    <string name="table_none">还没有表格</string>
+    <string name="table_none_body">课程表、每周食谱、家务表，每个都是一张直接填写格子的表。</string>
+    <string name="table_pick">当前显示</string>
+    <string name="table_shared_note">已配对的手机看到和编辑的是同一批格子。</string>
+    <string name="table_title_hint">表格名称</string>
+    <string name="table_save">保存</string>
 </resources>

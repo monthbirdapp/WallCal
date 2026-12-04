@@ -421,6 +421,25 @@ class FileHubStore(private val dir: File) : HubStore {
         while (arr.length() > 20) arr.remove(0)
         persist()
     }
+
+    // ---- tables -------------------------------------------------------------
+    // A file per table rather than state in this document: a cell edit is the
+    // write behind tap-to-edit, and it must not rewrite every table a
+    // household owns. See TableFileStore.
+    private val tableStore = TableFileStore(dir)
+
+    override suspend fun tables() = tableStore.tables()
+    override suspend fun table(id: String) = tableStore.table(id)
+    override suspend fun upsertTable(table: com.monthbird.app.table.Table) =
+        tableStore.upsert(table)
+    override suspend fun deleteTable(id: String) = tableStore.delete(id)
+    override suspend fun writeTableCell(
+        tableId: String,
+        row: Int,
+        col: Int,
+        text: String,
+        colorIndex: Int,
+    ) = tableStore.writeCell(tableId, row, col, text, colorIndex)
 }
 
 /** A headless host has no ICS fetcher yet; feeds stay empty until it gains one. */

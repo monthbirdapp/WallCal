@@ -2201,6 +2201,144 @@
         "manual: sound on -> 4 taps produce audio frames; sound off -> 0 frames (RK3326, dumpsys media.audio_flinger)",
         "manual: RK3326 has no vibrator -> switch disabled with 该设备没有振动马达"
       ]
+    },
+    {
+      "id": "table_grid",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "挂墙表格",
+        "en": "Table on the wall"
+      },
+      "desc": {
+        "zh": "课程表、每周食谱、家务表等直接在墙上按格子查看。表格与日历的根本差别是：日历是事件在时间轴上的投影，点格子是去查事件；表格的格子本身就是内容，点格子就是编辑这一格。今天所在列（或当前餐次/节次所在行）有底色高亮。",
+        "en": "Timetables, weekly meal plans and chore charts shown as a grid on the wall. The difference from a calendar is structural: a calendar is a projection of events onto a time axis, so tapping a cell asks about something else; a table cell IS the content, so tapping it edits that cell. Today's column (or the current meal/period row) is highlighted."
+      },
+      "code": [
+        "ui/TableGridView.kt",
+        "ui/TableScreen.kt",
+        "core/src/main/kotlin/com/monthbird/app/table/Table.kt",
+        "hub/src/commonMain/kotlin/com/monthbird/app/hub/render/TableLayout.kt"
+      ],
+      "protocol": [
+        "table_id",
+        "view_mode"
+      ],
+      "strings": [
+        "view_table",
+        "table_empty"
+      ],
+      "acceptance": [
+        "A cell edit writes only that cell: other cells in the table are unchanged.",
+        "Emptying a cell removes the row rather than leaving an empty one, so the grid does not grow forever.",
+        "Today's column is highlighted for a weekday axis; the current meal row for a meal axis.",
+        "The grid geometry comes from TableLayout, so /render and the wall resolve the same rect for the same cell.",
+        "A table taller than the view scrolls; a shorter one is centred."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/table/TableTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/render/TableLayoutTest.kt",
+        "manual: open table mode on a seeded timetable"
+      ]
+    },
+    {
+      "id": "table_edit",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "格子直接编辑",
+        "en": "Edit cells in place"
+      },
+      "desc": {
+        "zh": "点任意格子输入内容并选颜色；行列可增减，缩小表格会丢弃超出范围的格子（画不出来的格子等于用户看不见、删不掉的格子）。新建表格时可选课程表、食谱、家务表或空白表。",
+        "en": "Tap any cell to type its text and pick a colour; rows and columns can be added or removed, and shrinking drops the cells outside the new shape (a cell the grid cannot show is a cell nobody can see to delete). New tables start from a timetable, meal plan, chore chart or blank preset."
+      },
+      "code": [
+        "ui/TableScreen.kt",
+        "ui/TableGridView.kt"
+      ],
+      "protocol": [],
+      "strings": [
+        "table_new",
+        "table_add_row",
+        "table_remove_row",
+        "table_add_col",
+        "table_remove_col",
+        "table_clear_cell"
+      ],
+      "acceptance": [
+        "Tapping a cell opens an editor labelled with that cell's row and column names.",
+        "Clearing a cell's text and colour removes it.",
+        "Adding a row to a table with no cells still extends the grid.",
+        "Shrinking a table drops the cells outside the new bounds.",
+        "Deleting the table being shown falls back to the next table rather than a blank panel."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/table/TableTest.kt",
+        "manual: add a row, type in it, shrink"
+      ]
+    },
+    {
+      "id": "table_protocol",
+      "surface": "hub",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "表格 LAN 协议",
+        "en": "Table LAN protocol"
+      },
+      "desc": {
+        "zh": "GET /tables 列出表格，POST /tables 建表/改名/改尺寸/删除，POST /tables/cell 写一格。写一格只写一格：这是墙上点格编辑背后的写操作，也是两台控制器同时编辑不同格子时不会互相覆盖的原因。格子写入会推进 revision，因为它确实改变了画面。",
+        "en": "GET /tables lists tables; POST /tables creates, renames, resizes or deletes; POST /tables/cell writes one cell. The write is per-cell because that is the write behind tap-to-edit and because two controllers editing different cells must not overwrite each other. A cell write bumps the revision, because it really does change what is on screen."
+      },
+      "code": [
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/TableRoutes.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/LanRouter.kt",
+        "hub/src/jvmMain/kotlin/com/monthbird/app/hub/host/TableFileStore.kt"
+      ],
+      "protocol": [
+        "tables",
+        "tables/cell",
+        "table_id"
+      ],
+      "strings": [],
+      "acceptance": [
+        "A cell write bumps the revision, so a cached /render frame is invalidated.",
+        "An unknown table id with no title/kind is refused rather than silently created.",
+        "A table id is constrained to letters, digits, - and _ because it becomes a filename on the headless host.",
+        "Row/col are bounded and cell text is length-limited before it reaches storage.",
+        "A remote tap while the wall shows a table is refused with a reason, not silently dropped."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "remote"
+          ]
+        }
+      },
+      "tests": [
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/db/TableDaoTest.kt",
+        "manual: POST /tables/cell and see the wall repaint"
+      ]
     }
   ]
 }

@@ -160,11 +160,13 @@ object WireMap {
         ViewMode.MONTH -> HubApi.ViewMode.VIEW_MODE_MONTH
         ViewMode.WEEK -> HubApi.ViewMode.VIEW_MODE_WEEK
         ViewMode.TIMELINE -> HubApi.ViewMode.VIEW_MODE_TIMELINE
+        ViewMode.TABLE -> HubApi.ViewMode.VIEW_MODE_TABLE
     }
 
     fun viewMode(mode: HubApi.ViewMode): ViewMode = when (mode) {
         HubApi.ViewMode.VIEW_MODE_WEEK -> ViewMode.WEEK
         HubApi.ViewMode.VIEW_MODE_TIMELINE -> ViewMode.TIMELINE
+        HubApi.ViewMode.VIEW_MODE_TABLE -> ViewMode.TABLE
         else -> ViewMode.MONTH
     }
 
@@ -178,6 +180,7 @@ object WireMap {
     fun viewModeName(mode: HubApi.ViewMode): String = when (mode) {
         HubApi.ViewMode.VIEW_MODE_WEEK -> "week"
         HubApi.ViewMode.VIEW_MODE_TIMELINE -> "timeline"
+        HubApi.ViewMode.VIEW_MODE_TABLE -> "table"
         else -> "month"
     }
 

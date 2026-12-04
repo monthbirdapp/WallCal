@@ -43,11 +43,25 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
         // that could see the frame must be able to page it, even before the wall
         // has composed a real grid.
         val snapshot = WallSnapshot.forRendering()
-        val current = MonthModelBuilder.contentKey(snapshot.model)
+        // Through the snapshot, not the month builder: in table mode the frame
+        // identity is the table's. Comparing against a month-derived key made
+        // every tap on a table frame look stale, so a remote panel was told
+        // "someone else changed the screen" when nobody had.
+        val current = WallSnapshot.contentKey()
 
         // The frame the client measured against must be the frame on screen.
         // Without this a slow packet lands on whatever now occupies that pixel.
         if (sceneGen != current) return TapOutcome.Stale(current)
+
+        // In table mode a tap on a cell cannot do what a tap on the wall does.
+        // On the wall it opens a text editor; here there is no dialog to type
+        // into. Refusing says so, where acknowledging and changing nothing would
+        // leave a client believing the cell was edited.
+        if (snapshot.table != null) {
+            return TapOutcome.BadRequest(
+                "the wall is showing a table; edit a cell with POST /tables/cell"
+            )
+        }
 
         var outcome: TapOutcome? = null
         val latch = CountDownLatch(1)
@@ -140,8 +154,7 @@ class AndroidTouchInjector(private val context: Context) : TouchInjector {
      * remote-selection override this tap just applied. Computing it independently
      * is how the reply and the follow-up frame drift apart.
      */
-    private fun currentSceneGenAfter(day: Int): String? =
-        MonthModelBuilder.contentKey(WallSnapshot.forRendering().model)
+    private fun currentSceneGenAfter(day: Int): String? = WallSnapshot.contentKey()
 
     private companion object {
         /** `Model.selectedDay` uses -1 for "nothing selected in this month". */

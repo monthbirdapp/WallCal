@@ -13,10 +13,16 @@ import androidx.sqlite.SQLiteConnection
  * entities, DAOs and migrations. Only the driver and the file location differ;
  * see [openHubDatabase] in the `androidMain` and `jvmMain` source sets.
  */
-@Database(entities = [LocalEventEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [LocalEventEntity::class, TableMetaEntity::class, TableCellEntity::class],
+    version = 2,
+    exportSchema = true,
+)
 abstract class HubDatabase : RoomDatabase() {
 
     abstract fun localEvents(): LocalEventDao
+
+    abstract fun tables(): TableDao
 
     /**
      * WAL (set by both hosts) plus `synchronous=NORMAL` keeps a one-row commit

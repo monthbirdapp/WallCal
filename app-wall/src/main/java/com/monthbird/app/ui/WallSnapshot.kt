@@ -52,6 +52,15 @@ object WallSnapshot {
         val weekStart: java.time.LocalDate = java.time.LocalDate.now(),
         val prefs: com.monthbird.app.data.DisplayPrefs =
             com.monthbird.app.data.DisplayPrefs.DEFAULT,
+        /**
+         * The table on the wall, when the wall is in table mode.
+         *
+         * Carried as a whole value, cells included, because a remote panel draws
+         * it: re-reading the database per frame would make a render a side
+         * effectful operation, and the wall has already resolved which table it
+         * is showing (including the "first in menu order" fallback).
+         */
+        val table: com.monthbird.app.table.Table? = null,
     ) {
         /**
          * Events of the day this snapshot highlights.
@@ -115,16 +124,17 @@ object WallSnapshot {
         today: java.time.LocalDate = java.time.LocalDate.now(),
         weekStart: java.time.LocalDate = java.time.LocalDate.now(),
         prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
+        table: com.monthbird.app.table.Table? = null,
     ) {
         // A fresh composition supersedes any remote selection: the wall is now
         // showing what the user did, and a stale remote override would fight it.
         remoteSelection = null
-        current = Snapshot(model, palette, panelSize, monthEvents, today, weekStart, prefs)
+        current = Snapshot(model, palette, panelSize, monthEvents, today, weekStart, prefs, table)
         // Tell `/stream` subscribers. Published from here rather than from the
         // composable so *every* path that changes the wall — a swipe, a day tap,
         // a settings change, a sync — reaches a remote screen, including ones
         // added later.
-        listener?.invoke(MonthModelBuilder.contentKey(model))
+        listener?.invoke(frameKey())
     }
 
     /**
@@ -166,9 +176,21 @@ object WallSnapshot {
         return base.copy(model = base.model.copy(selectedDay = day))
     }
 
-    /** Cheap identity for the render cache; never null, see [forRendering]. */
-    fun contentKey(): String =
-        MonthModelBuilder.contentKey(forRendering().model)
+    /**
+     * Cheap identity for the render cache; never null, see [forRendering].
+     *
+     * In table mode the identity is the table's content key, *not* the month's:
+     * a household typing into Tuesday changes what the wall shows without the
+     * month model moving at all, so a month-derived key would serve a stale
+     * cached frame for every cell edit.
+     */
+    fun contentKey(): String = frameKey()
+
+    private fun frameKey(): String {
+        val s = forRendering()
+        val table = s.table ?: return MonthModelBuilder.contentKey(s.model)
+        return "table|" + table.contentKey()
+    }
 
     private fun emptyMonth(): Snapshot {
         val prefs = com.monthbird.app.data.DisplayPrefs.DEFAULT

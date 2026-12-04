@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -127,13 +128,59 @@ fun CalendarScreen(
             Spacer(Modifier.height(Spacing.s))
         }
 
-        if (feeds.isEmpty() && localEvents.isEmpty()) {
+        // A table needs no subscription and no local event: it is content the
+        // household types in. Showing the setup card over it would tell a user
+        // with a filled-in timetable that they have not set anything up.
+        // Read the palette once, in composable scope: the two publication
+        // paths below run inside lambdas, where a composable call is illegal.
+        val framePalette = com.monthbird.app.ui.theme.gridPaletteOf(
+            com.monthbird.app.ui.theme.LocalAppPalette.current
+        )
+        val hasTable = viewMode == ViewMode.TABLE
+        if (!hasTable && feeds.isEmpty() && localEvents.isEmpty()) {
             // Nothing to show: offer the next step instead of an empty grid.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 SetupCard(onOpenSettings)
             }
+            // No grid composes on this path, so the published snapshot would keep
+            // describing whatever was on screen before — a table, a month the
+            // user left. Clearing the table field is what makes a remote frame
+            // show the setup state rather than a stale grid.
+            LaunchedEffect(Unit) {
+                WallSnapshot.publish(
+                    model = WallSnapshot.forRendering().model,
+                    palette = framePalette,
+                    table = null,
+                )
+            }
             return@Column
         }
+
+        if (hasTable) {
+            // A table is not a projection of the month, so the month header —
+            // title, paging arrows, "today" — is not drawn at all. Paging months
+            // means nothing for content that has no dates, and a header above a
+            // timetable would promise that it does.
+            TableScreen(
+                vm = vm,
+                modifier = Modifier.weight(1f),
+                // One publisher, owned here: the screen that draws the table
+                // reports what it drew, and this composable puts it in the
+                // snapshot. Publishing from the table screen itself left a
+                // stale table behind after switching back to the month.
+                onPublish = { t ->
+                    WallSnapshot.publish(
+                        model = WallSnapshot.forRendering().model,
+                        palette = framePalette,
+                        table = t,
+                    )
+                },
+            )
+            return@Column
+        }
+
+        // Any month/week/timeline path republishes without a table, which is
+        // what clears one that was showing before the switch.
 
         MonthHeader(
             month = month,

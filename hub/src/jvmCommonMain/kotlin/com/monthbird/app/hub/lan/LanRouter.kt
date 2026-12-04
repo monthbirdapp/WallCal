@@ -25,6 +25,7 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val hub = HubRoutes(ctx)
     private val render = RenderRoutes(ctx, ctx.renderer)
     private val taps = TapRoutes(ctx, ctx.touch)
+    private val tables = TableRoutes(ctx)
 
     /**
      * Dispatches one request.
@@ -112,6 +113,13 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
             // A remote screen's touch, replayed on the wall's own view tree.
             method == "POST" && path == "/tap" ->
                 decode(body, HubApi.TapRequest.getDefaultInstance()) { taps.tap(it) }
+            // Tables: content, not a projection. Read is a viewer capability
+            // (it is on the wall); writing is an editor's.
+            method == "GET" && path == "/tables" -> tables.list()
+            method == "POST" && path == "/tables" ->
+                decode(body, HubApi.TableWrite.getDefaultInstance()) { tables.write(it) }
+            method == "POST" && path == "/tables/cell" ->
+                decode(body, HubApi.TableCellWrite.getDefaultInstance()) { tables.writeCell(it) }
             else -> Wire.error(
                 LanResponse.NOT_FOUND,
                 "unknown route",

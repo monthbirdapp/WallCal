@@ -346,6 +346,7 @@
     <string name="selfcheck_none">none</string>
     <string name="selfcheck_notifications">Notifications</string>
     <string name="selfcheck_exact_alarm">Exact alarms</string>
+    <string name="selfcheck_fullscreen_intent">Reminders can take the screen</string>
     <string name="selfcheck_free_space">Free storage</string>
     <string name="selfcheck_free_space_value">%1$d MB free of %2$d MB</string>
     <string name="selfcheck_heap">Heap</string>

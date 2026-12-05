@@ -6,6 +6,17 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!--
+      Lets a reminder's notification bring the wall to the front even when the
+      process was killed and the panel is dark. Without it the alert is only
+      in-memory state the composition reads: correct while the app runs, and
+      invisible when the low-memory killer has taken it — the exact case a wall
+      in a room cannot afford. From API 34 the system grants this only to alarm
+      and call apps by default, so the self-check reports whether it is allowed
+      and the settings page can send the household to grant it; the alert still
+      posts its notification when it is not granted.
+    -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:name=".MonthbirdApp"

@@ -37,6 +37,19 @@ object ReminderScheduler {
     private const val MIDNIGHT_REQUEST_CODE = 1
     private const val MAX_LEAD_DAYS = 2L // schedule today + tomorrow
 
+    /**
+     * The one notification id an alert uses.
+     *
+     * Fixed, not per-event: a wall shows one alert at a time, and the panel has
+     * to be able to remove the shade entry when the household answers it there.
+     * A per-event id would work until a second alert arrived while the first was
+     * still unanswered, and then the cancel would target the wrong one.
+     *
+     * Public because the notification is cancelled from the alert's own dismiss
+     * path in the receiver, which is a different class in the same file.
+     */
+    const val ALERT_NOTIFICATION_ID = 0x4D42
+
     fun onAppEvent(context: Context) {
         // Called on app start, after refresh, after boot, and at midnight.
         CoroutineScope(Dispatchers.Default).launch {
@@ -211,6 +224,10 @@ object ReminderScheduler {
     /**
      * Shows the full-screen alert, when the household asked for one.
      *
+     * Returns the alert's key when an alert is now ringing, so the caller can
+     * attach a full-screen intent to the same notification. Null means "no
+     * takeover", and the notification alone is posted.
+     *
      * Read synchronously here because this runs in a broadcast receiver, which
      * cannot suspend. That is acceptable only because the setting is one boolean
      * in a preferences map the app already holds in memory; a `goAsync` for one
@@ -220,7 +237,7 @@ object ReminderScheduler {
      * panel with notifications turned off still has a screen, and a phone paired
      * to a wall that is currently showing settings still deserves the shade.
      */
-    fun ringIfFullscreen(context: Context, intent: Intent, title: String, isTask: Boolean) {
+    fun ringIfFullscreen(context: Context, intent: Intent, title: String, isTask: Boolean): String? {
         val store = SettingsStore.get(context)
         // Wall only. The same APK runs as a phone controller, and covering a
         // phone's screen while its owner is doing something else is not a
@@ -229,10 +246,10 @@ object ReminderScheduler {
             kotlinx.coroutines.runBlocking { store.roleFlow.first() } ==
                 com.monthbird.app.MonthbirdApp.ROLE_WALL
         }.getOrDefault(false)
-        if (!wall) return
+        if (!wall) return null
         if (!runCatching { kotlinx.coroutines.runBlocking { store.fullscreenAlarmFlow.first() } }
                 .getOrDefault(false)
-        ) return
+        ) return null
 
         val startAt = intent.getLongExtra("start_at", 0L)
         val source = if (isTask) "task" else "event"
@@ -248,6 +265,7 @@ object ReminderScheduler {
         )
         AlertCenter.ring(ring)
         armRepeat(context, ring, title, repeatMinutes(context), isTask)
+        return key
     }
 
     /**
@@ -293,6 +311,13 @@ object ReminderScheduler {
     fun snooze(context: Context, minutes: Int) {
         val current = AlertCenter.active.value ?: return
         val ring = AlertCenter.snooze(Instant.now(), minutes) ?: return
+        // The shade entry belongs to the alert that was just answered; the next
+        // ring posts its own. Leaving it up for the snooze interval would show
+        // an alert the wall is no longer ringing.
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(context)
+                .cancel(ALERT_NOTIFICATION_ID)
+        }
         armAt(context, ring, current.title, AlertCenter.isTask(current.key), ring.at, repeat = 0)
     }
 
@@ -339,6 +364,22 @@ object ReminderScheduler {
             }
         }.onFailure { android.util.Log.w("Monthbird", "alert ring rejected", it) }
     }
+
+    /**
+     * Answers the ringing alert: stops it and removes its notification.
+     *
+     * One entry point rather than two calls from the UI, because the two halves
+     * must not drift — an alert cleared from `AlertCenter` but whose notification
+     * stays posted reads, from the couch, as a reminder the wall is ignoring.
+     */
+    fun dismiss(context: Context) {
+        if (AlertCenter.active.value == null) return
+        AlertCenter.dismiss()
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(context)
+                .cancel(ALERT_NOTIFICATION_ID)
+        }
+    }
 }
 
 /** Fires the heads-up notification, and re-schedules at midnight. */
@@ -376,7 +417,7 @@ class ReminderReceiver : BroadcastReceiver() {
         // the panel shows the event to whoever walks past, and the notification
         // exists for a phone paired to the same wall. Posting both is not
         // duplication — a wall with notifications switched off must still ring.
-        ReminderScheduler.ringIfFullscreen(context, intent, title, isTask)
+        val alertKey = ReminderScheduler.ringIfFullscreen(context, intent, title, isTask)
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -403,7 +444,13 @@ class ReminderReceiver : BroadcastReceiver() {
             lead > 0 -> context.getString(R.string.reminder_text_min, time, lead)
             else -> time
         }
-        // Tapping the notification opens the app on the wall unit.
+        // Tapping either the notification or the alert opens the wall. The
+        // composition shows the reminder because `AlertCenter` still holds it —
+        // and when the process was killed, this same receiver has just rung it
+        // again before the notification was posted, so the fresh process has it
+        // too. Nothing has to travel in the intent; carrying the alert in extras
+        // would let a tap on an old shade entry resurrect a reminder that was
+        // already answered.
         val openApp = android.app.PendingIntent.getActivity(
             context,
             startAt.toInt(),
@@ -412,20 +459,43 @@ class ReminderReceiver : BroadcastReceiver() {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_event)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openApp)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
+            // An alert that rings until someone answers must not be swiped away
+            // by a passing finger: the shade entry is the phone's copy of the
+            // same reminder, and clearing it silently would leave the wall
+            // insisting with nothing to cancel it from. A plain notification
+            // (no takeover) is still auto-cancelled — it is informational.
+            .setAutoCancel(alertKey == null)
+            .setOngoing(alertKey != null)
+        if (alertKey != null) {
+            // The sanctioned way to reach the foreground from a background
+            // broadcast. `startActivity` from a receiver is blocked from Android
+            // 10 and, more importantly, is the wrong mechanism: a full-screen
+            // intent is a *notification* that the system is allowed to escalate
+            // while the device is locked or the screen is off, which is exactly
+            // an alarm.
+            builder.setFullScreenIntent(openApp, true)
+        }
+        val notification = builder.build()
         // notify is wrapped because a revoked permission on a vendor ROM
         // throws rather than returning quietly, and a reminder failing to post
         // is not a reason to kill the receiver.
         runCatching {
             androidx.core.app.NotificationManagerCompat.from(context)
-                .notify(startAt.toInt(), notification)
+                .notify(
+                    // An alert gets one fixed id, because only one can be up at
+                    // a time and the wall must be able to cancel it when the
+                    // household answers on the panel. A plain notification keeps
+                    // a per-event id so several can coexist.
+                    if (alertKey != null) ReminderScheduler.ALERT_NOTIFICATION_ID
+                    else startAt.toInt(),
+                    notification,
+                )
         }.onFailure { android.util.Log.w("Monthbird", "reminder notify failed", it) }
     }
 }

@@ -281,10 +281,11 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                     com.monthbird.app.data.ReminderScheduler.snooze(context, snoozeMinutes)
                 },
                 onDismiss = {
-                    // Dismissal is recorded before the overlay disappears: an
-                    // armed repeat checks this and drops itself if it is no
-                    // longer the active alert.
-                    com.monthbird.app.data.AlertCenter.dismiss()
+                    // Dismissal is recorded before the overlay disappears so an
+                    // armed repeat drops itself, and the shade entry goes with
+                    // it: leaving the notification behind would read as a wall
+                    // that acknowledged nothing.
+                    com.monthbird.app.data.ReminderScheduler.dismiss(context)
                 },
             )
         }

@@ -155,6 +155,16 @@ object SelfCheck {
             exactAlarmText(app),
             ok = canScheduleExactAlarms(app),
         )
+        // API 34 restricts USE_FULL_SCREEN_INTENT to alarm and call apps by
+        // default. Without the grant the alert still posts, but it cannot take
+        // the screen from a background process — which on a dark wall means the
+        // reminder is invisible. Reported here because that failure is silent.
+        out += Item(
+            Group.PERMISSIONS, "fullscreen_intent",
+            app.getString(R.string.selfcheck_fullscreen_intent),
+            fullScreenIntentText(app),
+            ok = canUseFullScreenIntent(app),
+        )
 
         // ---- storage --------------------------------------------------------
         val files = app.filesDir
@@ -327,6 +337,26 @@ object SelfCheck {
             if (granted) R.string.selfcheck_granted else R.string.selfcheck_denied
         )
     }
+
+    /**
+     * Whether a notification may still bring the wall to the front.
+     *
+     * True below API 34 without asking: the restriction is new there. From 34 it
+     * is a per-app toggle the household grants in system settings, and the
+     * default is "no" for anything that is not an alarm or calling app — which a
+     * calendar claiming to be neither is, whatever it actually behaves like.
+     */
+    private fun canUseFullScreenIntent(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return true
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+            ?: return false
+        return runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
+    }
+
+    private fun fullScreenIntentText(context: Context): String = context.getString(
+        if (canUseFullScreenIntent(context)) R.string.selfcheck_granted
+        else R.string.selfcheck_denied
+    )
 
     private fun totalRamMb(context: Context): Int = runCatching {
         java.io.File("/proc/meminfo").useLines { lines ->

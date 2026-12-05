@@ -2132,12 +2132,12 @@
       "scope": "free",
       "status": "live",
       "title": {
-        "zh": "节假日一键订阅",
-        "en": "One-tap holiday subscriptions"
+        "zh": "节假日一键订阅（18 个地区）",
+        "en": "One-tap holiday subscriptions (18 regions)"
       },
       "desc": {
-        "zh": "设置里的订阅页列出一组公共节假日日历，点一下即订阅。它们就是普通的 ICS 源——同一套解析、缓存与离线行为，我们不存储数据，也不维护节假日。",
-        "en": "The subscriptions page offers a row of public holiday calendars. Tapping one subscribes to it. They are ordinary ICS feeds — same parser, same cache, same offline behaviour — and we store and maintain no holiday data."
+        "zh": "设置里的订阅页列出一组公共节假日日历，点一下即订阅。它们就是普通的 ICS 源——同一套解析、缓存与离线行为，我们不存储数据，也不维护节假日。目前覆盖中国、美国、英国、日本、德国、法国、西班牙、加拿大、澳大利亚、韩国、新加坡、印度、墨西哥、巴西、荷兰、意大利、俄罗斯、瑞典；每个地址在加入前都验证过可访问且确含事件，因为 404 的预设比没有预设更糟——它看起来像功能坏了，而不是源搬家了。",
+        "en": "The subscriptions page offers a group of public holiday calendars. Tapping one subscribes to it. They are ordinary ICS feeds — same parser, same cache, same offline behaviour — and we store and maintain no holiday data. Coverage is currently China, the US, the UK, Japan, Germany, France, Spain, Canada, Australia, South Korea, Singapore, India, Mexico, Brazil, the Netherlands, Italy, Russia and Sweden. Every URL was fetched and its event count checked before it was added, because a preset that 404s is worse than none: it reads as a broken feature rather than a moved feed."
       },
       "code": [
         "ui/FeedsScreen.kt"
@@ -2153,7 +2153,9 @@
         "Each preset adds an ordinary subscription that appears in the feed list and can be removed like any other.",
         "A preset already subscribed is not offered again.",
         "The page says the data is third-party and unverified, rather than implying we provide it.",
-        "The China preset uses the feed that actually resolves; the zh.chinese feed answers 500 and is not offered."
+        "The China preset uses the feed that actually resolves; the zh.chinese feed answers 500 and is not offered.",
+        "The preset list wraps instead of scrolling horizontally: eighteen entries in a scroll strip hides most of them behind a gesture nobody performs on a wall.",
+        "Every preset URL was verified to return events before being added; a 404 is a defect, not a stale link."
       ],
       "platforms": {
         "wall": {

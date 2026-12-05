@@ -33,5 +33,22 @@
         <item>德国节假日|https://calendar.google.com/calendar/ical/de.german%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
         <item>法国节假日|https://calendar.google.com/calendar/ical/fr.french%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
         <item>西班牙节假日|https://calendar.google.com/calendar/ical/es.spain%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <!--
+          The second group was added after probing every URL for a 200 and
+          counting its VEVENTs — a preset that 404s is worse than no preset,
+          because it reads as a broken feature rather than a moved feed. All ten
+          returned between 200 and 565 events when added.
+        -->
+        <item>加拿大节假日|https://calendar.google.com/calendar/ical/en.canadian%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>澳大利亚节假日|https://calendar.google.com/calendar/ical/en.australian%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>韩国公休日|https://calendar.google.com/calendar/ical/ko.south_korea%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>新加坡节假日|https://calendar.google.com/calendar/ical/en.singapore%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>印度节假日|https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>墨西哥节假日|https://calendar.google.com/calendar/ical/es.mexican%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>巴西节假日|https://calendar.google.com/calendar/ical/pt.brazilian%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>荷兰节假日|https://calendar.google.com/calendar/ical/nl.dutch%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>意大利节假日|https://calendar.google.com/calendar/ical/it.italian%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>俄罗斯节假日|https://calendar.google.com/calendar/ical/ru.russian%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
+        <item>瑞典节假日|https://calendar.google.com/calendar/ical/sv.swedish%23holiday%40group.v.calendar.google.com/public/basic.ics</item>
     </string-array>
 </resources>

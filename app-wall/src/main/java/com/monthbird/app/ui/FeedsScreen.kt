@@ -44,9 +44,7 @@ import com.monthbird.app.ui.theme.Skin
 import com.monthbird.app.ui.theme.Spacing
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 
@@ -499,7 +497,14 @@ private fun HolidayPresets(
     if (available.isEmpty()) return
 
     SettingLabel(stringResource(R.string.holiday_presets))
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    // Wrapped, not a horizontal scroll. Seven presets fitted one row; eighteen
+    // do not, and a scroll strip hides most of them behind a gesture nobody
+    // performs on a wall. FlowRow shows the whole list and lets the eye find the
+    // country, which is the only thing this control is for.
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
         available.forEach { (name, url) ->
             Text(
                 name,
@@ -510,7 +515,6 @@ private fun HolidayPresets(
                     .clickable { onAdd(name, url) }
                     .padding(horizontal = Spacing.m, vertical = Spacing.xs),
             )
-            Spacer(Modifier.width(Spacing.xs))
         }
     }
     SectionHint(stringResource(R.string.holiday_presets_hint))

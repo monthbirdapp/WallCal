@@ -237,6 +237,10 @@ class AndroidHostInfo(private val context: Context) : com.monthbird.app.hub.lan.
     override val hasVibrator: Boolean
         get() = com.monthbird.app.data.Capabilities.hasVibrator(context)
 
+    /** A hardware decoder specifically: a software one is "supported" and unwatchable. */
+    override val hasVideoDecoder: Boolean
+        get() = com.monthbird.app.data.Capabilities.hasHardwareH264Decoder()
+
     /** "Cannot tell" reports as true, so a panel is never wrongly called mute. */
     override val systemTouchSound: Boolean
         get() = com.monthbird.app.data.Capabilities.systemTouchSound(context) ?: true

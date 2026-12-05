@@ -374,6 +374,14 @@
     <string name="selfcheck_geo_none">no fix yet</string>
     <string name="selfcheck_geo_value">%1$s · %2$s · %3$s</string>
     <string name="selfcheck_geo_refresh">Look up location now</string>
+
+    <!-- Video screensaver (optional media module). -->
+    <string name="ss_video">Play videos in the screensaver</string>
+    <string name="ss_video_desc">Mixes video clips into the photo slideshow. Clips are copied into the app\'s storage; nothing is uploaded.</string>
+    <string name="ss_video_no_decoder">This device has no hardware video decoder, so video would play too slowly to be useful.</string>
+    <string name="ss_video_none">No clips yet</string>
+    <string name="ss_video_count">%1$d clips</string>
+    <string name="ss_video_add">Add clips</string>
     <string name="about_title">About</string>
     <string name="settings_about_summary">Privacy, feedback, help, version</string>
     <string name="privacy_title">Privacy</string>

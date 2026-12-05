@@ -324,6 +324,17 @@ interface HostInfo {
     val hasVibrator: Boolean get() = true
 
     /**
+     * Whether a hardware video decoder exists.
+     *
+     * Same rule as the speaker: a phone must be able to grey out the video
+     * screensaver switch on a panel that cannot decode H.264, instead of
+     * offering it and failing when the first clip is shown. A headless host
+     * has no screen at all, so it defaults to false — the honest answer for a
+     * container is "no video", not "assume yes".
+     */
+    val hasVideoDecoder: Boolean get() = false
+
+    /**
      * The system's own touch-sound switch, when the host can see it.
      *
      * "Enabled here, muted by the system" is the state that makes a working

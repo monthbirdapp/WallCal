@@ -374,6 +374,14 @@
     <string name="selfcheck_geo_none">尚未定位</string>
     <string name="selfcheck_geo_value">%1$s · %2$s · %3$s</string>
     <string name="selfcheck_geo_refresh">立即定位</string>
+
+    <!-- 视频屏保（可选媒体模块）。 -->
+    <string name="ss_video">屏保中播放视频</string>
+    <string name="ss_video_desc">把视频片段混进照片轮播。片段会复制到应用私有存储，不会上传。</string>
+    <string name="ss_video_no_decoder">这台设备没有硬件视频解码器，视频会慢到没有实用价值。</string>
+    <string name="ss_video_none">还没有片段</string>
+    <string name="ss_video_count">%1$d 个片段</string>
+    <string name="ss_video_add">添加片段</string>
     <string name="about_title">关于</string>
     <string name="settings_about_summary">隐私、反馈、帮助、版本</string>
     <string name="privacy_title">隐私</string>

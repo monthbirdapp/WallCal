@@ -228,6 +228,24 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "sequence")
 
     /**
+     * Whether the screensaver also plays video clips.
+     *
+     * Read from the catalog for the same reason as [rotation]: the row already
+     * carries the key and the default, and a typed flow here would be a second
+     * place to keep in step.
+     */
+    val ssVideo: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["ss_video"] == "true" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setSsVideo(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("ss_video", on.toString()) }
+    }
+
+    /** True when a hardware decoder exists, so the UI can disable rather than hide. */
+    val hasVideoDecoder: Boolean get() = com.monthbird.app.data.Capabilities.hasHardwareH264Decoder()
+
+    /**
      * Sleep: the wall goes dark after a long idle, not on a schedule.
      *
      * Different from the screensaver on purpose. A screensaver *shows* things —

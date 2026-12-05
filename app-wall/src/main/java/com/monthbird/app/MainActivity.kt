@@ -566,6 +566,16 @@ private fun WallRoleScreen(
         val prefs by vm.displayPrefs.collectAsState()
         val ssInterval by vm.ssInterval.collectAsState()
         val ssMode by vm.ssMode.collectAsState()
+        val ssVideo by vm.ssVideo.collectAsState()
+        // Clips are read once when the screensaver opens, not per frame: the
+        // folder changes only when someone adds a file, and re-listing it on
+        // every slide would be I/O on the battery the wall is already spending.
+        val clips = remember(ssVideo) {
+            if (!ssVideo) emptyList()
+            else com.monthbird.app.media.ClipPlayer.clipsIn(
+                java.io.File(context.filesDir, "screensaver/media")
+            )
+        }
         com.monthbird.app.ui.ScreensaverScreen(
             onExit = {
                 screensaverShowing = false
@@ -577,6 +587,8 @@ private fun WallRoleScreen(
             prefs = prefs,
             intervalMs = ssInterval * 1000L,
             shuffle = ssMode == "shuffle",
+            videoClips = clips,
+            hasVideoDecoder = vm.hasVideoDecoder,
         )
         return
     }

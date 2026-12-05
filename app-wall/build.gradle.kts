@@ -109,6 +109,10 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":hub"))
     implementation(project(":contract"))
+    // Optional open media layer (video in the screensaver). A module rather than
+    // code in the app so the feature can be packed and dropped as a unit; the
+    // app compiles and runs unchanged when its switch is off.
+    implementation(project(":media"))
     // Stable seam between the open app and the closed Pro module.
     implementation(project(":pro-api"))
 

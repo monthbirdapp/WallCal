@@ -127,6 +127,12 @@ object SettingsCatalog {
         Def("ss_interval_s", INT, "300", range = 15..3600),
         Def("ss_idle_min", INT, "5", range = 1..60),
         Def("ss_mode", ENUM, "sequence", allowed = setOf("sequence", "shuffle")),
+        // Whether the screensaver also plays the video clips in the wall's media
+        // folder. Off by default: a panel with no hardware H.264 decoder cannot
+        // play them at all, and even one that can should not start decoding
+        // video because a default was convenient. The settings UI disables the
+        // switch when the decoder is missing rather than hiding it.
+        Def("ss_video", BOOL, "false"),
         // Sleep is not the screensaver: the screensaver shows photos, sleep goes
         // dark. Both are idle-triggered, with separate thresholds, because a
         // household may want photos after 5 minutes and darkness after 40.

@@ -69,6 +69,16 @@ fun ScreensaverScreen(
     prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
     intervalMs: Long = SLIDE_MS,
     shuffle: Boolean = false,
+    /**
+     * Video clips to play mixed with the photos, in filename order.
+     *
+     * Empty for every build that has not opted into the media module, which is
+     * why the photos path below is unchanged. When non-empty the slideshow
+     * alternates photos and clips on the same interval, because a household
+     * that adds one video means "and also this", not "instead of my photos".
+     */
+    videoClips: List<com.monthbird.app.media.Media.Clip> = emptyList(),
+    hasVideoDecoder: Boolean = false,
 ) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf(loadPhotos(context)) }
@@ -78,21 +88,51 @@ fun ScreensaverScreen(
     val fontScale = LocalFontScale.current
     val motion = LocalMotion.current
 
+    // Videos, when the media module is in use. `video` is the step counter that
+    // decides which clip shows; it advances on the same interval as the photos,
+    // so adding a clip makes it a slide in the same slideshow rather than a
+    // separate mode with its own controls.
+    var videoStep by remember { mutableIntStateOf(0) }
+    val clipIndex = if (videoClips.isEmpty()) -1 else
+        com.monthbird.app.media.Media.next(videoClips, videoStep, shuffle) { kotlin.random.Random.nextInt() }
+    val currentClip = videoClips.getOrNull(clipIndex)
+
+    // One player for the whole screensaver. Attached to the surface below and
+    // released when the screensaver leaves, so a video never outlives the screen
+    // that owns its decoder.
+    val player = remember { com.monthbird.app.media.ClipPlayer(context) }
+    // Collected so the clock/overlay can react to a clip failing (a decoder
+    // error should not leave a black rectangle behind the clock forever), but
+    // the surface below is gated on the clip, not on this state.
+    val clipState by player.state.collectAsState()
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { player.release() }
+    }
+
     // Kiosk etiquette: BACK always leaves the screensaver, no tap needed.
     androidx.activity.compose.BackHandler(onBack = onExit)
 
     LaunchedEffect(prefs) { weather.refreshIfNeeded() }
-    LaunchedEffect(photos.size, intervalMs, shuffle) {
-        while (photos.size > 1) {
+    // Load the current clip whenever the slideshow moves. Keyed on both the
+    // step and whether there are clips, so adding one on the settings page and
+    // coming back does not wait a full interval for the first frame.
+    LaunchedEffect(clipIndex, videoClips.size) {
+        val clip = currentClip
+        if (clip == null) player.release() else player.show(clip, hasVideoDecoder)
+    }
+    LaunchedEffect(photos.size, videoClips.size, intervalMs, shuffle) {
+        val total = photos.size + videoClips.size
+        while (total > 1) {
             delay(intervalMs)
             index = if (shuffle) {
                 // Random next slide, never the one already showing.
                 val offsets = (1 until photos.size).toList()
-                val keep = index % photos.size
-                (keep + offsets.random()) % photos.size
+                val keep = index % photos.size.coerceAtLeast(1)
+                (keep + offsets.random()) % photos.size.coerceAtLeast(1)
             } else {
-                (index + 1) % photos.size
+                (index + 1) % photos.size.coerceAtLeast(1)
             }
+            if (videoClips.isNotEmpty()) videoStep++
         }
     }
 
@@ -104,6 +144,41 @@ fun ScreensaverScreen(
             // step, no corner button.
             .clickable(onClick = onExit),
     ) {
+        // The surface is always present while a clip is on deck, not only once
+        // playback has started: the player needs a surface before it can
+        // prepare, so gating the view on "already playing" was a deadlock — no
+        // surface, so nothing plays, so no surface. Keyed on whether a clip is
+        // selected, which is known synchronously.
+        if (currentClip != null) {
+            // A SurfaceView, not a Compose Image: the decoder draws straight to
+            // the surface, so the frame never passes through the BlitBuffer the
+            // 1 GB panels cannot afford. fillMaxSize + CENTER_CROP via the
+            // holder keeps a portrait clip from showing two black bars on a
+            // landscape wall.
+            androidx.compose.ui.viewinterop.AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    android.view.SurfaceView(ctx).apply {
+                        holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                            override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+                                // Attaches only. The player already holds the
+                                // clip that was selected before this surface
+                                // existed and starts it from here; calling
+                                // show() here as well would restart the video.
+                                player.attach(holder.surface)
+                            }
+                            override fun surfaceChanged(
+                                holder: android.view.SurfaceHolder,
+                                format: Int, width: Int, height: Int,
+                            ) = Unit
+                            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+                                player.attach(null)
+                            }
+                        })
+                    }
+                },
+            )
+        }
         if (photos.isNotEmpty()) {
             if (motion.transitionsEnabled) {
                 // Gentle crossfade between slides instead of a hard cut.
@@ -170,8 +245,9 @@ fun ScreensaverScreen(
             )
         }
 
-        // No photos configured: say what to do instead of a black screen.
-        if (photos.isEmpty()) {
+        // Nothing to show at all: say what to do instead of a black screen. A
+        // video-only screensaver is not empty, so the hint is keyed on both.
+        if (photos.isEmpty() && videoClips.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(

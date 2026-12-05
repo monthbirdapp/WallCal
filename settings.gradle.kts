@@ -31,6 +31,8 @@ include(":contract")
 include(":core")
 include(":hub")
 include(":pro-api")
+// Optional open media layer: video/audio for the wall, behind a switch.
+include(":media")
 include(":app-wall")
 
 // Optional closed module. Public clones never set this, so nothing is required

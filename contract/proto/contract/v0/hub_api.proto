@@ -358,6 +358,10 @@ message ReportedState {
   // agree on the state.
   bool auto_timezone = 26;
   bool auto_location = 27;
+  // Whether the screensaver plays video clips. Reported so a controller can
+  // show the switch's state; the capability (a decoder exists) is separate.
+  bool screensaver_video = 28;
+  bool has_video_decoder = 29;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -607,6 +611,8 @@ message DesiredSettings {
   // different promises, and a wall may want only one of them.
   optional bool auto_timezone = 18;
   optional bool auto_location = 19;
+  // Whether the screensaver plays the wall's video clips as well as photos.
+  optional bool screensaver_video = 20;
 }
 
 // Same shape as DisplayState, same optional semantics.

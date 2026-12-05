@@ -44,6 +44,9 @@ object SettingsWire {
         if (settings.hasScreensaverMode()) {
             put("ss_mode", WireMap.screensaverMode(settings.screensaverMode))
         }
+        if (settings.hasScreensaverVideo()) {
+            put("ss_video", settings.screensaverVideo.str())
+        }
         if (settings.hasSleepEnabled()) put("sleep_enabled", settings.sleepEnabled.str())
         if (settings.hasSleepAfterMin()) put("sleep_after_min", settings.sleepAfterMin.str())
         if (settings.hasSleepBrightness()) {
@@ -126,6 +129,7 @@ object SettingsWire {
             .setScreensaverIntervalS(get("ss_interval_s").toIntOrNull() ?: 300)
             .setScreensaverIdleMin(get("ss_idle_min").toIntOrNull() ?: 5)
             .setScreensaverMode(WireMap.screensaverMode(get("ss_mode")))
+            .setScreensaverVideo(get("ss_video").toBoolean())
             .setSleepEnabled(get("sleep_enabled").toBoolean())
             .setSleepAfterMin(get("sleep_after_min").toIntOrNull() ?: 30)
             .setSleepBrightness(get("sleep_brightness").toIntOrNull() ?: 0)

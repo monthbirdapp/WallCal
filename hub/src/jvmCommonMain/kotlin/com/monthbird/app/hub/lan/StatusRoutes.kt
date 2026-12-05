@@ -167,6 +167,7 @@ class StatusRoutes(ctx: LanContext) : Routes(ctx) {
             // state, reported so "on here but muted by Android" is explainable.
             .setHasSpeaker(ctx.host.hasSpeaker)
             .setHasVibrator(ctx.host.hasVibrator)
+            .setHasVideoDecoder(ctx.host.hasVideoDecoder)
             .setSystemTouchSound(ctx.host.systemTouchSound)
 
         runBlocking { ctx.feeds.feedsFlow.first() }

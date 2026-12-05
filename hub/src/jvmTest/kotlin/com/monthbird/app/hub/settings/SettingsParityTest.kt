@@ -128,6 +128,7 @@ class SettingsParityTest {
         "ss_interval_s" -> listOf("screensaver_interval_s")
         "ss_idle_min" -> listOf("screensaver_idle_min")
         "ss_mode" -> listOf("screensaver_mode")
+        "ss_video" -> listOf("screensaver_video")
         "reminders" -> listOf("reminders", "reminders_enabled")
         "edge_insets" -> listOf("edge_left", "edge_top", "edge_right", "edge_bottom")
         else -> listOf(id)

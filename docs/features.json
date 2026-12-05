@@ -753,6 +753,57 @@
       ]
     },
     {
+      "id": "screensaver_video",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "屏保视频",
+        "en": "Video screensaver"
+      },
+      "desc": {
+        "zh": "把视频片段混进照片屏保的轮播。在可选的独立媒体模块里实现，开关默认关闭；面板没有硬件 H.264 解码器时开关禁用并说明原因，而不是隐藏。视频直接解码到 Surface，不过 Compose 的位图通道，1 GB 面板也不会因为一帧视频掉内存。片段上限 512 MB，超过的在播放前拒绝并说明。",
+        "en": "Mixes video clips into the photo screensaver's rotation. Implemented in an optional, separate media module, off by default; a panel without a hardware H.264 decoder gets a disabled switch with the reason, never a hidden one. Video decodes straight to a Surface rather than through Compose's bitmap path, so a 1 GB panel does not lose memory to a single frame. Clips are capped at 512 MB and an oversized file is refused before the decoder allocates anything."
+      },
+      "code": [
+        "media/src/main/java/com/monthbird/app/media/Media.kt",
+        "media/src/main/java/com/monthbird/app/media/ClipPlayer.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/ScreensaverScreen.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/ExtrasSettings.kt"
+      ],
+      "protocol": [
+        "screensaver_video"
+      ],
+      "strings": [
+        "ss_video",
+        "ss_video_desc",
+        "ss_video_no_decoder",
+        "ss_video_none",
+        "ss_video_count",
+        "ss_video_add"
+      ],
+      "acceptance": [
+        "The video switch is disabled with a reason on a panel with no hardware H.264 decoder, rather than hidden or enabled-and-failing.",
+        "A video clip plays into a Surface and the clock/weather overlay stays readable above it.",
+        "A clip selected before its SurfaceView's surface exists is not refused; it starts when the surface is created.",
+        "Sequential playback advances and wraps; shuffle never repeats the clip already on screen; a single clip repeats rather than blanking.",
+        "A file over 512 MB, a zero-byte file, or an unknown extension is refused before the decoder allocates anything, with a distinct reason.",
+        "The player releases its decoder when the screensaver leaves, so a video never outlives the screen that owns it."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "media/src/test/java/com/monthbird/app/media/MediaTest.kt",
+        "manual: add an H.264 clip on the LX04, set the screensaver idle to 1 minute, and confirm the video plays under the clock"
+      ]
+    },
+    {
       "id": "weather",
       "surface": "wall",
       "scope": "free",

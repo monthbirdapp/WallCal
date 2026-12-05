@@ -190,8 +190,81 @@ fun ScreensaverCard(vm: MonthbirdViewModel) {
                 selected = mode,
                 onSelect = { vm.setSsMode(it) },
             )
+
+            // Video, from the optional media module. A section of its own
+            // because it is a different promise: photos are always available,
+            // video depends on a decoder the panel may not have. Disabled with a
+            // reason rather than hidden, so a missing switch never reads as a
+            // missing feature.
+            val hasDecoder = remember { vm.hasVideoDecoder }
+            VideoScreensaverSettings(vm, hasDecoder)
         } else {
             SectionHint(stringResource(R.string.ss_disabled_hint))
+        }
+    }
+}
+
+/**
+ * Video clips in the screensaver.
+ *
+ * Kept to one switch plus a count on purpose. There is no per-clip list, no
+ * reordering and no thumbnails: the wall is a photo frame, and the files live in
+ * a folder the controller can fill. Anything more is a media manager the product
+ * is not.
+ */
+@Composable
+private fun VideoScreensaverSettings(vm: MonthbirdViewModel, hasDecoder: Boolean) {
+    val context = LocalContext.current
+    val on by vm.ssVideo.collectAsState()
+    var clipCount by remember {
+        mutableIntStateOf(
+            com.monthbird.app.media.ClipPlayer.clipsIn(
+                File(context.filesDir, "screensaver/media")
+            ).size
+        )
+    }
+    val canPick = remember(context) {
+        com.monthbird.app.data.Capabilities.hasDocumentPicker(context)
+    }
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val dir = File(context.filesDir, "screensaver/media").apply { mkdirs() }
+            uris.forEach { uri ->
+                runCatching {
+                    val name = com.monthbird.app.media.ClipPlayer.nameOf(context, uri)
+                    val kind = com.monthbird.app.media.Media.Admission.kindOf(name)
+                    if (kind == com.monthbird.app.media.Media.Clip.Kind.UNKNOWN) return@forEach
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        File(dir, name).outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+            clipCount = com.monthbird.app.media.ClipPlayer.clipsIn(dir).size
+        }
+    }
+
+    SettingSwitchRow(
+        title = stringResource(R.string.ss_video),
+        checked = on,
+        enabled = hasDecoder,
+        onChange = { vm.setSsVideo(it) },
+        description = if (hasDecoder) stringResource(R.string.ss_video_desc)
+        else stringResource(R.string.ss_video_no_decoder),
+    )
+    if (on && hasDecoder) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (clipCount == 0) stringResource(R.string.ss_video_none)
+                else stringResource(R.string.ss_video_count, clipCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { picker.launch(arrayOf("video/*", "image/*")) }, enabled = canPick) {
+                Text(stringResource(R.string.ss_video_add))
+            }
         }
     }
 }

@@ -16,6 +16,7 @@ import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.PairedController
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -83,6 +84,29 @@ class AndroidHubStore(
             return
         }
         settings.setScreenOverride(id, settingId, value)
+    }
+
+    // ---- relay (sub-hub) ----------------------------------------------------
+
+    // Decoded from the one settings map, the same way every typed accessor is:
+    // there is no second store and no second key spelling.
+    override val relayParentFlow: Flow<String> =
+        settings.settingsFlow.map { it["relay_parent"].orEmpty() }
+    override val relayParentSignKeyFlow: Flow<String> =
+        settings.settingsFlow.map { it["relay_parent_sign"].orEmpty() }
+    override val relayParentSealKeyFlow: Flow<String> =
+        settings.settingsFlow.map { it["relay_parent_seal"].orEmpty() }
+
+    override suspend fun setRelayParent(address: String, signKey: String, sealKey: String) {
+        settings.setSetting("relay_parent", address.trim())
+        settings.setSetting("relay_parent_sign", signKey.trim())
+        settings.setSetting("relay_parent_seal", sealKey.trim())
+    }
+
+    override suspend fun clearRelayParent() {
+        settings.setSetting("relay_parent", "")
+        settings.setSetting("relay_parent_sign", "")
+        settings.setSetting("relay_parent_seal", "")
     }
 
     // ---- device identity ----------------------------------------------------

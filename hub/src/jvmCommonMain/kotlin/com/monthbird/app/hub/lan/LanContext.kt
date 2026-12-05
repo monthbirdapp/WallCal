@@ -67,6 +67,19 @@ class LanContext(
      * observed traffic rather than a flag a panel wrote about itself.
      */
     val screens: ScreenPresence = ScreenPresence(),
+
+    /**
+     * The parent this hub mirrors, or null when this hub owns its calendar.
+     *
+     * Null is the normal case and the reason this is a port rather than a
+     * setting: a hub that owns data has no relay at all, and every relay branch
+     * would need a null check if this were a flag.
+     *
+     * A non-null value means this hub is a *router*: reads come from the
+     * parent's cache, writes go to the parent, and nothing shared is stored
+     * here. The rules are `RelayPolicy`; this object is only the wire.
+     */
+    val relay: com.monthbird.app.hub.relay.RelayClient? = null,
 ) {
     /**
      * The authenticated caller for the request being served.

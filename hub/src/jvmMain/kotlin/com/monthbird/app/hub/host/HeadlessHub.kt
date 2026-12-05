@@ -6,6 +6,8 @@ import com.monthbird.app.hub.lan.LanContext
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -43,6 +45,23 @@ class HeadlessHub(
         private set
 
     init {
+        // A configured parent turns this hub into a router. Built here, once,
+        // from the three stored values: the client holds a liveness flag and no
+        // request should have to reconstruct it.
+        val parent = runBlocking { store.relayParentFlow.first() }
+        val relay = if (parent.isNotBlank()) {
+            val sign = runBlocking { store.relayParentSignKeyFlow.first() }
+            val seal = runBlocking { store.relayParentSealKeyFlow.first() }
+            com.monthbird.app.net.HubAddress.parse(parent)?.let { address ->
+                com.monthbird.app.hub.relay.HttpRelayClient(
+                    identity = runBlocking { store.identity() },
+                    parent = address,
+                    parentSignKey = sign,
+                    parentSealKey = seal,
+                )
+            }
+        } else null
+
         val context = LanContext(
             store = store,
             feeds = EmptyFeedSource(),
@@ -50,6 +69,7 @@ class HeadlessHub(
             host = hostInfo,
             journal = journal,
             appScope = appScope,
+            relay = relay,
         )
         handler = HubRequestHandler(context, port)
     }

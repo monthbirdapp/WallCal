@@ -345,6 +345,18 @@ object SettingsCatalog {
         Def("last_selected", STR, "", reported = false, writable = false, check = { raw ->
             raw.isBlank() || runCatching { java.time.LocalDate.parse(raw) }.isSuccess
         }),
+
+        // ---- relay (sub-hub) -------------------------------------------------
+        // Who this hub mirrors, when it is a router rather than the owner of the
+        // family calendar. Never reported and never writable by a controller:
+        // this is the box's own upstream wiring, and a phone that could change it
+        // could point a house's wall at a hub of its choosing.
+        //
+        // Empty means "this hub owns its data", which is the normal state; the
+        // relay branch does not exist at all then.
+        Def("relay_parent", STR, "", reported = false, writable = false),
+        Def("relay_parent_sign", STR, "", reported = false, writable = false),
+        Def("relay_parent_seal", STR, "", reported = false, writable = false),
     )
 
     private val byId: Map<String, Def> = ALL.associateBy { it.id }

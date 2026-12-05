@@ -353,6 +353,28 @@ class FileHubStore(private val dir: File) : HubStore {
         return true
     }
 
+    // ---- relay (sub-hub) ----------------------------------------------------
+
+    override val relayParentFlow: Flow<String> = settingsFlow.map { it[RELAY_PARENT].orEmpty() }
+
+    override val relayParentSignKeyFlow: Flow<String> =
+        settingsFlow.map { it[RELAY_PARENT_SIGN].orEmpty() }
+
+    override val relayParentSealKeyFlow: Flow<String> =
+        settingsFlow.map { it[RELAY_PARENT_SEAL].orEmpty() }
+
+    override suspend fun setRelayParent(address: String, signKey: String, sealKey: String) {
+        setSetting(RELAY_PARENT, address.trim())
+        setSetting(RELAY_PARENT_SIGN, signKey.trim())
+        setSetting(RELAY_PARENT_SEAL, sealKey.trim())
+    }
+
+    override suspend fun clearRelayParent() {
+        setSetting(RELAY_PARENT, "")
+        setSetting(RELAY_PARENT_SIGN, "")
+        setSetting(RELAY_PARENT_SEAL, "")
+    }
+
     // ---- device identity ----------------------------------------------------
 
     override suspend fun identity(): com.monthbird.app.crypto.DeviceIdentity = synchronized(lock) {
@@ -663,3 +685,7 @@ class FileJournalStore(dir: File) : com.monthbird.app.hub.lan.RevisionJournalPor
         file.writeText(JSONObject().put("revision", revision).put("entries", arr).toString())
     }
 }
+
+private const val RELAY_PARENT = "relay_parent"
+private const val RELAY_PARENT_SIGN = "relay_parent_sign"
+private const val RELAY_PARENT_SEAL = "relay_parent_seal"

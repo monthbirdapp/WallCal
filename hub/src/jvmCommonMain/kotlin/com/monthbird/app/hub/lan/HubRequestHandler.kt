@@ -47,6 +47,14 @@ class HubRequestHandler(
     private val stream = StreamRoutes(ctx)
     private val media = MediaRoutes(ctx, ctx.frames)
 
+    /**
+     * The relay, or null when this hub owns its calendar.
+     *
+     * One instance for the server: the cache inside it is the whole reason a
+     * sub-hub is fast, and a per-request one would cache nothing.
+     */
+    private val relay: RelayRoutes? = ctx.relay?.let { RelayRoutes(ctx, it) }
+
     companion object {
         const val MAX_BODY_BYTES = 12 * 1024 * 1024
 
@@ -160,6 +168,28 @@ class HubRequestHandler(
             // so it cannot travel through LanResponse without being buffered
             // forever. It is answered here, after auth, like every other read.
             if (method == "GET" && path == "/media/stream") return media.stream(params)
+
+            // A sub-hub is a router, not a second truth. Reads come from the
+            // parent's cache; shared writes go to the parent and are never
+            // applied here. This is decided after auth so a relayed request is
+            // still this hub's authenticated one, and before routing so no route
+            // can forget it.
+            //
+            // A write is *attempted* rather than pre-gated on a liveness flag: a
+            // flag that has never been set would refuse the very first write of
+            // a freshly configured relay, and it is the attempt itself that
+            // establishes whether the parent is there. The refusal then comes
+            // from the real failure, with the reason the attempt produced.
+            val relayResult = relay?.let { r ->
+                when (com.monthbird.app.relay.RelayPolicy.route(method, path)) {
+                    com.monthbird.app.relay.RelayPolicy.Route.CACHED_READ ->
+                        r.read(method, path, params, body)
+                    com.monthbird.app.relay.RelayPolicy.Route.FORWARD_WRITE ->
+                        r.write(method, path, params, body)
+                    com.monthbird.app.relay.RelayPolicy.Route.LOCAL -> null
+                }
+            }
+            if (relayResult != null) return render(relayResult)
 
             val result = router.route(
                 method = method,

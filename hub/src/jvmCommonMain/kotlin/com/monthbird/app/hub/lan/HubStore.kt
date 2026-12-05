@@ -115,6 +115,32 @@ interface HubStore {
      */
     suspend fun setScreenOverride(id: String, settingId: String, value: String?)
 
+    // ---- relay (sub-hub) ----------------------------------------------------
+    /**
+     * The parent this hub mirrors, or blank when this hub owns its calendar.
+     *
+     * Blank is the normal state and must stay cheap to answer: every request
+     * asks it. A hub that owns data is not a relay at all.
+     */
+    val relayParentFlow: Flow<String>
+
+    /**
+     * The parent's pinned public identity.
+     *
+     * The sub-hub signs and seals to the parent exactly as a controller does, so
+     * it needs the parent's keys; and it verifies the parent's replies against
+     * them, so it must not learn them per request from an unauthenticated
+     * source. Blank means "not paired to the parent yet", which is a hub that
+     * answers reads cold and refuses writes rather than one that guesses.
+     */
+    val relayParentSignKeyFlow: Flow<String>
+    val relayParentSealKeyFlow: Flow<String>
+
+    suspend fun setRelayParent(address: String, signKey: String, sealKey: String)
+
+    /** Forgets the parent: this hub becomes self-owning again. */
+    suspend fun clearRelayParent()
+
     // ---- device identity ----------------------------------------------------
     /**
      * The hub's own key material. Used to verify a pairing proof and to unseal

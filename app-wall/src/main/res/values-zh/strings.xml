@@ -192,6 +192,9 @@
     <string name="checklist_remind_add">加提醒</string>
     <string name="checklist_remind_at">%1$s 提醒</string>
         <string name="checklist_remind_mark">提醒</string>
+    <string name="checklist_assign_add">给谁做</string>
+    <string name="checklist_assign_pick">谁来负责？</string>
+    <string name="checklist_assign_none">不指定</string>
     <string name="checklist_slot_pick">开始时间</string>
     <string name="checklist_remind_pick">提醒时间</string>
     <string name="view_checklist">清单</string>

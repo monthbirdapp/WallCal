@@ -87,11 +87,12 @@ object ChecklistOccurrences {
             endInstant = end,
             zone = if (start == null) null else zone,
             description = buildString {
-                if (assignee.isNotEmpty()) append(assignee)
-                if (items.isNotEmpty()) {
-                    if (isNotEmpty()) append(" · ")
-                    append(progress)
-                }
+                // Progress only. The assignee is a fingerprint here — a wall has
+                // no way to turn it into a name, and putting the raw value in
+                // `description` made the detail sheet read "Notes: 7f3a9c…".
+                // The host resolves it to a display name and sets
+                // `taskAssigneeName`, which is display-only by design.
+                if (items.isNotEmpty()) append(progress)
             },
             feedIndex = TASK_COLOR_BASE + (if (kind == Kind.CUSTOM) 0 else kind.ordinal),
             localId = id,

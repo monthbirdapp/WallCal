@@ -2396,7 +2396,10 @@
         "A slot or reminder cannot exist without a due date; clearing the date clears both.",
         "Changing a title over the protocol does not clear an already-set slot or reminder (absent fields mean \"leave alone\").",
         "A task appears in the month grid, week view, timeline and agenda, marked by shape (square/dashed) rather than colour.",
-        "A closed task leaves the calendar; a fully ticked but unclosed one stays."
+        "A closed task leaves the calendar; a fully ticked but unclosed one stays.",
+        "A task assigned to a member shows that member's display name on the calendar and agenda, never the fingerprint; an assignment to a member who has left falls back to no name.",
+        "With no paired members the assign control is not offered, rather than opening an empty picker.",
+        "The assignee picker offers \"nobody\" first, so an assignment is reversible from the sheet that made it."
       ],
       "platforms": {
         "wall": {
@@ -2411,7 +2414,9 @@
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/db/ChecklistDaoTest.kt",
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/host/ChecklistFileStoreTest.kt",
         "manual: create a shopping list, add three items, tick one, schedule it for tomorrow, close it with NEXT_TIME",
-        "core/src/test/kotlin/com/monthbird/app/checklist/ChecklistOccurrenceTest.kt"
+        "core/src/test/kotlin/com/monthbird/app/checklist/ChecklistOccurrenceTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/page/TaskAssignmentTest.kt",
+        "app-wall/src/androidTest/java/com/monthbird/app/lan/PairingAuthTest.kt#anAssignedTaskCarriesTheMembersNameOnThePage"
       ]
     }
   ]

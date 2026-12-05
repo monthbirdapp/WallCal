@@ -719,7 +719,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     val occurrences: StateFlow<List<Occurrence>> =
         combine(
             icsOccurrences, settings.localEventsFlow, month, selectedDay, viewMode, displayPrefs,
-            onWallIds, _checklists,
+            onWallIds, _checklists, memberProfiles,
         ) { args ->
             val ics = args[0] as List<Occurrence>
             val events = args[1] as List<LocalEvent>
@@ -729,6 +729,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             val prefs = args[5] as com.monthbird.app.data.DisplayPrefs
             val ids = args[6] as Set<String>
             val lists = args[7] as List<com.monthbird.app.checklist.Checklist>
+            val members = args[8] as List<com.monthbird.app.hub.model.MemberProfile>
             val anchor = if (mode == ViewMode.MONTH) m else YearMonth.from(selected)
             val visibleEvents = events.filter { it.calendarId in ids }
             val local = LocalEvents.occurrencesFor(visibleEvents, anchor, prefs.zone)
@@ -736,8 +737,17 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             // Merged here rather than in a fourth flow for the reason in the
             // class doc above: every emission must be self-consistent, and a
             // task ticked on the wall updates the same list the calendar reads.
+            val names = members.associate { it.fingerprint to it.displayName }
             val tasks = com.monthbird.app.checklist.ChecklistOccurrences
                 .occurrencesFor(lists, anchor, prefs.zone)
+                // Resolve the assignee once here, so every renderer gets a name
+                // rather than a fingerprint and none of them has to hold the
+                // member directory to draw a task.
+                .map { occ ->
+                    val fp = lists.firstOrNull { "checklist:${'$'}{it.id}" == occ.uid }?.assignee
+                    val name = fp?.let { names[it] }?.takeIf { it.isNotBlank() }
+                    if (name == null) occ else occ.copy(taskAssigneeName = name)
+                }
             val own = if (local.isEmpty()) tasks else local + tasks
             // With nothing local (the common case) share the cached ICS
             // list instead of copying thousands of references per emission.

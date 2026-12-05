@@ -192,6 +192,9 @@
     <string name="checklist_remind_add">Add reminder</string>
     <string name="checklist_remind_at">Remind %1$s</string>
         <string name="checklist_remind_mark">remind</string>
+    <string name="checklist_assign_add">Assign</string>
+    <string name="checklist_assign_pick">Who is it for?</string>
+    <string name="checklist_assign_none">Nobody in particular</string>
     <string name="checklist_slot_pick">Start time</string>
     <string name="checklist_remind_pick">Remind at</string>
     <string name="view_checklist">Checklist</string>

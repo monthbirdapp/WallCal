@@ -49,6 +49,15 @@ data class Occurrence(
     val taskDoneCount: Int = -1,
     /** Total lines of a task, for the badge; -1 when not a task. */
     val taskTotal: Int = -1,
+    /**
+     * Who the task belongs to, resolved to a display name by the host.
+     *
+     * Empty unless a host filled it in. Deliberately not derived here: `:core`
+     * holds the fingerprint and has no directory to look it up in, and inventing
+     * a name in the shared layer would put a display format where every host
+     * would have to agree on it. Purely for display — nothing branches on it.
+     */
+    val taskAssigneeName: String = "",
 ) {
     /** True for a scheduled checklist drawn on the calendar. */
     val isTask: Boolean get() = localKind == OccurrenceTask.KIND

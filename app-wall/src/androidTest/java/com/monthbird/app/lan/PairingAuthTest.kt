@@ -400,6 +400,70 @@ class PairingAuthTest {
     }
 
     @Test
+    fun anAssignedTaskCarriesTheMembersNameOnThePage() {
+        // The whole chain a wall and a phone both rely on: pair, name the
+        // member, create a task assigned to that fingerprint, then read the
+        // occurrence page. The page must carry "Alice", not her fingerprint —
+        // a controller drawing that page would otherwise show a hash.
+        val owner = DeviceIdentity.generate()
+        pairDevice(payloadFactory()(), owner)
+        val ownerFp = owner.publicIdentity().fingerprint()
+
+        val usedColors = runBlocking { settings.memberProfiles() }
+            .filter { it.fingerprint != ownerFp }
+            .map { it.colorIndex }
+            .toSet()
+        val color = (0 until MemberProfile.COLOR_COUNT).first { it !in usedColors }
+        assertEquals(200, lan.post(owner, "/profile", profile("Alice", "", "Mom", color)).first)
+
+        val suffix = System.currentTimeMillis().toString().takeLast(8)
+        val listId = "shop-$suffix"
+
+        // Create the list with the assignment in one write; the route applies
+        // `assignee` exactly as the wall's own picker does.
+        assertEquals(
+            200,
+            lan.post(
+                owner, "/checklists",
+                HubApi.ChecklistWrite.newBuilder()
+                    .setContext(context())
+                    .setId(listId)
+                    .setTitle("Groceries")
+                    .setKind("shopping")
+                    .setDue("2026-12-10")
+                    .setAssignee(ownerFp)
+                    .build(),
+            ).first,
+        )
+
+        val page = page(owner, "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC")
+        val task = page.occurrencesList.firstOrNull { it.localId == listId }
+        assertNotNull("assigned task missing from the page", task)
+        assertEquals("task", task!!.localKind)
+        assertEquals("Alice", task.taskAssigneeName)
+
+        // And the list view agrees, so the picker can show the current owner.
+        val lists = HubApi.ChecklistListResponse.parseFrom(lan.get(owner, "/checklists").second)
+        assertEquals(ownerFp, lists.listsList.first { it.id == listId }.assignee)
+
+        // Unassigning clears it on both surfaces.
+        assertEquals(
+            200,
+            lan.post(
+                owner, "/checklists",
+                HubApi.ChecklistWrite.newBuilder()
+                    .setContext(context())
+                    .setId(listId)
+                    .setAssignee("")
+                    .build(),
+            ).first,
+        )
+        val after = page(owner, "/occurrences?from=2026-12-01&to=2027-01-01&zone=UTC")
+            .occurrencesList.first { it.localId == listId }
+        assertEquals("", after.taskAssigneeName)
+    }
+
+    @Test
     fun localEventsUpsertUpdateDeleteAndExpandIntoAPage() {
         val owner = DeviceIdentity.generate()
         pairDevice(payloadFactory()(), owner)

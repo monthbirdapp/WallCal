@@ -39,6 +39,14 @@ interface PageInputs {
      */
     suspend fun checklists(): List<com.monthbird.app.checklist.Checklist> = emptyList()
 
+    /**
+     * Fingerprint → display name, for labelling an assigned task.
+     *
+     * Defaulted to empty so a host with no member directory still serves pages;
+     * an assigned task then travels without a name rather than with a hash.
+     */
+    suspend fun memberNames(): Map<String, String> = emptyMap()
+
     fun revision(): Long
 }
 
@@ -109,9 +117,21 @@ class OccurrencePageBuilder(private val inputs: PageInputs) {
         // Tasks last, so a task and an event on the same day keep the event's
         // position in a stable order and the task is the addition, not something
         // that shifts every other block.
-        out += com.monthbird.app.checklist.ChecklistOccurrences.occurrencesBetween(
-            inputs.checklists(), from, to, zone,
-        )
+        val lists = inputs.checklists()
+        val taskOccs = com.monthbird.app.checklist.ChecklistOccurrences
+            .occurrencesBetween(lists, from, to, zone)
+        if (taskOccs.isNotEmpty()) {
+            // Resolve the assignee to a name here, where the member directory
+            // is reachable. A controller receiving the fingerprint instead
+            // would have to fetch `/controllers` just to label a row, and a
+            // remote frame would show a hash where the wall shows "Dad".
+            val names = inputs.memberNames()
+            out += taskOccs.map { occ ->
+                val name = lists.firstOrNull { occ.uid == "checklist:${it.id}" }
+                    ?.assignee?.let { names[it] }?.takeIf { it.isNotBlank() }
+                if (name == null) occ else occ.copy(taskAssigneeName = name)
+            }
+        }
 
         return PageResult.Ok(
             revision = inputs.revision(),

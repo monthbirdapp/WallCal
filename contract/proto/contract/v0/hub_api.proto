@@ -64,6 +64,10 @@ message Occurrence {
   optional int32 task_remind_minute = 13;  // minutes since midnight; no slot
   int32 task_done_count = 14;              // ticked lines, -1 when not a task
   int32 task_total = 15;                   // total lines, -1 when not a task
+  // Display name of the member the task is assigned to, resolved by the hub.
+  // Empty when unassigned. A name rather than a fingerprint because only the
+  // hub holds the member directory; a controller would otherwise have to join.
+  string task_assignee_name = 16;
 }
 
 // A window of occurrences with the revision it was expanded from.

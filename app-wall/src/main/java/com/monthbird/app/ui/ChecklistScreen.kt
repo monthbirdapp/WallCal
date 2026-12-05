@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -75,6 +76,10 @@ fun ChecklistScreen(
 ) {
     val lists by vm.checklists.collectAsState()
     val current by vm.currentChecklist.collectAsState()
+    // Who a task can be given to. The wall already knows its paired members —
+    // the same list the timeline colours by — so assignment needs no new
+    // source, only a picker over what is already here.
+    val members by vm.memberProfiles.collectAsState()
     val palette = gridPaletteOf(LocalAppPalette.current)
     val fontScale = LocalFontScale.current
     val uiScale = LocalUiScale.current
@@ -87,6 +92,7 @@ fun ChecklistScreen(
     var editingItem by remember { mutableStateOf<Pair<String, String>?>(null) }
     var editingSlot by remember { mutableStateOf<Int?>(null) }
     var editingReminder by remember { mutableStateOf<Int?>(null) }
+    var editingAssignee by remember { mutableStateOf(false) }
 
     val today = remember { LocalDate.now() }
     // The same breakpoint the rest of the wall uses for "this panel is short".
@@ -218,8 +224,25 @@ fun ChecklistScreen(
                 vm.slotChecklist(list.id, null)
                 vm.remindChecklist(list.id, null)
             },
+            members = members,
+            // A button only when there is somebody to pick. With no paired
+            // members the control would open an empty sheet, and a wall that
+            // offers a dead control reads as broken rather than as unconfigured.
+            onAssign = if (members.isEmpty()) null else ({ editingAssignee = true }),
             short = short,
             today = today,
+        )
+    }
+
+    if (editingAssignee) {
+        AssigneeDialog(
+            members = members,
+            current = current?.assignee.orEmpty(),
+            onDismiss = { editingAssignee = false },
+            onPick = { fingerprint ->
+                editingAssignee = false
+                current?.let { vm.assignChecklist(it.id, fingerprint) }
+            },
         )
     }
 
@@ -373,6 +396,10 @@ private fun ChecklistActions(
     onEditReminder: (Int?) -> Unit = {},
     /** Clears both the slot and the reminder. */
     onClearTimes: () -> Unit = {},
+    /** The members a task can be given to; empty hides the control. */
+    members: List<com.monthbird.app.hub.model.MemberProfile> = emptyList(),
+    /** Opens the assignee picker, or null when there is nobody to pick. */
+    onAssign: (() -> Unit)? = null,
     short: Boolean = false,
     today: LocalDate,
 ) {
@@ -430,6 +457,21 @@ private fun ChecklistActions(
                     }
                 }
             }
+            // Assignment lives on the same row as the time: both are "what kind
+            // of task is this" facts, and a separate row for a chip that is
+            // usually empty would cost a whole list line on a short panel.
+            // Not gated on `due`: giving an undated list an owner is a normal
+            // thing to do ("Dad's shopping list"), and the model allows it.
+            if (onAssign != null) {
+                Spacer(Modifier.width(Spacing.xs))
+                val assigned = members.firstOrNull { it.fingerprint == list.assignee }
+                DayChip(
+                    label = assigned?.displayName?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.checklist_assign_add),
+                    selected = list.assignee.isNotEmpty(),
+                    onClick = { onAssign() },
+                )
+            }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -471,6 +513,90 @@ private fun ChecklistActions(
  * needs to say it with a finger. The current value is preselected and stays
  * selectable, so opening the picker and closing it changes nothing.
  */
+/**
+ * Picks who a list belongs to.
+ *
+ * "Nobody" is a real choice and always offered first, so assigning is
+ * reversible from the same sheet it was made in — an assignment with no way
+ * back would be a trap on a shared wall.
+ *
+ * The avatar is the member's own short string (emoji or letter) with a colour
+ * dot from the shared palette, matching how the timeline labels members. That
+ * the same colour means the same person everywhere is worth more than any
+ * bespoke layout here.
+ */
+@Composable
+private fun AssigneeDialog(
+    members: List<com.monthbird.app.hub.model.MemberProfile>,
+    current: String,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val dots = LocalAppPalette.current.feedDots
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.checklist_assign_pick)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier.heightIn(max = 260.dp),
+            ) {
+                item {
+                    AssigneeRow(
+                        label = stringResource(R.string.checklist_assign_none),
+                        selected = current.isEmpty(),
+                        dotColor = null,
+                        onClick = { onPick("") },
+                    )
+                }
+                items(members, key = { it.fingerprint }) { member ->
+                    val color = dots.getOrNull(member.colorIndex.mod(dots.size.coerceAtLeast(1)))
+                        ?: MaterialTheme.colorScheme.primary
+                    AssigneeRow(
+                        label = member.displayName.ifBlank { member.familyRole },
+                        selected = current == member.fingerprint,
+                        dotColor = color,
+                        onClick = { onPick(member.fingerprint) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        },
+    )
+}
+
+@Composable
+private fun AssigneeRow(
+    label: String,
+    selected: Boolean,
+    dotColor: androidx.compose.ui.graphics.Color?,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = Touch.minTarget)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s),
+        ) {
+            if (dotColor != null) {
+                androidx.compose.foundation.Canvas(Modifier.size(10.dp)) {
+                    drawCircle(dotColor)
+                }
+                Spacer(Modifier.width(Spacing.s))
+            }
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
 @Composable
 private fun TimePickerDialog(
     title: String,

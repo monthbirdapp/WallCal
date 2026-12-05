@@ -195,6 +195,13 @@ class OccurrenceRoutes(ctx: LanContext) : Routes(ctx) {
             // and the route that created it already required EDITOR.
             override suspend fun checklists() = ctx.store.checklists()
 
+            // Names for assigned tasks. The wall reads `memberProfiles` from
+            // its own store; the hub has the same list through `memberProfiles()`.
+            override suspend fun memberNames(): Map<String, String> {
+                ctx.store.ensureMemberProfilesMigrated()
+                return ctx.store.memberProfiles().associate { it.fingerprint to it.displayName }
+            }
+
             override fun revision(): Long = currentRevision()
         }
     )

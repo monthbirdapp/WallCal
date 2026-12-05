@@ -139,13 +139,26 @@ class ChecklistOccurrenceTest {
     }
 
     @Test
-    fun `an assignment travels in the description, not the placement`() {
+    fun `an assignment does not change placement and is not a raw fingerprint`() {
         val list = shop("a").scheduledFor(dec).assignedTo("dad")
         val occ = ChecklistOccurrences
             .occurrencesBetween(listOf(list), dec, dec.plusDays(1), zone)
             .single()
+        // Where it sits is the date's business; an owner does not move it.
         assertEquals(dec, occ.day)
-        assertTrue(occ.description.startsWith("dad"))
+        // The fingerprint must not leak into anything a person reads: it used to
+        // land in `description`, so the detail sheet showed a hash as "Notes".
+        assertFalse(occ.description.contains("dad"))
+        assertTrue(occ.taskAssigneeName.isEmpty())
+    }
+
+    @Test
+    fun `a description carries only the progress`() {
+        val list = shop("a", "b").scheduledFor(dec).toggling("i0")
+        val occ = ChecklistOccurrences
+            .occurrencesBetween(listOf(list), dec, dec.plusDays(1), zone)
+            .single()
+        assertEquals("1 / 2", occ.description)
     }
 
     // ---- window ------------------------------------------------------------

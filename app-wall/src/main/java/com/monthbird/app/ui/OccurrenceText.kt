@@ -53,8 +53,16 @@ internal object OccurrenceText {
         buildString {
             append(prefix(occ, prefs, reminderMark))
             append(occ.title)
+            // Progress, then the owner. Both are short and both answer "what is
+            // left of whose job" without opening anything, which is the whole
+            // value of a wall. The assignee goes last so truncation eats it
+            // before the title — a clipped owner is recoverable, a clipped
+            // title is not.
             val progress = occ.taskProgress
             if (progress.isNotEmpty()) append(' ').append(progress)
+            if (occ.taskAssigneeName.isNotEmpty()) {
+                append(" · ").append(occ.taskAssigneeName)
+            }
         }
 
     /** "HH:mm", locale-free: a wall clock, not a date. */

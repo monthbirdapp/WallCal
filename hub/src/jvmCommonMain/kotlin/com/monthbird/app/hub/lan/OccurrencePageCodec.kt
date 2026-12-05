@@ -99,6 +99,7 @@ object OccurrencePageCodec {
         // plain event never reads as a finished 0-of-0 checklist.
         builder.setTaskDoneCount(o.taskDoneCount)
         builder.setTaskTotal(o.taskTotal)
+        if (o.taskAssigneeName.isNotEmpty()) builder.setTaskAssigneeName(o.taskAssigneeName)
         o.taskRemindMinute?.let { builder.setTaskRemindMinute(it) }
         return builder.build()
     }

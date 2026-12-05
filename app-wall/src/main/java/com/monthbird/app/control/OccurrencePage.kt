@@ -70,6 +70,7 @@ data class OccurrencePage(
             taskRemindMinute = o.takeIf { it.hasTaskRemindMinute() }?.taskRemindMinute,
             taskDoneCount = o.taskDoneCount,
             taskTotal = o.taskTotal,
+            taskAssigneeName = o.taskAssigneeName,
         )
 
         private fun date(d: dcc.v0.DeviceCalendarCore.CalendarDate): LocalDate =

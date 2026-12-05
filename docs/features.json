@@ -762,17 +762,23 @@
         "en": "Video screensaver"
       },
       "desc": {
-        "zh": "把视频片段混进照片屏保的轮播。在可选的独立媒体模块里实现，开关默认关闭；面板没有硬件 H.264 解码器时开关禁用并说明原因，而不是隐藏。视频直接解码到 Surface，不过 Compose 的位图通道，1 GB 面板也不会因为一帧视频掉内存。片段上限 512 MB，超过的在播放前拒绝并说明。",
-        "en": "Mixes video clips into the photo screensaver's rotation. Implemented in an optional, separate media module, off by default; a panel without a hardware H.264 decoder gets a disabled switch with the reason, never a hidden one. Video decodes straight to a Surface rather than through Compose's bitmap path, so a 1 GB panel does not lose memory to a single frame. Clips are capped at 512 MB and an oversized file is refused before the decoder allocates anything."
+        "zh": "把视频片段混进照片屏保的轮播。在可选的独立媒体模块里实现，开关默认关闭；面板没有硬件 H.264 解码器时开关禁用并说明原因，而不是隐藏。视频直接解码到 Surface，不过 Compose 的位图通道，1 GB 面板也不会因为一帧视频掉内存。片段上限 512 MB，超过的在播放前拒绝并说明。实验性扩展：没有 H.264 解码器的面板可以指定同一 Wi-Fi 下的另一台设备，由它解码并通过 /media/stream 以 JPEG 帧流送达，本机只做 JPEG 解码与绘制。默认关闭，不保证所有视频流畅。",
+        "en": "Mixes video clips into the photo screensaver's rotation. Implemented in an optional, separate media module, off by default; a panel without a hardware H.264 decoder gets a disabled switch with the reason, never a hidden one. Video decodes straight to a Surface rather than through Compose's bitmap path, so a 1 GB panel does not lose memory to a single frame. Clips are capped at 512 MB and an oversized file is refused before the decoder allocates anything. Experimental extension: a panel with no H.264 decoder can name another device on the same Wi-Fi, which decodes the clip and streams JPEG frames over /media/stream while this panel only decodes JPEG and draws. Off by default; not every clip plays smoothly."
       },
       "code": [
         "media/src/main/java/com/monthbird/app/media/Media.kt",
         "media/src/main/java/com/monthbird/app/media/ClipPlayer.kt",
         "app-wall/src/main/java/com/monthbird/app/ui/ScreensaverScreen.kt",
-        "app-wall/src/main/java/com/monthbird/app/ui/ExtrasSettings.kt"
+        "app-wall/src/main/java/com/monthbird/app/ui/ExtrasSettings.kt",
+        "media/src/main/java/com/monthbird/app/media/FrameEncoder.kt",
+        "media/src/main/java/com/monthbird/app/media/MjpegStream.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/media/FrameSource.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/MediaRoutes.kt",
+        "app-wall/src/main/java/com/monthbird/app/lan/AndroidFrameSource.kt"
       ],
       "protocol": [
-        "screensaver_video"
+        "screensaver_video",
+        "video_transcode_from"
       ],
       "strings": [
         "ss_video",
@@ -780,7 +786,17 @@
         "ss_video_no_decoder",
         "ss_video_none",
         "ss_video_count",
-        "ss_video_add"
+        "ss_video_add",
+        "ss_video_desc_remote",
+        "ss_transcode_title",
+        "ss_transcode_off",
+        "ss_transcode_on",
+        "ss_transcode_edit",
+        "ss_transcode_clear",
+        "ss_transcode_label",
+        "ss_transcode_experimental",
+        "ss_video_connecting",
+        "ss_video_unreachable"
       ],
       "acceptance": [
         "The video switch is disabled with a reason on a panel with no hardware H.264 decoder, rather than hidden or enabled-and-failing.",
@@ -788,7 +804,11 @@
         "A clip selected before its SurfaceView's surface exists is not refused; it starts when the surface is created.",
         "Sequential playback advances and wraps; shuffle never repeats the clip already on screen; a single clip repeats rather than blanking.",
         "A file over 512 MB, a zero-byte file, or an unknown extension is refused before the decoder allocates anything, with a distinct reason.",
-        "The player releases its decoder when the screensaver leaves, so a video never outlives the screen that owns it."
+        "The player releases its decoder when the screensaver leaves, so a video never outlives the screen that owns it.",
+        "A panel with no H.264 decoder and a transcoder address streams frames from that host and draws them; the address is a setting, off by default, and empty means no video.",
+        "GET /media/stream answers multipart/x-mixed-replace with a Content-Length per part, loops the clip rather than ending, and paces itself at the requested fps.",
+        "The frame encoder picks a colour format the codec actually lists, and a frame's content is verified (channel spread, luma variance, frames differ) rather than only its size.",
+        "A remote stream that has not produced a frame yet says it is connecting or unreachable, with the reason, instead of showing the 'no photos' hint."
       ],
       "platforms": {
         "wall": {
@@ -800,7 +820,9 @@
       },
       "tests": [
         "media/src/test/java/com/monthbird/app/media/MediaTest.kt",
-        "manual: add an H.264 clip on the LX04, set the screensaver idle to 1 minute, and confirm the video plays under the clock"
+        "manual: add an H.264 clip on the LX04, set the screensaver idle to 1 minute, and confirm the video plays under the clock",
+        "app-wall/src/androidTest/java/com/monthbird/app/media/FrameEncoderBenchTest.kt",
+        "app-wall/src/androidTest/java/com/monthbird/app/media/RemoteFrameBenchTest.kt"
       ]
     },
     {

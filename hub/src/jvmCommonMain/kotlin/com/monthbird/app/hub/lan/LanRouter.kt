@@ -27,6 +27,7 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val taps = TapRoutes(ctx, ctx.touch)
     private val tables = TableRoutes(ctx)
     private val checklists = ChecklistRoutes(ctx)
+    private val media = MediaRoutes(ctx, ctx.frames)
 
     /**
      * Dispatches one request.
@@ -130,6 +131,10 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
                 decode(body, HubApi.ChecklistItemWrite.getDefaultInstance()) { checklists.writeItem(it) }
             method == "POST" && path == "/checklists/close" ->
                 decode(body, HubApi.ChecklistClose.getDefaultInstance()) { checklists.close(it) }
+            // Video for a screen with no H.264 decoder. The stream itself is
+            // answered in HubRequestHandler (it has no length); this route only
+            // carries the question "what would you play".
+            method == "GET" && path == "/media/clips" -> media.clips()
             else -> Wire.error(
                 LanResponse.NOT_FOUND,
                 "unknown route",

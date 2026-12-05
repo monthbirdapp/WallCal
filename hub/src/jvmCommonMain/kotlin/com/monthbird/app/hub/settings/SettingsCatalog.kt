@@ -133,6 +133,20 @@ object SettingsCatalog {
         // video because a default was convenient. The settings UI disables the
         // switch when the decoder is missing rather than hiding it.
         Def("ss_video", BOOL, "false"),
+        // Where to get frames when this panel has a JPEG decoder but no H.264.
+        //
+        // A host name or address, not a device id: the transcoding device is
+        // whichever machine on the LAN happens to be awake and capable, and
+        // binding to a pairing fingerprint would break when it is re-paired.
+        // Empty means "play locally or not at all", which is the right default —
+        // sending video across a household's network must be opted into, not
+        // discovered. Experimental: see the settings page's own wording.
+        Def("ss_video_transcode_from", STR, "", check = { raw ->
+            // Host[:port], or empty. Deliberately loose: a hostname may contain
+            // almost anything, and a bad one fails at connect with a message
+            // that is more useful than a rejection here.
+            raw.isBlank() || (raw.length <= 253 && raw.none { it.isWhitespace() })
+        }),
         // Sleep is not the screensaver: the screensaver shows photos, sleep goes
         // dark. Both are idle-triggered, with separate thresholds, because a
         // household may want photos after 5 minutes and darkness after 40.

@@ -60,6 +60,10 @@ class ControlServer(
             // /tap replays a remote touch through the same view tree, so the
             // 48dp padding and press feedback apply without a second hit test.
             touch = AndroidTouchInjector(context),
+            // A display with a JPEG decoder but no H.264 gets the clip as
+            // frames from here. Same files as the local screensaver, so the
+            // remote screen and the wall show the same slideshow.
+            frames = AndroidFrameSource(context),
             scenes = scenes,
         ),
         port,

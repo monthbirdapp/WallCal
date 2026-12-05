@@ -242,6 +242,24 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("ss_video", on.toString()) }
     }
 
+    /**
+     * The LAN host that transcodes video when this panel cannot decode it.
+     *
+     * Empty is a real value, not "unset": it means the household has not opted
+     * into sending video across their network, and the screensaver then plays
+     * only what this panel can decode itself. A host[:port], not a device id,
+     * because the capable device is whichever machine is awake.
+     */
+    val ssTranscodeFrom: StateFlow<String> = settings.settingsFlow
+        .map { it["ss_video_transcode_from"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun setSsTranscodeFrom(host: String) {
+        viewModelScope.launch {
+            settings.setSetting("ss_video_transcode_from", host.trim())
+        }
+    }
+
     /** True when a hardware decoder exists, so the UI can disable rather than hide. */
     val hasVideoDecoder: Boolean get() = com.monthbird.app.data.Capabilities.hasHardwareH264Decoder()
 

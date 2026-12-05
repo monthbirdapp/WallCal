@@ -58,6 +58,9 @@ object SettingsWire {
         if (settings.hasTapHaptic()) put("tap_haptic", settings.tapHaptic.str())
         if (settings.hasAutoTimezone()) put("auto_timezone", settings.autoTimezone.str())
         if (settings.hasAutoLocation()) put("auto_location", settings.autoLocation.str())
+        if (settings.hasVideoTranscodeFrom()) {
+            put("ss_video_transcode_from", settings.videoTranscodeFrom)
+        }
 
         if (display != null) putAll(fromDesiredDisplay(display))
     }
@@ -139,6 +142,7 @@ object SettingsWire {
             .setTapHaptic(get("tap_haptic").toBoolean())
             .setAutoTimezone(get("auto_timezone").toBoolean())
             .setAutoLocation(get("auto_location").toBoolean())
+            .setVideoTranscodeFrom(get("ss_video_transcode_from"))
 
         displayBuilder
             .setFontScale(get("font_scale"))

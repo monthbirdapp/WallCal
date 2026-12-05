@@ -45,6 +45,7 @@ class HubRequestHandler(
     private val replay = ReplayGuard()
     private val router = LanRouter(ctx, port)
     private val stream = StreamRoutes(ctx)
+    private val media = MediaRoutes(ctx, ctx.frames)
 
     companion object {
         const val MAX_BODY_BYTES = 12 * 1024 * 1024
@@ -109,6 +110,10 @@ class HubRequestHandler(
             // is "return a LanResponse" — a stream has no length and no end, so
             // pretending it is a response body would mean buffering it forever.
             if (method == "GET" && path == "/stream") return stream.stream()
+            // Same reason as /stream: a frame stream has no length and no end,
+            // so it cannot travel through LanResponse without being buffered
+            // forever. It is answered here, after auth, like every other read.
+            if (method == "GET" && path == "/media/stream") return media.stream(params)
 
             val result = router.route(
                 method = method,

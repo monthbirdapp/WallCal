@@ -542,4 +542,14 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="tasks_add">Add</string>
     <string name="tasks_add_hint">Add an item</string>
     <string name="remove_item_cd">Remove item</string>
+    <string name="ss_video_connecting">Connecting to %1$s for video…</string>
+    <string name="ss_video_unreachable">Cannot reach %1$s for video: %2$s</string>
+    <string name="ss_video_desc_remote">Clips stream as frames from %1$s. Experimental: playback depends on that device, the network and the clip.</string>
+    <string name="ss_transcode_title">Play video from another device</string>
+    <string name="ss_transcode_off">Not set — this panel will not play video.</string>
+    <string name="ss_transcode_on">Frames come from %1$s</string>
+    <string name="ss_transcode_edit">Set</string>
+    <string name="ss_transcode_clear">Clear</string>
+    <string name="ss_transcode_label">Host or address</string>
+    <string name="ss_transcode_experimental">Experimental. Another Monthbird device on the same Wi-Fi decodes the video and sends the frames here. Not every clip will play smoothly.</string>
 </resources>

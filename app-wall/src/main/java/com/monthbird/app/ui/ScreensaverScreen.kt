@@ -79,6 +79,21 @@ fun ScreensaverScreen(
      */
     videoClips: List<com.monthbird.app.media.Media.Clip> = emptyList(),
     hasVideoDecoder: Boolean = false,
+    /**
+     * A LAN hub that will send frames for a clip this panel cannot decode.
+     *
+     * The third display tier, and the one that makes a low-end panel a video
+     * frame at all: a device with a JPEG decoder but no H.264 asks a capable
+     * machine on the same network for frames. Empty (the default) means "play
+     * locally or not at all" — sending video across a household's network is
+     * never something to discover, only to choose.
+     *
+     * Experimental: not every clip decodes at a watchable rate on every
+     * transcoder, which is stated on the settings page rather than promised
+     * away here.
+     */
+    transcodeFrom: String = "",
+    onTranscodeError: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var photos by remember { mutableStateOf(loadPhotos(context)) }
@@ -109,6 +124,60 @@ fun ScreensaverScreen(
         onDispose { player.release() }
     }
 
+    // The remote path: a hub sends frames this panel can decode even though it
+    // could not decode the file itself. While it is running it *is* the
+    // screensaver — a panel with no H.264 has no local clip to alternate with,
+    // and mixing a black failed-decode rectangle between stream frames would
+    // look broken rather than like a slideshow.
+    val remote = transcodeFrom.isNotBlank() && !hasVideoDecoder
+    var remoteFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var remoteError by remember { mutableStateOf("") }
+    val stream = remember(transcodeFrom, remote) {
+        if (!remote) null else {
+            val base = if (transcodeFrom.startsWith("http")) transcodeFrom
+            else "http://$transcodeFrom:8734"
+            com.monthbird.app.media.MjpegStream(
+                url = "$base/media/stream?fps=10&max=3600",
+                baseUrl = base,
+                maxWidth = context.resources.displayMetrics.widthPixels,
+                maxHeight = context.resources.displayMetrics.heightPixels,
+            )
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(stream) {
+        // The bitmap Compose is drawing right now. Recycling it the instant a
+        // new frame arrives would blank the screen for a frame, so the previous
+        // one is retired and freed on the *following* frame — one panel-sized
+        // bitmap of extra memory, in exchange for never drawing a recycled one.
+        var drawable: android.graphics.Bitmap? = null
+        var retired: android.graphics.Bitmap? = null
+        if (stream != null) {
+            stream.start(
+                onFrame = { frame ->
+                    // Hop to the main thread: the reader owns the bitmap and the
+                    // view must not touch it from there.
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        retired?.let { if (!it.isRecycled) it.recycle() }
+                        retired = drawable
+                        drawable = frame.bitmap
+                        remoteFrame = frame.bitmap
+                        remoteError = ""
+                    }
+                },
+                onError = { message ->
+                    remoteError = message
+                    onTranscodeError(message)
+                },
+            )
+        }
+        onDispose {
+            stream?.close()
+            retired?.let { if (!it.isRecycled) it.recycle() }
+            drawable?.let { if (!it.isRecycled) it.recycle() }
+            remoteFrame = null
+        }
+    }
+
     // Kiosk etiquette: BACK always leaves the screensaver, no tap needed.
     androidx.activity.compose.BackHandler(onBack = onExit)
 
@@ -116,11 +185,18 @@ fun ScreensaverScreen(
     // Load the current clip whenever the slideshow moves. Keyed on both the
     // step and whether there are clips, so adding one on the settings page and
     // coming back does not wait a full interval for the first frame.
-    LaunchedEffect(clipIndex, videoClips.size) {
+    LaunchedEffect(clipIndex, videoClips.size, remote) {
         val clip = currentClip
+        // A remote-playing panel has no local clip to show: the hub is sending
+        // frames instead. Showing both would put a decoder-less decoder error
+        // under the stream.
+        if (remote) { player.release(); return@LaunchedEffect }
         if (clip == null) player.release() else player.show(clip, hasVideoDecoder)
     }
-    LaunchedEffect(photos.size, videoClips.size, intervalMs, shuffle) {
+    LaunchedEffect(photos.size, videoClips.size, intervalMs, shuffle, remote) {
+        // A remote stream is continuous: there is no slide to advance, so the
+        // timer is not started at all rather than ticking behind the video.
+        if (remote) return@LaunchedEffect
         val total = photos.size + videoClips.size
         while (total > 1) {
             delay(intervalMs)
@@ -149,7 +225,22 @@ fun ScreensaverScreen(
         // prepare, so gating the view on "already playing" was a deadlock — no
         // surface, so nothing plays, so no surface. Keyed on whether a clip is
         // selected, which is known synchronously.
-        if (currentClip != null) {
+        // Remote frames, when a hub is sending them. A plain Image, not a
+        // SurfaceView: the frames arrive as decoded bitmaps, so there is no
+        // decoder to draw into a surface and no reason to pay for one.
+        if (remote && remoteFrame != null) {
+            Image(
+                bitmap = remoteFrame!!.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                // Filtering on: the hub may send a size that differs from this
+                // panel, and a nearest-neighbour upscale of a photograph reads
+                // as jagged rather than as sharp.
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            )
+        }
+        if (!remote && currentClip != null) {
             // A SurfaceView, not a Compose Image: the decoder draws straight to
             // the surface, so the frame never passes through the BlitBuffer the
             // 1 GB panels cannot afford. fillMaxSize + CENTER_CROP via the
@@ -245,9 +336,27 @@ fun ScreensaverScreen(
             )
         }
 
-        // Nothing to show at all: say what to do instead of a black screen. A
-        // video-only screensaver is not empty, so the hint is keyed on both.
-        if (photos.isEmpty() && videoClips.isEmpty()) {
+        // A remote stream that has not produced a frame yet is not "empty": it
+        // is waiting, and the difference is the whole reason someone is staring
+        // at a black screen. Say which it is, and why, rather than prompting
+        // for photos on a panel that has video configured.
+        if (remote && remoteFrame == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (remoteError.isBlank()) {
+                            stringResource(R.string.ss_video_connecting, transcodeFrom)
+                        } else {
+                            stringResource(R.string.ss_video_unreachable, transcodeFrom, remoteError)
+                        },
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = (AppType.BODY * fontScale).sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(Spacing.xxl),
+                    )
+                }
+            }
+        } else if (!remote && photos.isEmpty() && videoClips.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(

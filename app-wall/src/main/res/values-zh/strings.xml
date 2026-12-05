@@ -539,4 +539,14 @@ NanoHTTPD - BSD 3-Clause
     <string name="tasks_add">添加</string>
     <string name="tasks_add_hint">添加一项</string>
     <string name="remove_item_cd">删除条目</string>
+    <string name="ss_video_connecting">正在连接 %1$s 获取视频…</string>
+    <string name="ss_video_unreachable">无法从 %1$s 获取视频：%2$s</string>
+    <string name="ss_video_desc_remote">视频将以画面帧形式从 %1$s 传过来。实验性功能：能否流畅取决于那台设备、网络和视频本身。</string>
+    <string name="ss_transcode_title">从另一台设备播放视频</string>
+    <string name="ss_transcode_off">未设置——本机不会播放视频。</string>
+    <string name="ss_transcode_on">画面来自 %1$s</string>
+    <string name="ss_transcode_edit">设置</string>
+    <string name="ss_transcode_clear">清除</string>
+    <string name="ss_transcode_label">主机名或地址</string>
+    <string name="ss_transcode_experimental">实验性功能。同一 Wi-Fi 下另一台装了 Monthbird 的设备负责解码，把画面帧发到这里。并非所有视频都能流畅播放。</string>
 </resources>

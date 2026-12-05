@@ -42,6 +42,15 @@ class LanContext(
      */
     val touch: com.monthbird.app.hub.render.TouchInjector? = null,
     /**
+     * Frames of a playing clip, or null when this host cannot decode video.
+     *
+     * The third display tier: a screen with a JPEG decoder but no H.264 gets its
+     * video from here rather than playing a file it cannot read. Null is the
+     * honest answer for a headless JVM host, and `/media/stream` then refuses
+     * instead of opening a stream that would never produce a frame.
+     */
+    val frames: com.monthbird.app.hub.media.FrameSource? = null,
+    /**
      * Fan-out of "the wall's display state changed".
      *
      * Always present: a host that never publishes (a headless hub with no

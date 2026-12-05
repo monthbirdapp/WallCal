@@ -567,6 +567,10 @@ private fun WallRoleScreen(
         val ssInterval by vm.ssInterval.collectAsState()
         val ssMode by vm.ssMode.collectAsState()
         val ssVideo by vm.ssVideo.collectAsState()
+        // Where to get frames when this panel cannot decode video itself. Read
+        // here rather than inside the screensaver, because the address is a
+        // decision the household made; this screen only carries it out.
+        val ssTranscodeFrom by vm.ssTranscodeFrom.collectAsState()
         // Clips are read once when the screensaver opens, not per frame: the
         // folder changes only when someone adds a file, and re-listing it on
         // every slide would be I/O on the battery the wall is already spending.
@@ -589,6 +593,7 @@ private fun WallRoleScreen(
             shuffle = ssMode == "shuffle",
             videoClips = clips,
             hasVideoDecoder = vm.hasVideoDecoder,
+            transcodeFrom = ssTranscodeFrom,
         )
         return
     }

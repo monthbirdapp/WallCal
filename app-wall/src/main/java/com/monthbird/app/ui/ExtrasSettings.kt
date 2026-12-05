@@ -3,6 +3,7 @@ package com.monthbird.app.ui
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -226,6 +227,12 @@ private fun VideoScreensaverSettings(vm: MonthbirdViewModel, hasDecoder: Boolean
     val canPick = remember(context) {
         com.monthbird.app.data.Capabilities.hasDocumentPicker(context)
     }
+    // A panel that cannot decode locally can still play remote frames, so the
+    // switch is enabled in either case: a local decoder *or* a transcoder
+    // address. Disabling it before the address is typed would make the feature
+    // look impossible instead of unconfigured.
+    val transcodeHost by vm.ssTranscodeFrom.collectAsState()
+    val usable = hasDecoder || transcodeHost.isNotBlank()
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -248,10 +255,14 @@ private fun VideoScreensaverSettings(vm: MonthbirdViewModel, hasDecoder: Boolean
     SettingSwitchRow(
         title = stringResource(R.string.ss_video),
         checked = on,
-        enabled = hasDecoder,
+        enabled = usable,
         onChange = { vm.setSsVideo(it) },
-        description = if (hasDecoder) stringResource(R.string.ss_video_desc)
-        else stringResource(R.string.ss_video_no_decoder),
+        description = when {
+            hasDecoder -> stringResource(R.string.ss_video_desc)
+            transcodeHost.isNotBlank() ->
+                stringResource(R.string.ss_video_desc_remote, transcodeHost)
+            else -> stringResource(R.string.ss_video_no_decoder)
+        },
     )
     if (on && hasDecoder) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -265,6 +276,74 @@ private fun VideoScreensaverSettings(vm: MonthbirdViewModel, hasDecoder: Boolean
             TextButton(onClick = { picker.launch(arrayOf("video/*", "image/*")) }, enabled = canPick) {
                 Text(stringResource(R.string.ss_video_add))
             }
+        }
+    }
+
+    // A panel with no H.264 decoder is not out of options: another machine on
+    // the same network can decode and send frames. This is experimental, and
+    // says so — playback depends on the transcoder, the link and the clip, and
+    // promising otherwise would produce support requests the setting cannot
+    // satisfy.
+    if (!hasDecoder) {
+        TranscodeRow(vm)
+    }
+}
+
+/**
+ * "Get frames from another device on this network."
+ *
+ * A free-text host rather than a device picker, because the capable machine is
+ * whichever one is awake and running the app; a picker would have to enumerate
+ * mDNS (unreliable on several panels, per AGENTS.md #8) and would break the
+ * moment that device was re-paired. A host:port typed once is honest about what
+ * it is.
+ */
+@Composable
+private fun TranscodeRow(vm: MonthbirdViewModel) {
+    val current by vm.ssTranscodeFrom.collectAsState()
+    var editing by remember { mutableStateOf(false) }
+    var draft by remember(current) { mutableStateOf(current) }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.ss_transcode_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    if (current.isBlank()) stringResource(R.string.ss_transcode_off)
+                    else stringResource(R.string.ss_transcode_on, current),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { editing = !editing }) {
+                Text(stringResource(if (editing) R.string.cancel else R.string.ss_transcode_edit))
+            }
+        }
+        if (editing) {
+            androidx.compose.material3.OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.ss_transcode_label)) },
+                placeholder = { Text("192.168.1.20") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { draft = ""; vm.setSsTranscodeFrom(""); editing = false }) {
+                    Text(stringResource(R.string.ss_transcode_clear))
+                }
+                TextButton(onClick = { vm.setSsTranscodeFrom(draft); editing = false }) {
+                    Text(stringResource(R.string.save))
+                }
+            }
+            Text(
+                stringResource(R.string.ss_transcode_experimental),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

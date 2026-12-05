@@ -144,6 +144,20 @@ object SettingsCatalog {
         // A credential, so it is not reported in `/status`: a phone does not need
         // it back, and echoing a key is how it ends up in a log.
         Def("voice_remote_key", STR, "", reported = false),
+        // ---- assistant (experimental) ------------------------------------
+        // An OpenAI-compatible chat endpoint. Endpoint, model and key are all
+        // configuration; none is compiled in, and the key is write-only. With any
+        // of them blank the assistant is "not set up", which the UI says plainly
+        // rather than failing at the first question.
+        Def("assistant_endpoint", STR, "", check = { raw ->
+            raw.isBlank() || raw.startsWith("https://") || raw.startsWith("http://")
+        }),
+        Def("assistant_model", STR, ""),
+        Def("assistant_key", STR, "", reported = false),
+        // Free text appended to the system prompt: house rules, preferred names,
+        // anything the household wants the assistant to know. No default, because
+        // a shipped example would read as guidance we endorse.
+        Def("assistant_skill", STR, ""),
         Def("screensaver", BOOL, "false"),
         Def("ss_interval_s", INT, "300", range = 15..3600),
         Def("ss_idle_min", INT, "5", range = 1..60),

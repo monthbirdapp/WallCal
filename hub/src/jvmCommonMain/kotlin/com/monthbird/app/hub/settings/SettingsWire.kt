@@ -70,9 +70,13 @@ object SettingsWire {
         if (settings.hasVoiceRemoteEndpoint()) {
             put("voice_remote_endpoint", settings.voiceRemoteEndpoint)
         }
+        if (settings.hasAssistantEndpoint()) put("assistant_endpoint", settings.assistantEndpoint)
+        if (settings.hasAssistantModel()) put("assistant_model", settings.assistantModel)
+        if (settings.hasAssistantSkill()) put("assistant_skill", settings.assistantSkill)
         // Write-only: accepted on the way in, never reported back, so a key
         // does not travel to every controller that asks for /status.
         if (settings.hasVoiceRemoteKey()) put("voice_remote_key", settings.voiceRemoteKey)
+        if (settings.hasAssistantKey()) put("assistant_key", settings.assistantKey)
 
         if (display != null) putAll(fromDesiredDisplay(display))
     }
@@ -160,6 +164,9 @@ object SettingsWire {
             .setVoiceIncludeTasks(get("voice_include_tasks").toBoolean())
             .setVoiceProvider(get("voice_provider"))
             .setVoiceRemoteEndpoint(get("voice_remote_endpoint"))
+            .setAssistantEndpoint(get("assistant_endpoint"))
+            .setAssistantModel(get("assistant_model"))
+            .setAssistantSkill(get("assistant_skill"))
 
         displayBuilder
             .setFontScale(get("font_scale"))

@@ -2746,6 +2746,73 @@
         "core/src/test/kotlin/com/monthbird/app/voice/VoiceBriefingTest.kt",
         "manual: set the briefing to the next hour on the LX04 with a events seeded, choose the device engine, and confirm it speaks the day once"
       ]
+    },
+    {
+      "id": "assistant",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "AI 助手（实验性）",
+        "en": "Assistant (experimental)"
+      },
+      "desc": {
+        "zh": "在墙上用自然语言问日历和改设置。助手从功能清单（docs/features.json）里了解这台墙能做什么，通过一组只读工具（读月、读日、列日历、读设置）和一个写工具（改设置）行动，并可以附加你自己写的说明作为技能指导。不内置任何 API 密钥、模型或服务地址：地址、模型、密钥都由你在设置里填写，清空密钥即停止；未配置时界面明确说明且不能对话。实验性功能。",
+        "en": "Ask the wall about its calendar and change settings in plain language. The assistant learns what this wall can do from the feature catalog (docs/features.json) and acts through read tools (read a month, read a day, list calendars, read settings) and one write tool (change a setting); you can append your own notes as a skill. No API key, model or endpoint ships with the app — you supply all three in Settings, clearing the key stops it, and an unconfigured assistant says so and cannot be used. Experimental."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/assistant/FeatureBrief.kt",
+        "core/src/main/kotlin/com/monthbird/app/assistant/Tools.kt",
+        "core/src/main/kotlin/com/monthbird/app/assistant/Conversation.kt",
+        "core/src/main/kotlin/com/monthbird/app/assistant/ChatWire.kt",
+        "app-wall/src/main/java/com/monthbird/app/data/WallToolExecutor.kt",
+        "app-wall/src/main/java/com/monthbird/app/data/AssistantClient.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/AssistantSettings.kt"
+      ],
+      "protocol": [
+        "assistant_endpoint",
+        "assistant_model",
+        "assistant_skill"
+      ],
+      "strings": [
+        "assistant_title",
+        "assistant_experimental",
+        "assistant_no_key_shipped",
+        "assistant_endpoint",
+        "assistant_model",
+        "assistant_key",
+        "assistant_key_set",
+        "assistant_key_hint",
+        "assistant_key_clear",
+        "assistant_skill",
+        "assistant_skill_hint",
+        "assistant_not_configured",
+        "assistant_ask",
+        "assistant_send",
+        "assistant_clear",
+        "assistant_thinking"
+      ],
+      "acceptance": [
+        "No endpoint, model or key is compiled in; with any of the three blank the conversation is disabled with the reason.",
+        "The feature brief is read from the same docs/features.json the product ships, so the assistant cannot claim a feature the catalog does not list.",
+        "A write tool goes through SettingsStore.setSetting, so the catalog's own validation refuses an invalid value and the refusal is relayed to the user.",
+        "A tool call with a missing required argument is refused with the argument named, and an unknown tool is reported rather than executed.",
+        "The loop stops at a fixed number of rounds and says so, rather than spending the household's budget in a loop.",
+        "The key is write-only: stored, never reported in /status, never echoed back into a text field."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/assistant/AssistantTest.kt",
+        "core/src/test/kotlin/com/monthbird/app/assistant/ChatWireTest.kt",
+        "manual: configure a model on the LX04, ask \"what is on Thursday\", and confirm it reads a day before answering"
+      ]
     }
   ]
 }

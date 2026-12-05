@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -141,6 +142,36 @@ dependencies {
     // the private build is actually wired in.
     if (proEnabled) {
         "playImplementation"("com.monthbird:pro:$proVersion")
+    }
+}
+
+// The assistant briefs itself from the feature catalog. Copying the same file in
+// as a generated asset keeps one source of truth: the assistant cannot claim a
+// feature the product does not list, and removing a feature removes it from the
+// brief. Generated under build/ rather than into src/main/assets so the copy is
+// not a tracked file and not part of the source tree the purity check scans.
+abstract class CopyFeaturesCatalog : DefaultTask() {
+    @get:InputFile
+    abstract val catalog: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val target = outDir.get().asFile
+        target.mkdirs()
+        catalog.get().asFile.copyTo(File(target, "features.json"), overwrite = true)
+    }
+}
+
+val copyFeaturesAsset = tasks.register<CopyFeaturesCatalog>("copyFeaturesAsset") {
+    catalog.set(rootProject.layout.projectDirectory.file("docs/features.json"))
+    outDir.set(layout.buildDirectory.dir("generated/features/assets"))
+}
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyFeaturesAsset) { it.outDir }
     }
 }
 

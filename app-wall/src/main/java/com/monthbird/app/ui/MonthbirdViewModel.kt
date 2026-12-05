@@ -334,6 +334,72 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- assistant (experimental) ----------------------------------------
+    // The endpoint, model and key are configuration; nothing is compiled in. The
+    // key is never exposed as a flow, only whether one is set, so the settings
+    // page cannot echo it and the model's own credential is not viewable from the
+    // UI at all.
+
+    val assistantEndpoint: StateFlow<String> = settings.settingsFlow
+        .map { it["assistant_endpoint"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val assistantModel: StateFlow<String> = settings.settingsFlow
+        .map { it["assistant_model"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val assistantKeySet: StateFlow<Boolean> = settings.settingsFlow
+        .map { !it["assistant_key"].isNullOrBlank() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val assistantSkill: StateFlow<String> = settings.settingsFlow
+        .map { it["assistant_skill"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun setAssistantEndpoint(url: String) {
+        viewModelScope.launch { settings.setSetting("assistant_endpoint", url.trim()) }
+    }
+
+    fun setAssistantModel(model: String) {
+        viewModelScope.launch { settings.setSetting("assistant_model", model.trim()) }
+    }
+
+    fun setAssistantKey(key: String) {
+        viewModelScope.launch { settings.setSetting("assistant_key", key.trim()) }
+    }
+
+    fun setAssistantSkill(text: String) {
+        viewModelScope.launch { settings.setSetting("assistant_skill", text.trim()) }
+    }
+
+    /** One conversation turn, as a list of (who, text) for the UI. */
+    sealed interface ChatLine {
+        data class You(val text: String) : ChatLine
+        data class It(val text: String) : ChatLine
+    }
+
+    private val _chat = kotlinx.coroutines.flow.MutableStateFlow<List<ChatLine>>(emptyList())
+    val chat: StateFlow<List<ChatLine>> = _chat
+
+    private val _asking = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val asking: StateFlow<Boolean> = _asking
+
+    fun ask(text: String) {
+        val question = text.trim()
+        if (question.isEmpty() || _asking.value) return
+        _chat.value = _chat.value + ChatLine.You(question)
+        _asking.value = true
+        viewModelScope.launch {
+            val answer = com.monthbird.app.data.AssistantClient(getApplication()).ask(question)
+            _chat.value = _chat.value + ChatLine.It(answer)
+            _asking.value = false
+        }
+    }
+
+    fun clearChat() {
+        _chat.value = emptyList()
+    }
+
     /** True when a hardware decoder exists, so the UI can disable rather than hide. */
     val hasVideoDecoder: Boolean get() = com.monthbird.app.data.Capabilities.hasHardwareH264Decoder()
 

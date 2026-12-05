@@ -377,6 +377,10 @@ message ReportedState {
   // reported back.
   string voice_provider = 34;
   string voice_remote_endpoint = 35;
+  // Assistant endpoint and model are ordinary settings; the key is write-only.
+  string assistant_endpoint = 36;
+  string assistant_model = 37;
+  string assistant_skill = 38;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -638,6 +642,10 @@ message DesiredSettings {
   optional string voice_remote_endpoint = 26;
   // Write-only in practice: accepted here, never reflected in ReportedState.
   optional string voice_remote_key = 27;
+  optional string assistant_endpoint = 28;
+  optional string assistant_model = 29;
+  optional string assistant_key = 30;
+  optional string assistant_skill = 31;
 }
 
 // Same shape as DisplayState, same optional semantics.

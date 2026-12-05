@@ -522,6 +522,23 @@ class SettingsStore private constructor(private val context: Context) {
     val voiceRemoteKeyFlow: Flow<String> =
         settingsFlow.map { it["voice_remote_key"].orEmpty() }
 
+    // ---- assistant (experimental) ----------------------------------------
+    // Endpoint, model and key are configuration; the key is read only to send the
+    // request and is never echoed to the UI. A blank one of the three means the
+    // assistant is "not set up", not broken.
+
+    val assistantEndpointFlow: Flow<String> =
+        settingsFlow.map { it["assistant_endpoint"].orEmpty() }
+
+    val assistantModelFlow: Flow<String> =
+        settingsFlow.map { it["assistant_model"].orEmpty() }
+
+    val assistantKeyFlow: Flow<String> =
+        settingsFlow.map { it["assistant_key"].orEmpty() }
+
+    val assistantSkillFlow: Flow<String> =
+        settingsFlow.map { it["assistant_skill"].orEmpty() }
+
     /** First-run wizard completed (only the wall role shows one). */
     val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[KEY_WIZARD_DONE] ?: false

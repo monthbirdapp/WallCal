@@ -571,4 +571,21 @@ NanoHTTPD - BSD 3-Clause
     <string name="voice_key_clear">清除密钥</string>
     <string name="voice_preview">立即试听</string>
     <string name="settings_voice_summary">每日语音播报</string>
+    <string name="assistant_title">助手（实验性）</string>
+    <string name="assistant_experimental">实验性功能。会把日历内容发送到你配置的服务。地址、模型和密钥都由你自己提供。</string>
+    <string name="assistant_no_key_shipped">不内置任何 API 密钥或模型。在下面三项都填好之前，不会向任何地方发送内容。</string>
+    <string name="assistant_endpoint">服务地址</string>
+    <string name="assistant_model">模型</string>
+    <string name="assistant_key">API 密钥</string>
+    <string name="assistant_key_set">API 密钥（已保存）</string>
+    <string name="assistant_key_hint">粘贴一次即可</string>
+    <string name="assistant_key_clear">清除密钥</string>
+    <string name="assistant_skill">附加说明</string>
+    <string name="assistant_skill_hint">可选。会追加到助手的指令里，例如你们怎么称呼家人或地点。</string>
+    <string name="assistant_not_configured">填写地址、模型和密钥后即可使用。</string>
+    <string name="assistant_ask">问点什么</string>
+    <string name="assistant_send">发送</string>
+    <string name="assistant_clear">清空</string>
+    <string name="assistant_thinking">思考中…</string>
+    <string name="settings_assistant_summary">用你自己的模型对话（实验性）</string>
 </resources>

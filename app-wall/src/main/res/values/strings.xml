@@ -574,4 +574,21 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="voice_key_clear">Clear key</string>
     <string name="voice_preview">Hear it now</string>
     <string name="settings_voice_summary">Spoken morning briefing</string>
+    <string name="assistant_title">Assistant (experimental)</string>
+    <string name="assistant_experimental">Experimental. Sends your calendar content to the service you configure. Bring your own endpoint, model and key.</string>
+    <string name="assistant_no_key_shipped">No API key or model is included. Nothing is sent anywhere until you fill in all three fields below.</string>
+    <string name="assistant_endpoint">Endpoint</string>
+    <string name="assistant_model">Model</string>
+    <string name="assistant_key">API key</string>
+    <string name="assistant_key_set">API key (stored)</string>
+    <string name="assistant_key_hint">Paste the key once</string>
+    <string name="assistant_key_clear">Clear key</string>
+    <string name="assistant_skill">House instructions</string>
+    <string name="assistant_skill_hint">Optional. Appended to the assistant&#8217;s instructions, e.g. what you call people or places.</string>
+    <string name="assistant_not_configured">Fill in an endpoint, a model and a key to start.</string>
+    <string name="assistant_ask">Ask something</string>
+    <string name="assistant_send">Send</string>
+    <string name="assistant_clear">Clear</string>
+    <string name="assistant_thinking">Thinking&#8230;</string>
+    <string name="settings_assistant_summary">Experimental chat over your own model</string>
 </resources>

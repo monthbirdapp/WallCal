@@ -713,4 +713,11 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="screens_render_node_desc">Where pictures are drawn for panels that cannot draw the calendar. Leave empty if this hub does it.</string>
     <string name="screens_render_node_hint">nas.local:8734</string>
     <string name="settings_screens_summary">Screens this hub drives, and each one&#8217;s settings</string>
+
+    <!-- Tunnel: reaching the wall from outside the LAN. -->
+    <string name="tunnel_title">Reach it from outside</string>
+    <string name="tunnel_desc">A URL that forwards to this wall, from a tunnel you run (frp, cloudflared, nginx, an SSH forward). Leave empty to stay LAN-only.</string>
+    <string name="tunnel_hint">https://example.com/wall</string>
+    <string name="tunnel_invalid">That is not a usable URL. Use https://host or https://host/path.</string>
+    <string name="tunnel_lan_first">The LAN address is tried first; this is used only when the wall is out of reach.</string>
 </resources>

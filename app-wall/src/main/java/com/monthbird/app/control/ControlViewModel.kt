@@ -45,8 +45,32 @@ data class WallDevice(
     /** Pinned wall public identity; null for a legacy, unpaired wall. */
     val wallSignKey: String? = null,
     val wallSealKey: String? = null,
+    /**
+     * A public URL that reaches the same hub, when one is configured.
+     *
+     * Kept beside the LAN address rather than replacing it: the LAN path is
+     * still the fastest and is tried first, and a household that loses its
+     * tunnel must not also lose the wall in the next room. Null means "LAN
+     * only", which is the shape every existing entry already has.
+     */
+    val tunnelUrl: String? = null,
 ) {
-    val baseUrl: String get() = "http://$host:$port"
+    /** The LAN address. Always plain HTTP. */
+    val lanAddress: com.monthbird.app.net.HubAddress
+        get() = com.monthbird.app.net.HubAddress.lan(host, port)
+
+    /**
+     * The address a request is built from, preferring the tunnel when there is
+     * one.
+     *
+     * A URL rather than `host:port` because a tunnel is `https://…` and may
+     * carry a path prefix; `HubAddress` turns that into a request URL while
+     * leaving the *route* path — the one that gets signed — unchanged.
+     */
+    val address: com.monthbird.app.net.HubAddress
+        get() = tunnelUrl?.let { com.monthbird.app.net.HubAddress.parse(it) } ?: lanAddress
+
+    val baseUrl: String get() = address.url("/").trimEnd('/')
     val paired: Boolean get() = !wallSignKey.isNullOrBlank() && !wallSealKey.isNullOrBlank()
 }
 
@@ -296,7 +320,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     val endpoint: StateFlow<WallEndpoint?> = _endpoint.asStateFlow()
     private var liveJob: kotlinx.coroutines.Job? = null
     private var liveDevice: WallDevice? = null
-    private var liveBaseUrl: String? = null
+    private var liveAddress: com.monthbird.app.net.HubAddress? = null
 
     /** Durable content writes made while the wall was unreachable. */
     private val pendingOps by lazy { PendingOps(getApplication()) }
@@ -362,6 +386,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     unitId = o.optString("unit_id").takeIf { it.isNotBlank() },
                     wallSignKey = o.optString("wall_sign").takeIf { it.isNotBlank() },
                     wallSealKey = o.optString("wall_seal").takeIf { it.isNotBlank() },
+                    tunnelUrl = o.optString("tunnel_url").takeIf { it.isNotBlank() },
                 )
             }
         }.getOrDefault(emptyList())
@@ -376,7 +401,8 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     .put("port", d.port)
                     .put("unit_id", d.unitId ?: "")
                     .put("wall_sign", d.wallSignKey ?: "")
-                    .put("wall_seal", d.wallSealKey ?: ""))
+                    .put("wall_seal", d.wallSealKey ?: "")
+                    .put("tunnel_url", d.tunnelUrl ?: ""))
             }
             getApplication<android.app.Application>()
                 .getSharedPreferences(BOUND_PREFS, Context.MODE_PRIVATE)
@@ -398,6 +424,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 unitId = known?.unitId,
                 wallSignKey = known?.wallSignKey,
                 wallSealKey = known?.wallSealKey,
+                tunnelUrl = known?.tunnelUrl,
             )
         )
     }
@@ -526,6 +553,41 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             HubApi.DeviceRenameRequest.newBuilder().setContext(context).setName(trimmed).build()
         }) { refreshStatus() }
     }
+
+    /**
+     * Sets the public URL that reaches this wall, or clears it.
+     *
+     * A URL the household owns — its own frps/cloudflared/nginx — rather than
+     * anything this app starts: the tunnel is the wire, and which wire is the
+     * household's business. Stored per device because two walls can be behind
+     * different tunnels, and a mistyped one must not take the LAN path with it:
+     * the LAN address is tried first and stays the fallback either way.
+     *
+     * An address that cannot be parsed is refused here rather than saved: a URL
+     * that fails at connect looks exactly like a hub that is off, and the person
+     * would go looking at the wall instead of at what they typed.
+     */
+    fun setTunnelUrl(raw: String): Boolean {
+        val device = _selected.value ?: return false
+        val trimmed = raw.trim()
+        val parsed = if (trimmed.isEmpty()) null
+        else com.monthbird.app.net.HubAddress.parse(trimmed) ?: return false
+        val updated = device.copy(tunnelUrl = parsed?.toString()?.takeIf { trimmed.isNotEmpty() })
+        _selected.value = updated
+        val list = _boundDevices.value.map {
+            if (it.host == device.host && it.port == device.port) updated else it
+        }
+        _boundDevices.value = list
+        saveBoundDevices(list)
+        // Re-resolve now so a newly typed tunnel works without waiting for the
+        // next refresh, and a removed one falls back to LAN immediately.
+        _endpoint.value = null
+        refreshStatus()
+        return true
+    }
+
+    /** The tunnel URL configured for the selected wall, if any. */
+    fun tunnelUrl(): String? = _selected.value?.tunnelUrl
 
     /** Detaches a child calendar; the family root is refused by the wall. */
     fun unbindCalendar(id: String) {
@@ -722,7 +784,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 val path = occurrencesPath(from, to, zone)
                 val bytes = runCatching {
                     execute(
-                        client, device, endpoint.baseUrl, "GET", path,
+                        client, device, endpoint.address, "GET", path,
                         accept = OccurrencePage.PROTOBUF,
                     )
                 }.getOrNull() ?: return@launch
@@ -764,7 +826,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 try {
                     val bytes = runCatching {
                         execute(
-                            client, device, endpoint.baseUrl, "GET",
+                            client, device, endpoint.address, "GET",
                             occurrencesPath(from, to, zone),
                             accept = OccurrencePage.PROTOBUF,
                         )
@@ -806,7 +868,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     ProbeHit(
                         endpoint,
                         decodeStatus(
-                            execute(client, device, endpoint.baseUrl, "GET", "/status")
+                            execute(client, device, endpoint.address, "GET", "/status")
                         ),
                     )
                 }.getOrNull()
@@ -832,25 +894,37 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     )
 
     /**
-     * LAN first with a short head start; the tunnel candidate only starts if
-     * LAN has not answered by then. First successful `/status` wins, so a
-     * reachable LAN address always beats the tunnel.
+     * LAN first, then a local forward, then the public tunnel, each remote
+     * candidate after a short head start. The first `/status` that answers wins,
+     * so a reachable LAN address always beats the tunnel and a wall next door is
+     * never routed across the internet.
+     *
+     * Two sources of a remote address, in priority order: a URL the household
+     * typed for this device ([WallDevice.tunnelUrl]), which needs no embedded
+     * client and is therefore in the open build; then a local endpoint a Pro
+     * fabric client published (a loopback `host:port`). With neither, only the
+     * LAN is tried.
      */
     private suspend fun resolve(device: WallDevice): ProbeHit? = coroutineScope {
-        val lan = WallEndpoint(device.host, device.port, EndpointKind.LAN)
-        val tunnel = EndpointPolicy.tunnelEndpoint(
-            runCatching { ProModules.tunnel?.endpointFor(device.unitId ?: device.host) }.getOrNull()
-        )
+        val lan = WallEndpoint.lan(device.host, device.port)
+        val configured = device.tunnelUrl?.let { EndpointPolicy.tunnelEndpoint(it) }
+        val fabric = if (configured == null) {
+            EndpointPolicy.tunnelEndpoint(
+                runCatching {
+                    ProModules.tunnel?.endpointFor(device.unitId ?: device.host)
+                }.getOrNull()
+            )
+        } else null
         val winner = CompletableDeferred<ProbeHit?>()
-        val probes = EndpointPolicy.candidates(lan, tunnel).map { endpoint ->
+        val probes = EndpointPolicy.candidates(lan, configured, fabric).map { endpoint ->
             launch {
-                if (endpoint.kind == EndpointKind.TUNNEL) {
+                if (EndpointPolicy.needsHeadStart(endpoint)) {
                     delay(EndpointPolicy.LAN_HEAD_START_MS)
                     if (winner.isCompleted) return@launch
                 }
                 val body = runCatching {
                     decodeStatus(
-                        execute(probeClient, device, endpoint.baseUrl, "GET", "/status")
+                        execute(probeClient, device, endpoint.address, "GET", "/status")
                     )
                 }.getOrNull()
                 if (body != null) winner.complete(ProbeHit(endpoint, body))
@@ -1060,7 +1134,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 for (op in pendingOps.forDevice(device.host, device.port)) {
                     val result = runCatching {
                         execute(
-                            client, device, endpoint.baseUrl, "POST", op.path,
+                            client, device, endpoint.address, "POST", op.path,
                             op.body,
                         )
                     }
@@ -1100,18 +1174,18 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         if (liveJob?.isActive == true &&
             liveDevice?.host == device.host &&
             liveDevice?.port == device.port &&
-            liveBaseUrl == endpoint.baseUrl
+            liveAddress == endpoint.address
         ) return
         liveJob?.cancel()
         liveDevice = device
-        liveBaseUrl = endpoint.baseUrl
+        liveAddress = endpoint.address
         liveJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 if (_selected.value?.host != device.host || _selected.value?.port != device.port) break
                 val rev = _status.value?.revision ?: break
                 val reply = runCatching {
                     execute(
-                        client, device, endpoint.baseUrl, "GET", "/live?since=$rev&wait=8",
+                        client, device, endpoint.address, "GET", "/live?since=$rev&wait=8",
                     )
                 }.getOrNull()
                 if (reply == null) {
@@ -1411,7 +1485,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         viewModelScope.launch(Dispatchers.IO) {
             val parsed = runCatching {
                 HubApi.ScreenListResponse.parseFrom(
-                    execute(client, device, endpoint.baseUrl, "GET", "/screens")
+                    execute(client, device, endpoint.address, "GET", "/screens")
                 )
             }.getOrNull() ?: return@launch
             val screens = parsed.screensList.map { s ->
@@ -1570,7 +1644,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         viewModelScope.launch(Dispatchers.IO) {
             val lists = runCatching {
                 HubApi.ChecklistListResponse.parseFrom(
-                    execute(client, device, endpoint.baseUrl, "GET", "/checklists")
+                    execute(client, device, endpoint.address, "GET", "/checklists")
                 ).listsList
             }.getOrNull() ?: return@launch
             // A reply for a wall the user already left must not paint over the
@@ -1702,10 +1776,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 return@launch
             }
             val mime = app.contentResolver.getType(uri) ?: "image/jpeg"
-            val baseUrl = (_endpoint.value
-                ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
+            val address = (_endpoint.value ?: WallEndpoint.lan(device.host, device.port)).address
             runCatching {
-                execute(client, device, baseUrl, "POST", "/photo", bytes, mime.toMediaType())
+                execute(client, device, address, "POST", "/photo", bytes, mime.toMediaType())
             }.onSuccess {
                 _online.value = true
                 _notice.value = app.getString(com.monthbird.app.R.string.photo_sent)
@@ -1750,10 +1823,9 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         viewModelScope.launch(Dispatchers.IO) {
             _previewBusy.value = true
             try {
-                val baseUrl = (_endpoint.value
-                    ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
+                val address = (_endpoint.value ?: WallEndpoint.lan(device.host, device.port)).address
                 val png = execute(
-                    client, device, baseUrl, "GET",
+                    client, device, address, "GET",
                     "/render?w=$w&h=$h&format=png",
                     accept = "image/png",
                     // A PNG cannot arrive inside a JSON envelope and still be a
@@ -1802,15 +1874,14 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         val scene = previewScene ?: return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val baseUrl = (_endpoint.value
-                    ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
+                val address = (_endpoint.value ?: WallEndpoint.lan(device.host, device.port)).address
                 val request = HubApi.TapRequest.newBuilder()
                     .setSceneGen(scene)
                     .setX(x)
                     .setY(y)
                     .build()
                 val reply = execute(
-                    client, device, baseUrl, "POST", "/tap",
+                    client, device, address, "POST", "/tap",
                     request.toByteArray(),
                 )
                 val response = HubApi.TapResponse.parseFrom(reply)
@@ -1978,13 +2049,12 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
-            val baseUrl = (_endpoint.value
-                ?: WallEndpoint(device.host, device.port, EndpointKind.LAN)).baseUrl
+            val address = (_endpoint.value ?: WallEndpoint.lan(device.host, device.port)).address
             runCatching {
                 execute(
                     client,
                     device,
-                    baseUrl,
+                    address,
                     "POST",
                     path,
                     wireBody,
@@ -2193,7 +2263,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     private suspend fun execute(
         http: OkHttpClient,
         device: WallDevice,
-        baseUrl: String,
+        address: com.monthbird.app.net.HubAddress,
         method: String,
         path: String,
         body: ByteArray = ByteArray(0),
@@ -2217,7 +2287,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
          */
         onResponse: ((okhttp3.Response) -> Unit)? = null,
     ): ByteArray {
-        val builder = Request.Builder().url("$baseUrl$path")
+        // The *route* path is what gets signed; the public URL (scheme, port,
+        // and a reverse proxy's prefix) is address arithmetic. Folding a prefix
+        // into the signed path would break every request behind a tunnel.
+        val builder = Request.Builder().url(address.url(path))
         // Query params (since/wait) are pagination hints; sign/seal the path.
         val signedPath = path.substringBefore('?')
         val identity = if (device.paired) {

@@ -85,7 +85,7 @@ class HubClient(
         sealedReply: Boolean,
         onResponse: ((okhttp3.Response) -> Unit)?,
     ): ByteArray {
-        val builder = Request.Builder().url("${device.baseUrl}$path")
+        val builder = Request.Builder().url(device.address.url(path))
         // Query params are pagination hints; sign and seal the path alone, or a
         // `?since=` that the hub normalises differently would break the
         // signature's context string.

@@ -710,4 +710,11 @@ NanoHTTPD - BSD 3-Clause
     <string name="screens_render_node_desc">给无法自行绘制的屏渲染画面的机器。留空表示由本 hub 负责。</string>
     <string name="screens_render_node_hint">nas.local:8734</string>
     <string name="settings_screens_summary">本 hub 下的屏幕及各自的设置</string>
+
+    <!-- Tunnel -->
+    <string name="tunnel_title">从外网访问</string>
+    <string name="tunnel_desc">一个转发到这台墙的 URL，来自你自己跑的隧道（frp、cloudflared、nginx、SSH 转发）。留空则只在局域网内使用。</string>
+    <string name="tunnel_hint">https://example.com/wall</string>
+    <string name="tunnel_invalid">这个 URL 不可用。请用 https://host 或 https://host/path。</string>
+    <string name="tunnel_lan_first">优先尝试局域网地址；墙不在同一网络时才用这个。</string>
 </resources>

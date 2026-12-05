@@ -1305,16 +1305,18 @@
       "scope": "free",
       "status": "live",
       "title": {
-        "zh": "连接状态与离线保护",
-        "en": "Connection state and offline guard"
+        "zh": "连接状态、隧道与离线保护",
+        "en": "Connection, tunnel and offline guard"
       },
       "desc": {
-        "zh": "顶栏实时显示已连接/未连接；断开后任何修改都会直接提示未连接而不是发送无效请求，并提供一键重连。",
-        "en": "The header shows Connected/Offline; while offline any change fails fast with a clear prompt instead of a doomed request, plus a one-tap reconnect."
+        "zh": "顶栏实时显示已连接/未连接；断开后任何修改都会直接提示未连接而不是发送无效请求，并提供一键重连。每台设备可以额外配置一个「从外网访问」的 URL：隧道是网线而不是内置协议——frp、cloudflared、nginx、SSH 反向转发都行，客户端只填一个能到 hub 的地址。连接顺序是 局域网 → 本机转发 → 公网隧道，先答者胜，所以在家永远走局域网。签名只覆盖路由路径（/status），不覆盖公开 URL，因此 https 和反代前缀都不会破坏鉴权；hub 侧会在验签前剥掉 X-Forwarded-Prefix。",
+        "en": "The header shows Connected/Offline; while offline any change fails fast with a clear prompt instead of a doomed request, plus a one-tap reconnect. Each device may also carry an outside-the-LAN URL: the tunnel is the wire, not a built-in protocol — frp, cloudflared, nginx or an SSH reverse forward all work, and the app only stores an address that reaches the hub. Candidates are tried LAN → local forward → public tunnel, first answer wins, so at home the LAN always wins. Signatures cover the route path (/status), never the public URL, so https and a proxy prefix cannot break authentication; the hub strips X-Forwarded-Prefix before verifying."
       },
       "code": [
         "control/ControlViewModel.kt",
-        "control/ControlScreen.kt"
+        "control/ControlScreen.kt",
+        "core/src/main/kotlin/com/monthbird/app/net/HubAddress.kt",
+        "control/Endpoint.kt"
       ],
       "protocol": [
         "status"
@@ -1323,18 +1325,30 @@
         "status_connected",
         "not_connected",
         "via_lan",
-        "via_tunnel"
+        "via_tunnel",
+        "tunnel_title",
+        "tunnel_desc",
+        "tunnel_hint",
+        "tunnel_invalid",
+        "tunnel_lan_first"
       ],
       "acceptance": [
         "GET /status reports a stable unit_id generated once per wall and persisted across restarts.",
         "The controller tries LAN first and starts the tunnel endpoint only after a short head start; the first endpoint that answers /status wins.",
         "The winning endpoint is reused for subsequent requests; if it stops answering, the next refresh re-runs the LAN/tunnel race.",
         "The header shows the active path (via Wi-Fi / via tunnel) only while connected.",
-        "With no tunnel provider compiled in, the controller still works against LAN or a manual host:port entry."
+        "With no tunnel provider compiled in, the controller still works against LAN or a manual host:port entry.",
+        "A device may carry a public URL with a scheme and a path prefix; the LAN address is always tried first and remains the fallback.",
+        "The signed path is the route alone on every path, so a prefix or an https origin cannot turn a valid request into a 401.",
+        "The hub strips a reverse proxy's X-Forwarded-Prefix before unsealing or verifying, matching whole path segments only.",
+        "/live holds for 15s by default so a typical proxy read timeout cannot cut it short.",
+        "An unparseable tunnel URL is refused when entered rather than saved as a wall that looks offline."
       ],
       "tests": [
         "app-wall/src/test/java/com/monthbird/app/control/EndpointTest.kt",
-        "app-wall/src/test/java/com/monthbird/app/control/HostPortTest.kt"
+        "app-wall/src/test/java/com/monthbird/app/control/HostPortTest.kt",
+        "core/src/test/kotlin/com/monthbird/app/net/HubAddressTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/lan/PrefixStripTest.kt"
       ],
       "platforms": {
         "controller": {

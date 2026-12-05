@@ -15,6 +15,11 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
 
     companion object {
         private const val MAX_PHOTO_BYTES = 12 * 1024 * 1024
+
+        /** Hold time when the client does not ask for one. */
+        const val DEFAULT_LIVE_WAIT_S = 15L
+        /** Upper bound; a longer hold would starve the worker pool. */
+        const val MAX_LIVE_WAIT_S = 25L
     }
 
     /** Delta since a revision: ids and actions only; entities come from /status. */
@@ -45,10 +50,21 @@ class HubRoutes(ctx: LanContext) : Routes(ctx) {
     /**
      * Long poll: hold the request until the revision passes `since` or `wait`
      * seconds elapse, then let the controller re-fetch its snapshot.
+     *
+     * The default is 15 seconds rather than 25, because behind a tunnel this
+     * connection is held by an edge that has its own read timeout. Many reverse
+     * proxies default to 30s or 60s and a household's own nginx is under no
+     * obligation to agree with ours; a hold that outlives the proxy is not a
+     * long poll, it is a dropped socket the client reads as "hub went away".
+     * Fifteen leaves room for the common edges while still being a long poll.
+     *
+     * The cap stays 25: a much longer hold starves the fixed worker pool, and
+     * every change is also visible to the next poll one interval later.
      */
     fun live(params: Map<String, String>): LanResponse {
         val since = params["since"]?.toLongOrNull() ?: 0L
-        val waitSeconds = (params["wait"]?.toLongOrNull() ?: 20L).coerceIn(1L, 25L)
+        val waitSeconds = (params["wait"]?.toLongOrNull() ?: DEFAULT_LIVE_WAIT_S)
+            .coerceIn(1L, MAX_LIVE_WAIT_S)
         val changedRev = ctx.journal.waitUntil(since, waitSeconds * 1000)
         return respond(
             HubApi.LiveResponse.newBuilder()

@@ -49,6 +49,37 @@ class HubRequestHandler(
 
     companion object {
         const val MAX_BODY_BYTES = 12 * 1024 * 1024
+
+        /**
+         * Header a reverse proxy sets to say where it mounted the hub.
+         *
+         * `X-Forwarded-Prefix` is the de-facto standard (nginx, Traefik and
+         * several others emit it). Absent means the proxy forwards at the root,
+         * which is the common case and needs no stripping.
+         */
+        const val PREFIX_HEADER = "x-forwarded-prefix"
+
+        /**
+         * Removes the proxy prefix from [path].
+         *
+         * Only a whole segment is stripped: `/wall` must not turn `/wallpaper`
+         * into `per`, which is the classic `startsWith` bug. `/wall` alone
+         * becomes "/", so a request to the mount point itself still routes.
+         *
+         * A prefix that leaves the path empty or unrooted is ignored rather than
+         * silently producing a path the router would 404: an odd header must not
+         * break a hub that works, so the unmodified path is the fallback.
+         */
+        internal fun stripPrefix(path: String, headers: Map<String, String>): String {
+            val raw = headers[PREFIX_HEADER]
+                ?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() && it.startsWith("/") }
+                ?: return path
+            return when {
+                path == raw -> "/"
+                path.startsWith("$raw/") -> path.removePrefix(raw)
+                else -> path
+            }
+        }
     }
 
     fun handle(
@@ -58,7 +89,16 @@ class HubRequestHandler(
         rawBody: ByteArray,
         params: Map<String, String> = emptyMap(),
     ): HandledResponse {
-        val path = pathRaw.trimEnd('/')
+        // Strip a reverse proxy's prefix *before anything else*.
+        //
+        // The client signs the route it is calling (`/status`), never the public
+        // URL, because the hub only ever sees what the proxy forwards. A proxy
+        // that passes `/wall/status` through unchanged would therefore verify a
+        // signature over a path the client never signed, and every request
+        // behind the tunnel would 401 while the same request on the LAN kept
+        // working. Stripping here — before unsealing, which also binds the path
+        // — makes the two paths identical again.
+        val path = stripPrefix(pathRaw.trimEnd('/'), headers)
         // One state per request, scoped to this thread: a long poll must not be
         // able to have its caller or encoding replaced by another request.
         ctx.beginRequest(

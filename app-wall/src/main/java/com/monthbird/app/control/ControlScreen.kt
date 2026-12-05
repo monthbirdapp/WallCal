@@ -1283,6 +1283,38 @@ private fun DeviceSection(st: DeviceStatus, vm: ControlViewModel) {
             selected = st.viewMode,
             onSelect = { vm.setViewMode(it) },
         )
+
+        // Away from the LAN. A URL rather than host:port because a tunnel is
+        // almost always https and may sit behind a path prefix; the LAN address
+        // above is still tried first, so this only matters when the wall is not
+        // on this network.
+        var tunnelDraft by remember { mutableStateOf(vm.tunnelUrl().orEmpty()) }
+        var tunnelBad by remember { mutableStateOf(false) }
+        SettingLabel(stringResource(R.string.tunnel_title))
+        Text(
+            stringResource(R.string.tunnel_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = tunnelDraft,
+                onValueChange = { tunnelDraft = it; tunnelBad = false },
+                singleLine = true,
+                isError = tunnelBad,
+                placeholder = { Text(stringResource(R.string.tunnel_hint)) },
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = { tunnelBad = !vm.setTunnelUrl(tunnelDraft) },
+                enabled = tunnelDraft != vm.tunnelUrl().orEmpty(),
+            ) { Text(stringResource(R.string.save)) }
+        }
+        if (tunnelBad) {
+            SectionHint(stringResource(R.string.tunnel_invalid))
+        } else {
+            SectionHint(stringResource(R.string.tunnel_lan_first))
+        }
     }
     if (renaming) {
         AlertDialog(

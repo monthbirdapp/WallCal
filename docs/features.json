@@ -415,15 +415,16 @@
       "scope": "free",
       "status": "live",
       "title": {
-        "zh": "多提醒与通知",
+        "zh": "提醒与通知",
         "en": "Reminders and notifications"
       },
       "desc": {
-        "zh": "支持 ICS 中单个事件的多个提醒（VALARM，提前 1 分钟到 7 天）。到点弹出高优先级通知，点击通知回到应用；可在设置或控制端整体开关。",
-        "en": "Multiple VALARM remembrances per event (1 minute to 7 days ahead) fire high-priority notifications that open the app; the feature can be toggled in Settings or from the controller."
+        "zh": "支持 ICS 中单个事件的多个提醒（VALARM，提前 1 分钟到 7 天），也支持清单任务的定时提醒。到点弹出高优先级通知，点击通知回到应用；可在设置或控制端整体开关。",
+        "en": "Multiple VALARM reminders per ICS event (1 minute to 7 days ahead), plus a wall-clock reminder on a checklisted task. High-priority notifications that open the app; toggled in Settings or from the controller."
       },
       "code": [
-        "data/ReminderScheduler.kt"
+        "data/ReminderScheduler.kt",
+        "core/src/main/kotlin/com/monthbird/app/checklist/ChecklistReminders.kt"
       ],
       "protocol": [
         "reminders_enabled"
@@ -434,7 +435,11 @@
       "acceptance": [
         "Each VALARM in the event fires a high-priority notification at its lead time.",
         "Tapping the notification opens that event's detail card.",
-        "An event with no VALARM produces no notification."
+        "An event with no VALARM produces no notification.",
+        "A task with a reminder fires at its wall-clock time on its due day, and the notification says how many lines are still unticked.",
+        "A closed task never pings; closing it cancels the alarm that was armed for it.",
+        "A reminder whose hour has already passed is not armed, rather than firing immediately as a late notification.",
+        "Editing a task's day or reminder re-arms its alarm, including an edit made by a paired phone over the LAN."
       ],
       "platforms": {
         "wall": {
@@ -445,7 +450,8 @@
         }
       },
       "tests": [
-        "manual: add VALARM 1 minute ahead and wait for the notification"
+        "manual: add VALARM 1 minute ahead and wait for the notification",
+        "core/src/test/kotlin/com/monthbird/app/checklist/ChecklistRemindersTest.kt"
       ]
     },
     {

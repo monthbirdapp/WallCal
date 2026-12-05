@@ -28,6 +28,7 @@
     <string name="event_reminders">Event reminders</string>
     <string name="event_reminders_desc">Notify before events that set an alarm in the calendar file</string>
     <string name="reminder_text_min">%1$s · %2$d min</string>
+    <string name="reminder_task_text">%1$d left</string>
 
     <!-- Pairing -->
     <string name="pair_controller">Pair a controller</string>

@@ -311,7 +311,17 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { reloadChecklists() }
         viewModelScope.launch {
-            checklistStore.changes.collect { reloadChecklists() }
+            checklistStore.changes.collect {
+                // Not just a reload: this signal fires for a write made by a
+                // paired phone too, and that write can have changed a task's
+                // day or reminder. Reloading the list without re-deriving its
+                // alarm would leave the wall showing "08:00 remind" while the
+                // alarm still pointed at the old hour.
+                runCatching {
+                    com.monthbird.app.data.ReminderScheduler.reschedule(getApplication())
+                }
+                reloadChecklists()
+            }
         }
     }
 
@@ -586,6 +596,10 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun touchChecklists() {
         reloadChecklists()
         com.monthbird.app.ui.WallSnapshot.notifyRemoteChange()
+        // Reminder alarms are re-derived by the `checklistStore.changes`
+        // collector in init, which every write reaches — the wall's own and a
+        // paired phone's alike. Doing it here as well would run it twice per
+        // tap, and the second run has nothing new to learn.
     }
 
     val weatherCity: StateFlow<String> = settings.weatherCityFlow

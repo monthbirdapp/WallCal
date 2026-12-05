@@ -28,6 +28,7 @@
     <string name="event_reminders">事件提醒</string>
     <string name="event_reminders_desc">在日历文件中设置了提醒的事件开始前发出通知</string>
     <string name="reminder_text_min">%1$s · 提前 %2$d 分钟</string>
+    <string name="reminder_task_text">还剩 %1$d 项</string>
 
     <!-- Pairing -->
     <string name="pair_controller">配对控制端</string>

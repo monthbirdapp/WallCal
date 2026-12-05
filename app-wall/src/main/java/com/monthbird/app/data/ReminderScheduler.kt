@@ -1,6 +1,7 @@
 package com.monthbird.app.data
 
 import com.monthbird.app.hub.model.isOnWall
+import com.monthbird.app.lan.AndroidChecklistStore
 
 import android.Manifest
 import android.app.AlarmManager
@@ -66,7 +67,63 @@ object ReminderScheduler {
                 start.minusSeconds((occ.reminderMinutes.max() * 60L)) > now.minus(java.time.Duration.ofHours(1))
         }
         for (occ in due) scheduleReminder(context, alarm, occ)
+        scheduleChecklistReminders(context, alarm, zone, now)
         scheduleMidnightRefresh(context, alarm, zone)
+    }
+
+    /**
+     * Reminders for checklisted tasks.
+     *
+     * A task's reminder is an absolute wall-clock time on its due day ("08:00
+     * remind me to put the bins out"), not a lead before a slot — which is why
+     * it comes from the checklist store rather than from an occurrence. It is
+     * the same alarm plumbing; only the source of "when" differs.
+     *
+     * Which ones to arm, and the rules behind that, live in
+     * [com.monthbird.app.checklist.ChecklistReminders] so they can be tested
+     * without an AlarmManager.
+     */
+    private suspend fun scheduleChecklistReminders(
+        context: Context,
+        alarm: AlarmManager,
+        zone: ZoneId,
+        now: Instant,
+    ) {
+        val lists = runCatching {
+            AndroidChecklistStore.get(context).lists()
+        }.getOrDefault(emptyList())
+
+        for (due in com.monthbird.app.checklist.ChecklistReminders.due(
+            lists, now, zone, MAX_LEAD_DAYS,
+        )) {
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                action = "com.monthbird.app.TASK_REMINDER"
+                putExtra("title", due.title)
+                putExtra("start_at", due.fireAt.toEpochMilli())
+                // How many lines are still unticked, so the notification
+                // answers "how much is left" without opening the wall.
+                putExtra("left", due.remaining)
+                putExtra("key", due.key)
+            }
+            val pending = PendingIntent.getBroadcast(
+                context, due.key.hashCode(), intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val canExact = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
+            runCatching {
+                if (canExact) {
+                    alarm.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP, due.fireAt.toEpochMilli(), pending,
+                    )
+                } else {
+                    alarm.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP, due.fireAt.toEpochMilli(), pending,
+                    )
+                }
+            }.onFailure {
+                android.util.Log.w("Monthbird", "task reminder rejected", it)
+            }
+        }
     }
 
     /** One alarm per VALARM lead — multiple reminders per event are supported. */
@@ -155,7 +212,18 @@ class ReminderReceiver : BroadcastReceiver() {
                 ReminderScheduler.onAppEvent(context)
                 return
             }
+            // A checklisted task, not a calendar event: the same notification,
+            // different text. A task is a thing to do rather than attend, so it
+            // says what is left rather than when it starts.
+            "com.monthbird.app.TASK_REMINDER" -> {
+                post(context, intent, isTask = true)
+                return
+            }
         }
+        post(context, intent, isTask = false)
+    }
+
+    private fun post(context: Context, intent: Intent, isTask: Boolean) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -167,7 +235,21 @@ class ReminderReceiver : BroadcastReceiver() {
         val lead = intent.getIntExtra("lead", 0)
         val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
             .format(LocalDateTime.ofInstant(Instant.ofEpochMilli(startAt), ZoneId.systemDefault()))
-        val text = if (lead > 0) context.getString(R.string.reminder_text_min, time, lead) else time
+        val text = when {
+            isTask -> {
+                // "3 left" is more useful on a notification than the title
+                // repeated: it is the one thing the wall knows and the phone
+                // does not.
+                val left = intent.getIntExtra("left", -1)
+                if (left > 0) {
+                    context.getString(R.string.reminder_task_text, left)
+                } else {
+                    time
+                }
+            }
+            lead > 0 -> context.getString(R.string.reminder_text_min, time, lead)
+            else -> time
+        }
         // Tapping the notification opens the app on the wall unit.
         val openApp = android.app.PendingIntent.getActivity(
             context,
@@ -185,6 +267,12 @@ class ReminderReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
-        androidx.core.app.NotificationManagerCompat.from(context).notify(startAt.toInt(), notification)
+        // notify is wrapped because a revoked permission on a vendor ROM
+        // throws rather than returning quietly, and a reminder failing to post
+        // is not a reason to kill the receiver.
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(context)
+                .notify(startAt.toInt(), notification)
+        }.onFailure { android.util.Log.w("Monthbird", "reminder notify failed", it) }
     }
 }

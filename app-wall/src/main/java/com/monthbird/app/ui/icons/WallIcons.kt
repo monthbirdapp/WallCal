@@ -161,6 +161,21 @@ object WallIcons {
         moveTo(9.5f, 6f); lineTo(15.5f, 12f); lineTo(9.5f, 18f)
     }
 
+    /** Voice input: a microphone capsule over a stand. */
+    val Mic: ImageVector = icon("mic") {
+        // Capsule: two verticals closed by a half-round top and bottom.
+        moveTo(9f, 10f); lineTo(9f, 6f)
+        arcTo(3f, 3f, 0f, true, true, 15f, 6f)
+        lineTo(15f, 10f)
+        arcTo(3f, 3f, 0f, true, true, 9f, 10f)
+        close()
+        // Cradle under the capsule and the stand.
+        moveTo(6f, 10.5f)
+        arcTo(6f, 6f, 0f, false, false, 18f, 10.5f)
+        moveTo(12f, 16.5f); lineTo(12f, 20f)
+        moveTo(9f, 20f); lineTo(15f, 20f)
+    }
+
     val ChevronLeft: ImageVector = icon("chevron-left") {
         moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f)
     }

@@ -372,6 +372,78 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("assistant_skill", text.trim()) }
     }
 
+    // ---- voice input (experimental) --------------------------------------
+    // Wake word then speech recognition then the assistant. The listener lives
+    // in the :voice module and is started by the wall screen while it is
+    // resumed; this ViewModel only publishes the switch and the extra phrases.
+
+    val voiceWake: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["voice_wake"] == "true" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Extra wake phrases, comma-separated, on top of the language defaults. */
+    val voiceWakePhrases: StateFlow<String> = settings.settingsFlow
+        .map { it["voice_wake_phrases"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun setVoiceWake(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("voice_wake", on.toString()) }
+    }
+
+    fun setVoiceWakePhrases(text: String) {
+        viewModelScope.launch { settings.setSetting("voice_wake_phrases", text.trim()) }
+    }
+
+    /**
+     * A recognised request from the wall's microphone.
+     *
+     * Runs the same bounded assistant loop as the settings page, keeps the turn
+     * in the conversation so it can be read afterwards, and then *says* the
+     * answer — the person who asked is standing at the wall with their hands
+     * full, not reading a chat box.
+     *
+     * Speech is best-effort and independent: a panel with no engine still keeps
+     * the answer in the conversation, and a failed spoken reply must not swallow
+     * a successful one.
+     */
+    fun askAloud(text: String) {
+        val question = text.trim()
+        if (question.isEmpty() || _asking.value) return
+        _chat.value = _chat.value + ChatLine.You(question)
+        _asking.value = true
+        viewModelScope.launch {
+            val answer = com.monthbird.app.data.AssistantClient(getApplication()).ask(question)
+            _chat.value = _chat.value + ChatLine.It(answer)
+            _asking.value = false
+            speakAnswer(answer)
+        }
+    }
+
+    /** Speaks an already-composed answer, used by the voice pipeline. */
+    fun speakAnswer(text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch {
+            val locale = java.util.Locale.getDefault()
+            val kit = com.monthbird.app.speech.SpeechKit(
+                context = getApplication(),
+                preference = com.monthbird.app.speech.SpeechKit.preferenceOf(
+                    voiceProvider.value,
+                ),
+                remoteEndpoint = voiceRemoteEndpoint.value,
+                remoteKey = settings.voiceRemoteKeyFlow.first(),
+            )
+            try {
+                kit.prepare(locale)
+                kit.speak(text, locale)
+                if (kit.activeProvider() == com.monthbird.app.speech.SpeechKit.Preference.REMOTE) {
+                    kotlinx.coroutines.delay(20_000)
+                }
+            } finally {
+                kit.shutdown()
+            }
+        }
+    }
+
     /** One conversation turn, as a list of (who, text) for the UI. */
     sealed interface ChatLine {
         data class You(val text: String) : ChatLine

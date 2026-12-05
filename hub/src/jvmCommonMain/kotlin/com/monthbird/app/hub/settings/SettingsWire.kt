@@ -74,6 +74,10 @@ object SettingsWire {
         if (settings.hasAssistantModel()) put("assistant_model", settings.assistantModel)
         if (settings.hasAssistantSkill()) put("assistant_skill", settings.assistantSkill)
         if (settings.hasHomeLayout()) put("home_layout", settings.homeLayout)
+        if (settings.hasVoiceWake()) put("voice_wake", settings.voiceWake.str())
+        if (settings.hasVoiceWakePhrases()) {
+            put("voice_wake_phrases", settings.voiceWakePhrases.trim())
+        }
         // Write-only: accepted on the way in, never reported back, so a key
         // does not travel to every controller that asks for /status.
         if (settings.hasVoiceRemoteKey()) put("voice_remote_key", settings.voiceRemoteKey)
@@ -169,6 +173,8 @@ object SettingsWire {
             .setAssistantModel(get("assistant_model"))
             .setAssistantSkill(get("assistant_skill"))
             .setHomeLayout(get("home_layout"))
+            .setVoiceWake(get("voice_wake").toBoolean())
+            .setVoiceWakePhrases(get("voice_wake_phrases"))
 
         displayBuilder
             .setFontScale(get("font_scale"))

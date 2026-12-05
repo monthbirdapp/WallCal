@@ -382,6 +382,10 @@ message ReportedState {
   string assistant_model = 37;
   string assistant_skill = 38;
   string home_layout = 39;
+  // Voice input. Reported so a controller shows the same state; the microphone's
+  // availability is a separate concern and is not a setting.
+  bool voice_wake = 40;
+  string voice_wake_phrases = 41;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -649,6 +653,11 @@ message DesiredSettings {
   optional string assistant_skill = 31;
   // What the wide panel's second column shows (auto/agenda/table/checklist/off).
   optional string home_layout = 32;
+  // Wake-word input: the switch, and extra phrases on top of the language
+  // defaults. Foreground only by construction — the listener does not exist when
+  // the wall screen is not shown, so this is not a background listening grant.
+  optional bool voice_wake = 33;
+  optional string voice_wake_phrases = 34;
 }
 
 // Same shape as DisplayState, same optional semantics.

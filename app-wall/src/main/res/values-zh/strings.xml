@@ -571,6 +571,26 @@ NanoHTTPD - BSD 3-Clause
     <string name="voice_key_clear">清除密钥</string>
     <string name="voice_preview">立即试听</string>
     <string name="settings_voice_summary">每日语音播报</string>
+
+    <!-- 语音输入：唤醒词 → 语音识别 → 助手。 -->
+    <string name="wake_title">语音输入</string>
+    <string name="wake_enable">听到唤醒词后作答</string>
+    <string name="wake_desc">日历显示在屏幕上时监听唤醒词，随后把你说的话交给助手。</string>
+    <string name="wake_experimental">实验性功能。识别效果取决于设备和语言包。仅在当前屏幕监听——离开日历就停止。</string>
+    <string name="wake_phrases">其他唤醒词</string>
+    <string name="wake_phrases_hint">用逗号分隔，会追加在默认唤醒词之后</string>
+    <string name="wake_phrases_current">当前识别：%1$s</string>
+    <string name="wake_no_assistant">助手还没配置好，语音没有去处。请在「助手」填写地址、模型和密钥。</string>
+    <string name="wake_no_recogniser">这台设备没有语音识别服务。可在应用商店安装一个，或改用助手的文字输入。</string>
+    <string name="wake_no_permission">尚未授予麦克风权限。</string>
+    <string name="wake_no_microphone">这台面板没有麦克风。</string>
+    <string name="wake_grant">允许使用麦克风</string>
+    <string name="wake_status_listening">正在听“%1$s”</string>
+    <string name="wake_status_awaiting">请说…</string>
+    <string name="wake_status_off">未监听</string>
+    <string name="wake_heard">听到：%1$s</string>
+    <string name="wake_dismiss">忽略</string>
+    <string name="settings_wake_summary">唤醒词与语音输入</string>
     <string name="assistant_title">助手（实验性）</string>
     <string name="assistant_experimental">实验性功能。会把日历内容发送到你配置的服务。地址、模型和密钥都由你自己提供。</string>
     <string name="assistant_no_key_shipped">不内置任何 API 密钥或模型。在下面三项都填好之前，不会向任何地方发送内容。</string>

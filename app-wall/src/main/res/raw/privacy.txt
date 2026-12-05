@@ -6,13 +6,16 @@ Monthbird downloads the ICS/iCal links you add, directly from the address you en
 2. Weather (optional)
 If you choose a city, Monthbird sends the city name to Open-Meteo's free geocoding service (geocoding-api.open-meteo.com) and the resulting coordinates to its forecast service (api.open-meteo.com) to get current conditions. No device identifier or account is sent. If you leave the city empty, no weather request is made.
 
-2c. Assistant (optional, off by default)
+2a. Assistant (optional, off by default)
 The assistant has no endpoint, model or key of its own. If you fill in all three, the questions you type and — through the tools it is given — the calendar content it reads are sent to the service you configured. Monthbird does not ship an API key, an account or a model, and sends nothing until you configure all three. Clearing the key stops it.
 
 2b. Spoken briefing with a network voice (optional, off by default)
 If you turn on the spoken morning briefing and choose a network voice service, Monthbird sends the sentence it will speak (which includes your events for the day) to the endpoint and key you configured, to get audio back. The default voice engine is the one already on the device, which sends nothing. Monthbird does not include a voice service, an account or a key of its own; you configure the endpoint and key yourself. Turning the briefing off stops all such requests.
 
-2a. Automatic time zone and weather city (optional, off by default)
+2c. Wake word and voice input (optional, off by default)
+If you turn on voice input, Monthbird listens with the microphone only while the calendar is the screen you are looking at. It stops when you leave the calendar, open settings, start the screensaver, or switch away from the app; there is no background service and nothing starts listening after a reboot. The audio is handed to the speech recogniser already installed on the device, which may be provided by the device maker or by a speech app you installed, and that provider's own policy then applies; Monthbird does not record, store or upload audio itself. The recognised text is matched against the wake phrase and, if it matches, sent to the assistant endpoint you configured — the same path and the same choice as the assistant described above, and nothing is sent when the assistant is not configured. The microphone permission is declared by the voice module only, so a build without voice input carries no microphone permission at all.
+
+2d. Automatic time zone and weather city (optional, off by default)
 If you turn on automatic time zone or automatic weather city, Monthbird asks a public IP-address lookup service (one of ipwho.is, ip-api.com, ipapi.co, tried in that order) roughly where this device is. Those services see your public IP address, which is what any website sees when you visit it; the answer is a city and a time zone. Monthbird stores that city and zone on the device and sends nothing else. It does not ask for a location permission and does not use GPS, Wi-Fi names or cell towers. Turning both switches off stops all such requests.
 
 3. Phone controller on your local network

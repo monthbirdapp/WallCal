@@ -574,6 +574,26 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="voice_key_clear">Clear key</string>
     <string name="voice_preview">Hear it now</string>
     <string name="settings_voice_summary">Spoken morning briefing</string>
+
+    <!-- Voice input: wake word, then speech recognition, then the assistant. -->
+    <string name="wake_title">Voice input</string>
+    <string name="wake_enable">Answer when it hears you</string>
+    <string name="wake_desc">While the calendar is on screen, listens for the wake phrase, then sends what you say to the assistant.</string>
+    <string name="wake_experimental">Experimental. Recognition quality depends on the device and its language pack. It only listens on this screen — it stops the moment the wall is not showing the calendar.</string>
+    <string name="wake_phrases">Other wake phrases</string>
+    <string name="wake_phrases_hint">Comma-separated, added to the defaults</string>
+    <string name="wake_phrases_current">Heard as: %1$s</string>
+    <string name="wake_no_assistant">The assistant is not set up, so speech has nowhere to go. Set an endpoint, model and key under Assistant.</string>
+    <string name="wake_no_recogniser">This device has no speech recogniser. Install one from the device&#8217;s app store, or use the assistant&#8217;s text field instead.</string>
+    <string name="wake_no_permission">Microphone permission has not been granted.</string>
+    <string name="wake_no_microphone">This panel has no microphone.</string>
+    <string name="wake_grant">Allow microphone</string>
+    <string name="wake_status_listening">Listening for “%1$s”</string>
+    <string name="wake_status_awaiting">Go ahead…</string>
+    <string name="wake_status_off">Not listening</string>
+    <string name="wake_heard">Heard: %1$s</string>
+    <string name="wake_dismiss">Dismiss</string>
+    <string name="settings_wake_summary">Wake word and speech input</string>
     <string name="assistant_title">Assistant (experimental)</string>
     <string name="assistant_experimental">Experimental. Sends your calendar content to the service you configure. Bring your own endpoint, model and key.</string>
     <string name="assistant_no_key_shipped">No API key or model is included. Nothing is sent anywhere until you fill in all three fields below.</string>

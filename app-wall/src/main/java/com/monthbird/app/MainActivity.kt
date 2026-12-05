@@ -502,6 +502,30 @@ private fun WallRoleScreen(
     var lastInteraction by remember { mutableStateOf(System.currentTimeMillis()) }
     var screensaverShowing by rememberSaveable { mutableStateOf(false) }
 
+    // Voice input, alive only while the calendar is the screen being shown.
+    //
+    // `enabled` is the switch AND "home" — not merely the switch — because the
+    // requirement is foreground-only and this is the one place the app knows
+    // what is in the foreground. A settings page is not the wall, and a wall in
+    // a settings page must not be listening.
+    val voiceWakeOn by vm.voiceWake.collectAsState()
+    val voiceWakePhrases by vm.voiceWakePhrases.collectAsState()
+    var heardText by remember { mutableStateOf<String?>(null) }
+    var lastStatus by remember { mutableStateOf(com.monthbird.app.speech.VoiceInput.Status.OFF) }
+    com.monthbird.app.ui.VoiceWakeHost(
+        enabled = voiceWakeOn && screen == "home" && !screensaverShowing,
+        extraPhrases = voiceWakePhrases,
+        onRequest = { request ->
+            // Shown before the answer so a person sees the wall understood them;
+            // an assistant that takes six seconds looks dead otherwise. The
+            // recognised text *is* the request, so this doubles as the "heard"
+            // hint — there is no second callback to keep in step.
+            heardText = request
+            vm.askAloud(request)
+        },
+        onStatus = { lastStatus = it },
+    )
+
     LaunchedEffect(screensaverOn, ssIdleMin, screen) {
         if (!screensaverOn || screen != "home") {
             screensaverShowing = false
@@ -675,6 +699,24 @@ private fun WallRoleScreen(
                         onDismiss = { modeMenuOpen = false },
                     )
                 }
+                // What the wall just heard, in the corner and dismissible.
+                // Also covers the moment after a bare wake phrase, when there is
+                // nothing recognised yet: the strip then says "go ahead", which
+                // is the feedback that tells a person the wall is waiting.
+                if (voiceWakeOn) {
+                    val status = lastStatus
+                    val text = heardText
+                    if (text != null) {
+                        com.monthbird.app.ui.HeardStrip(
+                            heard = text,
+                            awaiting = status ==
+                                com.monthbird.app.speech.VoiceInput.Status.AWAITING_REQUEST,
+                            onDismiss = { heardText = null },
+                        )
+                    } else if (status == com.monthbird.app.speech.VoiceInput.Status.AWAITING_REQUEST) {
+                        com.monthbird.app.ui.AwaitingStrip()
+                    }
+                }
             }
         } else {
             SettingsScreen(
@@ -780,7 +822,11 @@ private fun SettingsScreen(
                 // question with the screensaver and sleep, but it is not a
                 // silence feature — it speaks — so it gets its own line under
                 // the screensaver pair rather than inside it.
-                "voice" -> com.monthbird.app.ui.VoiceCard(vm)
+                "voice" -> {
+                    com.monthbird.app.ui.VoiceCard(vm)
+                    Spacer(Modifier.height(Spacing.l))
+                    com.monthbird.app.ui.WakeCard(vm)
+                }
                 "assistant" -> com.monthbird.app.ui.AssistantCard(vm)
                 "layout" -> com.monthbird.app.ui.HomeLayoutCard(vm)
                 "message" -> MessagesSection(vm)

@@ -40,7 +40,10 @@ LAN_DIRS = [
 CONTRACT = ROOT / "contract/proto/contract/v0/hub_api.proto"
 
 SURFACES = {"wall", "controller"}
-INPUTS = {"touch", "dpad", "remote"}
+# How a feature is driven. "microphone" joins the list with voice input: it is a
+# real input surface with its own permission and its own failure modes, not a
+# kind of touch.
+INPUTS = {"touch", "dpad", "remote", "microphone"}
 
 
 def string_names(path):

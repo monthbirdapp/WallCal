@@ -539,6 +539,16 @@ class SettingsStore private constructor(private val context: Context) {
     val assistantSkillFlow: Flow<String> =
         settingsFlow.map { it["assistant_skill"].orEmpty() }
 
+    // ---- voice input (experimental) --------------------------------------
+    // Wake word then speech recognition then the assistant. The switch is the
+    // only thing stored here; whether a recogniser exists and whether the
+    // microphone permission was granted are device facts, not settings.
+
+    val voiceWakeFlow: Flow<Boolean> = settingsFlow.map { it["voice_wake"] == "true" }
+
+    val voiceWakePhrasesFlow: Flow<String> =
+        settingsFlow.map { it["voice_wake_phrases"].orEmpty() }
+
     /** First-run wizard completed (only the wall role shows one). */
     val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[KEY_WIZARD_DONE] ?: false

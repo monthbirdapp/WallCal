@@ -2864,6 +2864,74 @@
         "core/src/test/kotlin/com/monthbird/app/layout/WidgetGridTest.kt",
         "manual: on the LX04 in landscape, tap the month widget corner and confirm it fills the panel, then reset and confirm the board returns"
       ]
+    },
+    {
+      "id": "voice_input",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "语音唤醒与语音输入（实验性）",
+        "en": "Wake word and voice input (experimental)"
+      },
+      "desc": {
+        "zh": "对墙上说唤醒词（默认「月鸟」「小月鸟」，可追加自己的），再说出问题，识别出的文字直接交给助手，回答会朗读出来。唤醒匹配要求唤醒词出现在句首，句中出现不唤醒——否则客厅里提到它的名字就会把整段对话送到语音服务。只在日历显示在屏幕上时监听：离开日历或退到后台立即停止，没有后台常驻服务、没有开机自启。麦克风权限声明在独立的 :voice 模块里，不打包该功能就不会带上这个权限。设备没有识别服务、未授权、没有麦克风三种情况分别给出不同提示，而不是笼统地说不可用。实验性功能，识别质量取决于设备和语言包。",
+        "en": "Say the wake phrase to the wall (by default \"monthbird\"/\"hey monthbird\", with your own phrases added), then ask your question; the recognised text goes straight to the assistant and the answer is spoken. Matching requires the phrase to open the utterance — a mid-sentence mention does not wake it, or a living-room conversation mentioning its name would be streamed to a speech service. It only listens while the calendar is the screen on show: leaving the calendar or backgrounding the app stops it, with no resident service and no boot receiver. The microphone permission is declared in the separate :voice module, so a build without the feature carries no RECORD_AUDIO at all. A missing recogniser, a missing grant and a missing microphone are reported as three different problems rather than one vague \"unavailable\". Experimental: recognition quality depends on the device and its language pack."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/voice/WakeWord.kt",
+        "voice/src/main/java/com/monthbird/app/speech/VoiceInput.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/VoiceWake.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/MonthbirdViewModel.kt"
+      ],
+      "protocol": [
+        "voice_wake",
+        "voice_wake_phrases"
+      ],
+      "strings": [
+        "wake_title",
+        "wake_enable",
+        "wake_desc",
+        "wake_experimental",
+        "wake_phrases",
+        "wake_phrases_hint",
+        "wake_phrases_current",
+        "wake_no_assistant",
+        "wake_no_recogniser",
+        "wake_no_permission",
+        "wake_no_microphone",
+        "wake_grant",
+        "wake_status_listening",
+        "wake_status_awaiting",
+        "wake_status_off",
+        "wake_heard",
+        "wake_dismiss"
+      ],
+      "acceptance": [
+        "The wake phrase must open the utterance: it does not fire on its own name mentioned mid-sentence.",
+        "The longest matching phrase wins, so \"小月鸟，明天…\" leaves \"明天有什么\" rather than \"鸟，明天…\".",
+        "A wake phrase alone opens a second listening window; a phrase followed by a request is answered in one turn.",
+        "Listening stops when the calendar is not the visible screen or the app is paused; there is no service or boot receiver.",
+        "The microphone permission is declared in :voice only, so a build without the module has no RECORD_AUDIO in its merged manifest.",
+        "No recogniser, no grant and no microphone are reported as three distinct reasons, and the grant can be requested from the settings card.",
+        "The switch is disabled with a reason until the assistant has an endpoint, a model and a key, since speech otherwise has nowhere to go."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch",
+            "microphone"
+          ],
+          "permissions": [
+            "android.permission.RECORD_AUDIO"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/voice/WakeWordTest.kt",
+        "manual: on a device with a recogniser, enable voice input, say the wake phrase and a question, and confirm the answer is spoken; then press HOME and confirm the microphone indicator stops"
+      ]
     }
   ]
 }

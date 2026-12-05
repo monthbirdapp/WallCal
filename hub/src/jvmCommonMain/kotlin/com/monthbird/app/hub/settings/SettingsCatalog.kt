@@ -164,6 +164,18 @@ object SettingsCatalog {
         // anything the household wants the assistant to know. No default, because
         // a shipped example would read as guidance we endorse.
         Def("assistant_skill", STR, ""),
+        // ---- voice input (experimental) -----------------------------------
+        // Wake word, then speech recognition, then the text goes to the
+        // assistant. Off by default and **foreground only**: the listener exists
+        // while the month screen is visible and is destroyed when it is not, so
+        // the wall is not a listening device in an empty room. That limit is not
+        // a setting — it is what makes the feature offerable at all.
+        Def("voice_wake", BOOL, "false"),
+        // Extra wake phrases, comma-separated, on top of the language defaults.
+        // Stored as text rather than a list because the catalog is one flat table
+        // of strings and a household's phrase may contain anything; splitting is
+        // the matcher's job.
+        Def("voice_wake_phrases", STR, ""),
         Def("screensaver", BOOL, "false"),
         Def("ss_interval_s", INT, "300", range = 15..3600),
         Def("ss_idle_min", INT, "5", range = 1..60),

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The voice module's own permissions.
+
+  Declared here, not in :app-wall, so the permission travels with the feature:
+  an app built without :voice has no RECORD_AUDIO in its merged manifest and
+  therefore cannot record anything, even by accident. Gradle's manifest merger
+  folds this into the final APK only when the module is a dependency, which is
+  exactly the "experimental, optional, removable" contract.
+
+  Still ask at runtime before use. Declaring a permission is not holding it, and
+  a wall that was installed months ago has never seen a dialog.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+</manifest>

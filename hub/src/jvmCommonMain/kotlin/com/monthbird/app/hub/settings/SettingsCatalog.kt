@@ -127,6 +127,22 @@ object SettingsCatalog {
         // and an unreadable value falls back to the default rather than blanking
         // the wall — see WidgetGrid.parse.
         Def("home_layout", STR, ""),
+        // Where a mirror panel gets its calendar data.
+        //
+        // Empty means "this device owns its own calendar", which is the wall
+        // role. A host or host:port here means "show the hub's calendar", which is
+        // the mirror role — a panel with no calendar of its own. The value is
+        // ordinary configuration so a phone can point one panel at a hub without
+        // walking to it, and it is stored as text because a mirror may be behind
+        // a tunnel where the address is not a LAN IP.
+        Def("mirror_hub", STR, ""),
+        // Whether this panel draws locally from data (the normal mirror) or only
+        // shows the hub's rendered frame.
+        //
+        // A capability, not a preference, is what decides it — but which one this
+        // panel chose has to be *visible*, because "the picture is a bit soft" and
+        // "this screen is on the fallback path" are otherwise indistinguishable.
+        Def("mirror_tier", ENUM, "data", allowed = setOf("data", "frame")),
         Def("skin", ENUM, "classic", allowed = SKINS),
         Def("reminders", BOOL, "true"),
         // Full-screen alert when a reminder fires. On for a wall: the panel is in

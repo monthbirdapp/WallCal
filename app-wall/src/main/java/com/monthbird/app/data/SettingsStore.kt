@@ -563,6 +563,22 @@ class SettingsStore private constructor(private val context: Context) {
     val alarmSnoozeMinFlow: Flow<Int> =
         settingsFlow.map { it["alarm_snooze_min"]?.toIntOrNull() ?: 10 }
 
+    // ---- mirror panel ------------------------------------------------------
+
+    /**
+     * The hub this panel shows, as host or host:port. Empty means this device is
+     * the wall and owns its own calendar.
+     *
+     * A mirror holds no calendar of its own, so this is the difference between
+     * "the device that knows what is on Thursday" and "a screen showing it".
+     */
+    val mirrorHubFlow: Flow<String> =
+        settingsFlow.map { it["mirror_hub"].orEmpty().trim() }
+
+    /** "data" (draw locally) or "frame" (show the hub's rendered image). */
+    val mirrorTierFlow: Flow<String> =
+        settingsFlow.map { it["mirror_tier"].orEmpty().ifBlank { "data" } }
+
     /** First-run wizard completed (only the wall role shows one). */
     val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[KEY_WIZARD_DONE] ?: false

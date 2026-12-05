@@ -391,6 +391,11 @@ message ReportedState {
   bool alarm_fullscreen = 42;
   int32 alarm_repeat_min = 43;
   int32 alarm_snooze_min = 44;
+  // Mirror panels: which hub this panel shows, and whether it draws from data or
+  // displays the hub's rendered frame. Empty host means this device owns its own
+  // calendar (the wall role).
+  string mirror_hub = 45;
+  string mirror_tier = 46;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -668,6 +673,9 @@ message DesiredSettings {
   optional bool alarm_fullscreen = 35;
   optional int32 alarm_repeat_min = 36;
   optional int32 alarm_snooze_min = 37;
+  // Where a mirror panel gets its data, and how much of the drawing it does.
+  optional string mirror_hub = 38;
+  optional string mirror_tier = 39;
 }
 
 // Same shape as DisplayState, same optional semantics.

@@ -424,6 +424,33 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("voice_wake_phrases", text.trim()) }
     }
 
+    // ---- mirror panel ------------------------------------------------------
+
+    val mirrorHub: StateFlow<String> = settings.settingsFlow
+        .map { it["mirror_hub"].orEmpty().trim() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    val mirrorTier: StateFlow<String> = settings.settingsFlow
+        .map { it["mirror_tier"].orEmpty().ifBlank { "data" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "data")
+
+    /**
+     * Points this panel at a hub, in the form `host` or `host:port`.
+     *
+     * Parsed here rather than stored pre-parsed so the stored value stays a
+     * single readable string — the same shape a person would type, and the same
+     * value a phone writes over the protocol.
+     */
+    fun setMirrorHub(address: String) {
+        viewModelScope.launch { settings.setSetting("mirror_hub", address.trim()) }
+    }
+
+    fun setMirrorTier(tier: String) {
+        viewModelScope.launch {
+            settings.setSetting("mirror_tier", if (tier == "frame") "frame" else "data")
+        }
+    }
+
     /**
      * A recognised request from the wall's microphone.
      *

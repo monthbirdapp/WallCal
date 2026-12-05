@@ -258,6 +258,27 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 val controlVm: ControlViewModel = viewModel()
                 ControlScreen(controlVm)
             }
+            MonthbirdApp.ROLE_DISPLAY -> {
+                // A mirror owns no calendar, so it renders from the hub's data
+                // rather than from this device's settings and feeds. It has no
+                // settings of its own beyond where the hub is.
+                val hubAddress by vm.mirrorHub.collectAsState()
+                val tier by vm.mirrorTier.collectAsState()
+                var mirrorScreen by remember { mutableStateOf(false) }
+                if (mirrorScreen) {
+                    com.monthbird.app.ui.MirrorScreen(
+                        hubAddress = hubAddress,
+                        tier = tier,
+                        vm = vm,
+                    )
+                } else {
+                    com.monthbird.app.ui.MirrorSetup(
+                        vm = vm,
+                        onOpen = { mirrorScreen = true },
+                        onChangeRole = { vm.clearRole() },
+                    )
+                }
+            }
             else -> OnboardingScreen(vm)
         }
         detailState.value?.let { occ ->
@@ -323,6 +344,15 @@ private fun OnboardingScreen(vm: MonthbirdViewModel) {
                 title = stringResource(R.string.role_control_title),
                 body = stringResource(R.string.role_control_body),
                 onClick = { vm.setRole(MonthbirdApp.ROLE_CONTROL) },
+            )
+            Spacer(Modifier.height(Spacing.m))
+            // A third role rather than a second app: a mirror is the same wall
+            // with no calendar of its own, and every feature the hub has arrives
+            // through the same protocol, so nothing has to be reimplemented here.
+            RoleCard(
+                title = stringResource(R.string.role_display_title),
+                body = stringResource(R.string.role_display_body),
+                onClick = { vm.setRole(MonthbirdApp.ROLE_DISPLAY) },
             )
         }
     }

@@ -69,10 +69,10 @@ object FeatureTiers {
         "home_widgets",
         "voice_input",
         "alarm_alert",
+        "mirror_sync",
     )
 
     val PRO: Set<String> = setOf(
-        "mirror_sync",
     )
 
     fun isPro(featureId: String): Boolean = featureId in PRO

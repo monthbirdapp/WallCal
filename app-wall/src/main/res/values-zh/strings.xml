@@ -659,4 +659,28 @@ NanoHTTPD - BSD 3-Clause
     <string name="home_widget_width">宽度</string>
     <string name="home_widget_height">高度</string>
     <string name="home_widget_position">位置</string>
+
+    <!-- 镜像屏：显示另一台设备上的日历。 -->
+    <string name="mirror_title">这块屏镜像一台 hub</string>
+    <string name="mirror_hub">hub 地址</string>
+    <string name="mirror_hub_hint">192.168.1.20 或 192.168.1.20:8734</string>
+    <string name="mirror_desc">这块屏自己不存日历：它显示下面这台 hub 的日历。配对方式和手机一样。</string>
+    <string name="mirror_tier">怎么画</string>
+    <string name="mirror_tier_data">在本机画（常规）</string>
+    <string name="mirror_tier_frame">显示 hub 的画面</string>
+    <string name="mirror_tier_data_desc">只拉日历数据，用本机自己的视图绘制：任何分辨率都清晰，翻月也不用等图。</string>
+    <string name="mirror_tier_frame_desc">每次变化拉一张图。只在这块屏自己画不了日历时才用。</string>
+    <string name="mirror_no_hub">还没有 hub 地址。请在「设置 › 这块屏」里填写。</string>
+    <string name="mirror_connecting">正在连接 %1$s…</string>
+    <string name="mirror_offline">连不上 %1$s，正在显示最后一次收到的内容。</string>
+    <string name="mirror_rejected">这台 hub 不接受这块屏，请在 hub 上重新配对。</string>
+    <string name="mirror_no_data">正在等待日历…</string>
+    <string name="mirror_badge_data">在线</string>
+    <string name="mirror_badge_frame">图片模式</string>
+    <string name="mirror_badge_offline">离线</string>
+    <string name="mirror_badge_rejected">未配对</string>
+    <string name="role_display_title">这块屏镜像一台 hub</string>
+    <string name="role_display_body">适合家里的第二块屏。它自己不存日历，只显示 hub 上的那一份，所以两块屏永远一致。</string>
+    <string name="mirror_open">打开</string>
+    <string name="settings_mirror_summary">把这块屏指向一台 hub</string>
 </resources>

@@ -142,7 +142,19 @@ class MonthbirdApp : Application() {
 
     companion object {
         const val SERVICE_TYPE = "_monthbird._tcp."
+        /** Owns the calendar and serves it. */
         const val ROLE_WALL = "wall"
+        /** A phone with a user identity, driving one or more walls. */
         const val ROLE_CONTROL = "control"
+        /**
+         * Shows a hub's calendar and owns none of it.
+         *
+         * The only difference from a controller is that a controller has a user
+         * identity and drives several walls, while a mirror *is* the screen being
+         * driven. Everything else — pairing, signing, the same protocol, the same
+         * settings coming from the hub — is identical, which is why this is a role
+         * rather than a second app.
+         */
+        const val ROLE_DISPLAY = "display"
     }
 }

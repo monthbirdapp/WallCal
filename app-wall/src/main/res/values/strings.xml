@@ -662,4 +662,28 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="home_widget_width">Width</string>
     <string name="home_widget_height">Height</string>
     <string name="home_widget_position">Position</string>
+
+    <!-- Mirror panel: a screen showing another device's calendar. -->
+    <string name="mirror_title">This screen mirrors a hub</string>
+    <string name="mirror_hub">Hub address</string>
+    <string name="mirror_hub_hint">192.168.1.20 or 192.168.1.20:8734</string>
+    <string name="mirror_desc">This panel holds no calendar of its own: it shows the calendar of the hub below. Pair it with that hub the same way a phone is paired.</string>
+    <string name="mirror_tier">How it draws</string>
+    <string name="mirror_tier_data">Draw here (normal)</string>
+    <string name="mirror_tier_frame">Show the hub&#8217;s picture</string>
+    <string name="mirror_tier_data_desc">Fetches only the calendar data and draws with this panel&#8217;s own views: sharp at any resolution, and a month flip does not wait for an image.</string>
+    <string name="mirror_tier_frame_desc">Fetches one image per change. Use only when this panel cannot draw the calendar itself.</string>
+    <string name="mirror_no_hub">No hub address yet. Set one in Settings &gt; This screen.</string>
+    <string name="mirror_connecting">Connecting to %1$s&#8230;</string>
+    <string name="mirror_offline">Cannot reach %1$s. Showing what was last received.</string>
+    <string name="mirror_rejected">This hub does not accept this screen. Pair it again from the hub&#8217;s screen.</string>
+    <string name="mirror_no_data">Waiting for the calendar&#8230;</string>
+    <string name="mirror_badge_data">Live</string>
+    <string name="mirror_badge_frame">Picture mode</string>
+    <string name="mirror_badge_offline">Offline</string>
+    <string name="mirror_badge_rejected">Not paired</string>
+    <string name="role_display_title">This screen mirrors a hub</string>
+    <string name="role_display_body">For a second panel in the house. It holds no calendar: it shows the one on your hub, so both screens always agree.</string>
+    <string name="mirror_open">Open</string>
+    <string name="settings_mirror_summary">Point this panel at a hub</string>
 </resources>

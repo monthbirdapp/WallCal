@@ -74,6 +74,8 @@ object SettingsWire {
         if (settings.hasAssistantModel()) put("assistant_model", settings.assistantModel)
         if (settings.hasAssistantSkill()) put("assistant_skill", settings.assistantSkill)
         if (settings.hasHomeLayout()) put("home_layout", settings.homeLayout)
+        if (settings.hasMirrorHub()) put("mirror_hub", settings.mirrorHub.trim())
+        if (settings.hasMirrorTier()) put("mirror_tier", settings.mirrorTier.lowercase())
         if (settings.hasVoiceWake()) put("voice_wake", settings.voiceWake.str())
         if (settings.hasVoiceWakePhrases()) {
             put("voice_wake_phrases", settings.voiceWakePhrases.trim())
@@ -176,6 +178,8 @@ object SettingsWire {
             .setAssistantModel(get("assistant_model"))
             .setAssistantSkill(get("assistant_skill"))
             .setHomeLayout(get("home_layout"))
+            .setMirrorHub(get("mirror_hub"))
+            .setMirrorTier(get("mirror_tier"))
             .setVoiceWake(get("voice_wake").toBoolean())
             .setVoiceWakePhrases(get("voice_wake_phrases"))
             .setAlarmFullscreen(get("alarm_fullscreen").toBoolean())

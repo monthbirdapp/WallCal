@@ -1346,23 +1346,6 @@
       }
     },
     {
-      "id": "mirror_sync",
-      "surface": "both",
-      "scope": "pro",
-      "status": "planned",
-      "title": {
-        "zh": "子设备镜像同步",
-        "en": "Mirror sync (child displays)"
-      },
-      "desc": {
-        "zh": "多块挂墙屏作为同一日历组的子设备，由主设备统一同步设置与订阅（Pro 版规划中，当前版本不包含）。",
-        "en": "Extra wall panels join as child displays of one calendar group, synced from the primary unit (planned for Pro; not in the current version)."
-      },
-      "code": [],
-      "protocol": [],
-      "strings": []
-    },
-    {
       "id": "local_events",
       "surface": "both",
       "scope": "free",
@@ -3016,6 +2999,78 @@
       "tests": [
         "core/src/test/kotlin/com/monthbird/app/alarm/AlertSequenceTest.kt",
         "manual: set a reminder a couple of minutes out with full screen on, ignore the first ring and confirm the repeat, then snooze and confirm one more ring, then dismiss and confirm silence"
+      ]
+    },
+    {
+      "id": "mirror_sync",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "镜像屏（一块 hub，多块屏）",
+        "en": "Mirror panel (one hub, many screens)"
+      },
+      "desc": {
+        "zh": "一台 hub 可以带多块屏：每块屏自己不存日历，只显示 hub 上的那一份，所以永远不会出现两块屏说周四不一样。分两档：常规档只拉已经展开好的日历数据（一个月几 KB），用本机自己的视图绘制，所以任何分辨率都清晰、翻月不用等图；另一档只显示 hub 渲染好的图片，给连日历都画不了的屏（电子墨水、浏览器里的 iframe、单片机）。两档走同一套配对、签名与 revision，只是拉的东西不同。档位不是手选开关，而是由“这块屏能不能自己画”决定，并且状态角标一直显示当前用的是哪一档——因为“看起来有点糊”和“这块屏在降级路径上”否则无法区分。离线时继续显示最后一次收到的内容，并把状态标成离线；被 hub 拒绝时明确说未配对，而不是反复重试。",
+        "en": "One hub can drive several panels: each panel holds no calendar of its own and shows the hub's, so two screens can never disagree about what is on Thursday. There are two tiers. The normal one fetches pre-expanded calendar data (a few kilobytes for a month) and draws with the panel's own views, so it is sharp at any resolution and a month flip does not wait for an image; the other shows the hub's rendered picture, for a panel that cannot draw the calendar at all (an e-reader, an iframe in a browser, a microcontroller). Both use the same pairing, signing and revision protocol; only what is fetched differs. The tier is decided by whether the panel can render rather than offered as a switch, and a corner badge always says which one is in use, because 'it looks a bit soft' and 'this panel is on the fallback path' are otherwise indistinguishable. Offline, the last content received stays on screen with an offline badge; a hub that refuses the panel says it is not paired instead of retrying forever."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/display/MirrorPolicy.kt",
+        "core/src/main/kotlin/com/monthbird/app/display/MirrorTier.kt",
+        "app-wall/src/main/java/com/monthbird/app/display/MirrorController.kt",
+        "app-wall/src/main/java/com/monthbird/app/lan/HubClient.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/MirrorScreen.kt"
+      ],
+      "protocol": [
+        "mirror_hub",
+        "mirror_tier",
+        "occurrences"
+      ],
+      "strings": [
+        "mirror_title",
+        "mirror_hub",
+        "mirror_hub_hint",
+        "mirror_desc",
+        "mirror_tier",
+        "mirror_tier_data",
+        "mirror_tier_frame",
+        "mirror_tier_data_desc",
+        "mirror_tier_frame_desc",
+        "mirror_no_hub",
+        "mirror_connecting",
+        "mirror_offline",
+        "mirror_rejected",
+        "mirror_no_data",
+        "mirror_badge_data",
+        "mirror_badge_frame",
+        "mirror_badge_offline",
+        "mirror_badge_rejected",
+        "mirror_open",
+        "role_display_title",
+        "role_display_body",
+        "settings_mirror_summary"
+      ],
+      "acceptance": [
+        "A mirror shows the hub's calendar and holds no ICS, no feeds and no events of its own.",
+        "The default tier fetches pre-expanded occurrences and draws locally; the frame tier is used only when the panel cannot render.",
+        "The tier in use is always visible, so a fallback panel is recognisable without digging into settings.",
+        "A month flip re-renders from cached data without waiting for an image.",
+        "Offline keeps the last content on screen with an offline state rather than blanking.",
+        "A hub that refuses the panel moves to a rejected state and stops retrying; a network failure backs off 0.5s → 15s and keeps retrying.",
+        "A tap is sent only with the scene identity of the frame it was measured against, and a stale refusal triggers a refetch rather than an error dialog.",
+        "Every write still goes through the hub, so any feature the hub gains is available on the mirror without new code."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/display/MirrorPolicyTest.kt",
+        "manual: point a second device at the wall's hub address, confirm the month matches, flip a month on each and confirm both agree, then stop the hub and confirm the panel says offline while keeping the last month"
       ]
     }
   ]

@@ -186,9 +186,10 @@ def render_tiers(catalog):
     ]
     lines += [f'        "{fid}",' for fid in free]
     lines += ["    )", "", "    val PRO: Set<String> = setOf("]
-    lines += [f'        "{fid}",' for fid in pro] or ["    )"]
-    if not pro:
-        pass
+    # Only the closing line: an extra `or ["    )"]` here produced a second
+    # `)` whenever the Pro set was empty, which is every build that has not
+    # gated anything yet — a generated file that fails to compile.
+    lines += [f'        "{fid}",' for fid in pro]
     lines += ["    )", "", "    fun isPro(featureId: String): Boolean = featureId in PRO", "}"]
     return "\n".join(lines) + "\n"
 

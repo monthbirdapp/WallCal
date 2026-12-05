@@ -503,43 +503,134 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * The home screen as a widget board.
+     * The home screen as one or more pages of widgets.
      *
-     * Stored in grid cells, so an arrangement survives a panel-resolution change.
-     * A blank setting means "use the default for this panel" and an unreadable
-     * one also falls back to the default — a wall that lost its layout must still
-     * show a calendar.
+     * Stored in grid cells, so an arrangement survives a panel-resolution change,
+     * and page-aware, so a household can have a second board. A blank setting
+     * means "use the default for this panel" and an unreadable one also falls back
+     * to the default — a wall that lost its layout must still show a calendar.
+     *
+     * `wide` is the panel at parse time rather than a constant, because a narrow
+     * board's default stacks instead of splitting; the stored page is used either
+     * way and only the *default* depends on the panel.
      */
-    val homeLayout: StateFlow<List<com.monthbird.app.layout.WidgetGrid.Widget>> =
+    val homeBoard: StateFlow<com.monthbird.app.layout.WidgetPages.Board> =
         settings.settingsFlow
             .map { raw ->
-                com.monthbird.app.layout.WidgetGrid.parse(
+                com.monthbird.app.layout.WidgetPages.parse(
                     raw["home_layout"].orEmpty(),
                     wide = true,
                 )
             }
             .stateIn(
                 viewModelScope, SharingStarted.WhileSubscribed(5_000),
+                com.monthbird.app.layout.WidgetPages.default(wide = true),
+            )
+
+    /** The widgets on the page being shown, which is what the board draws. */
+    val homeLayout: StateFlow<List<com.monthbird.app.layout.WidgetGrid.Widget>> =
+        homeBoard
+            .map { it.currentWidgets }
+            .stateIn(
+                viewModelScope, SharingStarted.WhileSubscribed(5_000),
                 com.monthbird.app.layout.WidgetGrid.default(wide = true),
             )
 
-    fun setHomeLayout(layout: List<com.monthbird.app.layout.WidgetGrid.Widget>) {
+    fun setHomeBoard(board: com.monthbird.app.layout.WidgetPages.Board) {
         viewModelScope.launch {
             settings.setSetting(
-                "home_layout", com.monthbird.app.layout.WidgetGrid.encode(layout),
+                "home_layout", com.monthbird.app.layout.WidgetPages.encode(board),
             )
         }
+    }
+
+    fun setHomeLayout(layout: List<com.monthbird.app.layout.WidgetGrid.Widget>) {
+        setHomeBoard(com.monthbird.app.layout.WidgetPages.replaceCurrent(homeBoard.value, layout))
     }
 
     fun resetHomeLayout() {
         viewModelScope.launch { settings.setSetting("home_layout", "") }
     }
 
-    /** Makes one widget cover the panel, keeping its kind. */
-    fun fullscreenWidget(kind: com.monthbird.app.layout.WidgetGrid.Kind) {
-        val current = homeLayout.value.firstOrNull { it.kind == kind } ?: return
-        setHomeLayout(com.monthbird.app.layout.WidgetGrid.fullscreen(current))
+    // ---- board editing ---------------------------------------------------
+    // Every edit goes through WidgetPages so the rules (minimum size, overlap
+    // resolution, never-empty page) live in one tested place rather than in the
+    // composable that happens to offer the button.
+
+    fun addWidget(kind: com.monthbird.app.layout.WidgetGrid.Kind) {
+        setHomeBoard(com.monthbird.app.layout.WidgetPages.add(homeBoard.value, kind))
     }
+
+    fun removeWidget(kind: com.monthbird.app.layout.WidgetGrid.Kind) {
+        setHomeBoard(com.monthbird.app.layout.WidgetPages.remove(homeBoard.value, kind))
+    }
+
+    fun moveWidget(
+        kind: com.monthbird.app.layout.WidgetGrid.Kind,
+        col: Int,
+        row: Int,
+        cols: Int,
+        rows: Int,
+    ) {
+        setHomeBoard(
+            com.monthbird.app.layout.WidgetPages.update(
+                homeBoard.value, kind, col, row, cols, rows,
+            ),
+        )
+    }
+
+    fun addPage() {
+        setHomeBoard(com.monthbird.app.layout.WidgetPages.addPage(homeBoard.value))
+    }
+
+    fun removePage(index: Int) {
+        setHomeBoard(com.monthbird.app.layout.WidgetPages.removePage(homeBoard.value, index))
+    }
+
+    fun goToPage(index: Int) {
+        setHomeBoard(com.monthbird.app.layout.WidgetPages.goTo(homeBoard.value, index))
+    }
+
+    /**
+     * Which widget is filling the panel, if any.
+     *
+     * In-memory, not persisted: fullscreen is a thing you did to look at
+     * something, not an arrangement you set up. Keeping it out of the stored
+     * layout is also what makes exiting exact — the page was never modified, so
+     * there is nothing to restore and nothing to lose.
+     *
+     * The earlier version stored fullscreen as a one-widget layout, which the doc
+     * comment called "so leaving restores the previous arrangement exactly". It
+     * did not: writing the one-widget layout over the page destroyed the other
+     * widgets, and exiting reverted to the *default*, not to what was there.
+     */
+    private val _fullscreen = MutableStateFlow<com.monthbird.app.layout.WidgetGrid.Kind?>(null)
+    val fullscreenKind: StateFlow<com.monthbird.app.layout.WidgetGrid.Kind?> = _fullscreen
+
+    /** Enters fullscreen for [kind], or leaves it when the same widget is tapped again. */
+    fun toggleFullscreen(kind: com.monthbird.app.layout.WidgetGrid.Kind?) {
+        if (kind == null) {
+            _fullscreen.value = null
+            return
+        }
+        _fullscreen.value = if (_fullscreen.value == kind) null else kind
+    }
+
+    /** The widgets to draw: one spanning the panel when fullscreen, else the page. */
+    val visibleWidgets: StateFlow<List<com.monthbird.app.layout.WidgetGrid.Widget>> =
+        combine(homeBoard, _fullscreen) { board, full ->
+            if (full == null) board.currentWidgets
+            else board.currentWidgets
+                .firstOrNull { it.kind == full }
+                ?.let { com.monthbird.app.layout.WidgetGrid.fullscreen(it) }
+                ?: board.currentWidgets
+        }.stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            com.monthbird.app.layout.WidgetGrid.default(wide = true),
+        )
+
+    /** Makes one widget cover the panel, keeping its kind. */
+    fun fullscreenWidget(kind: com.monthbird.app.layout.WidgetGrid.Kind) = toggleFullscreen(kind)
 
     /** True when a hardware decoder exists, so the UI can disable rather than hide. */
     val hasVideoDecoder: Boolean get() = com.monthbird.app.data.Capabilities.hasHardwareH264Decoder()

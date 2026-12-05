@@ -239,4 +239,67 @@ object WidgetGrid {
      */
     fun contains(layout: List<Widget>, kind: Kind): Boolean =
         layout.any { it.kind == kind }
+
+    /**
+     * Finds the first place a widget of [kind] fits without overlapping.
+     *
+     * Row-major at the widget's minimum size, because that is what a person
+     * expects when they tap "add": the new thing appears in reading order, not
+     * wherever there happens to be a gap. Null when the page is genuinely full at
+     * that size — the caller says so rather than silently shrinking the widget
+     * below the size at which it is readable.
+     */
+    fun firstFree(layout: List<Widget>, kind: Kind): Widget? {
+        val min = minFor(kind)
+        for (row in 0..ROWS - min.rows) {
+            for (col in 0..COLS - min.cols) {
+                val candidate = Widget(kind, col, row, min.cols, min.rows)
+                if (layout.none { overlaps(it, candidate) }) return candidate
+            }
+        }
+        return null
+    }
+
+    /** Adds [kind] at the first free place; returns the layout unchanged when full. */
+    fun add(layout: List<Widget>, kind: Kind): List<Widget> {
+        if (layout.any { it.kind == kind }) return layout
+        val spot = firstFree(layout, kind) ?: return layout
+        return normalize(layout + spot)
+    }
+
+    /** Removes the widget of [kind]. The last widget on a page is never removed. */
+    fun remove(layout: List<Widget>, kind: Kind): List<Widget> {
+        val next = layout.filterNot { it.kind == kind }
+        // A page with nothing on it is a blank wall, which is the one state the
+        // home screen must not reach. Removing the last widget is refused rather
+        // than replaced with a default, so the refusal is visible in the UI.
+        return if (next.isEmpty()) layout else next
+    }
+
+    /**
+     * Moves and resizes one widget.
+     *
+     * The requested geometry is applied to that widget, then the whole layout is
+     * normalized: growing a widget pushes its neighbours aside rather than
+     * failing, and shrinking it leaves a gap rather than pulling others in. Both
+     * are what a person expects from a board — the change they made is the change
+     * that wins.
+     */
+    fun update(
+        layout: List<Widget>,
+        kind: Kind,
+        col: Int,
+        row: Int,
+        cols: Int,
+        rows: Int,
+    ): List<Widget> {
+        val index = layout.indexOfFirst { it.kind == kind }
+        if (index < 0) return layout
+        val moved = layout[index].copy(col = col, row = row, colSpan = cols, rowSpan = rows)
+        // The edited widget goes first so it wins collisions against the
+        // neighbours it was dragged over; `normalize` gives the first-placed
+        // widget priority.
+        val reordered = listOf(moved) + layout.filterIndexed { i, _ -> i != index }
+        return normalize(reordered)
+    }
 }

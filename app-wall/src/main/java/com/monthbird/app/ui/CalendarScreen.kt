@@ -95,6 +95,7 @@ fun CalendarScreen(
     val subscriptions by vm.subscriptions.collectAsState()
     val members by vm.memberProfiles.collectAsState()
     val messages by vm.messages.collectAsState()
+    val note = messages.firstOrNull()
     val localEvents by vm.localEvents.collectAsState()
     val countdown by vm.nextCountdown.collectAsState()
     // Session-local dismissal for the note strip (the note itself stays).
@@ -263,8 +264,15 @@ fun CalendarScreen(
             // fixed "month + sidebar" split because a family that keeps a meal
             // plan on the wall wants it beside the month rather than instead of
             // it, and which arrangement suits a kitchen is not ours to decide.
-            val boardLayout by vm.homeLayout.collectAsState()
-            val widgetContent = remember(month, selected, occurrences, prefs) {
+            val board by vm.homeBoard.collectAsState()
+            val widgets by vm.visibleWidgets.collectAsState()
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val weather = remember(context) {
+                com.monthbird.app.data.WeatherStore.get(context)
+            }
+            val weatherNow by weather.current.collectAsState()
+            LaunchedEffect(Unit) { runCatching { weather.refreshIfNeeded() } }
+            val widgetContent = remember(month, selected, occurrences, prefs, weatherNow, note) {
                 com.monthbird.app.ui.WidgetContent(
                     month = month,
                     selected = selected,
@@ -274,12 +282,30 @@ fun CalendarScreen(
                     onPrevMonth = vm::prevMonth,
                     onNextMonth = vm::nextMonth,
                     onOpenDetail = onOpenDetail,
+                    weather = weatherNow,
+                    note = note,
                 )
             }
+            // The fullscreen widget is drawn as a one-widget board, but the
+            // *stored* page is untouched — which is what makes leaving it exact.
+            // The state is asked for explicitly rather than inferred from "one
+            // widget", because a page holding a single small widget is a legal
+            // layout and must not be mistaken for fullscreen.
+            val fullscreenKind by vm.fullscreenKind.collectAsState()
+            val shown = remember(widgets, board.index, fullscreenKind) {
+                if (fullscreenKind != null) {
+                    com.monthbird.app.layout.WidgetPages.of(widgets)
+                } else {
+                    board
+                }
+            }
             com.monthbird.app.ui.HomeBoard(
-                layout = boardLayout,
+                board = shown,
                 content = widgetContent,
-                onFullscreen = { kind -> kind?.let { vm.fullscreenWidget(it) } },
+                // Tapping ⤢ enters fullscreen; tapping it on the fullscreen
+                // widget leaves again, which the ViewModel's toggle handles.
+                onFullscreen = { kind -> vm.toggleFullscreen(kind) },
+                onPageChange = { vm.goToPage(it) },
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         } else {

@@ -627,8 +627,36 @@ NanoHTTPD - BSD 3-Clause
     <string name="widget_note_hint">留言板</string>
     <string name="widget_table_full_hint">表格——从模式切换打开</string>
     <string name="widget_checklist_full_hint">清单——从模式切换打开</string>
+    <string name="widget_weather_range">%1$d° / %2$d°</string>
+    <string name="widget_weather_off">天气未开启，或尚未获取</string>
+    <string name="widget_note_off">暂无留言</string>
+
+    <!-- 组件名称，编辑器和添加列表共用。 -->
+    <string name="widget_name_month">月历</string>
+    <string name="widget_name_agenda">当天列表</string>
+    <string name="widget_name_table">表格</string>
+    <string name="widget_name_checklist">清单</string>
+    <string name="widget_name_clock">时钟</string>
+    <string name="widget_name_weather">天气</string>
+    <string name="widget_name_note">留言板</string>
+
     <string name="home_layout_title">主页布局</string>
-    <string name="home_layout_hint">在网格上摆放组件。点组件右上角的 ⤢ 让它全屏。</string>
+    <string name="home_layout_hint">在网格上一页一页地摆放组件。点组件右上角的 ⤢ 铺满屏幕，再点一次返回。</string>
     <string name="home_layout_reset">恢复默认布局</string>
     <string name="settings_home_layout_summary">摆放墙上的组件</string>
+
+    <!-- 分页 -->
+    <string name="home_page">第几页</string>
+    <string name="home_page_n">%1$d</string>
+    <string name="home_page_add">新增一页</string>
+    <string name="home_page_remove">删掉这一页</string>
+
+    <!-- 组件编辑 -->
+    <string name="home_widgets_on_page">这一页上的组件</string>
+    <string name="home_widget_add">添加组件</string>
+    <string name="home_widget_remove">移除</string>
+    <string name="home_widget_geometry">第 %1$d 列，第 %2$d 行 · %3$d × %4$d 格</string>
+    <string name="home_widget_width">宽度</string>
+    <string name="home_widget_height">高度</string>
+    <string name="home_widget_position">位置</string>
 </resources>

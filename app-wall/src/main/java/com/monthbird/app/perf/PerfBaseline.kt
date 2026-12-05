@@ -39,7 +39,7 @@ object PerfBaseline {
     private const val TAG = "MBBase"
 
     /** Scenarios are additive so `--es scenario month` runs only that group. */
-    enum class Group { MONTH, WEEK, CRUD, SETTINGS, FRAMES }
+    enum class Group { MONTH, WEEK, CRUD, SETTINGS, FRAMES, BOARD }
 
     @Volatile
     var enabled: Boolean = false
@@ -193,6 +193,7 @@ object PerfBaseline {
             "week" -> setOf(Group.WEEK)
             "crud" -> setOf(Group.CRUD)
             "settings" -> setOf(Group.SETTINGS)
+            "board" -> setOf(Group.BOARD)
             "frames" -> setOf(Group.FRAMES)
             else -> {
                 Log.w(TAG, "unknown scenario $scenario")
@@ -209,6 +210,7 @@ object PerfBaseline {
             if (Group.WEEK in groups) runWeekSuite(vm)
             if (Group.CRUD in groups) runCrudSuite(vm)
             if (Group.SETTINGS in groups) runSettingsSuite(vm)
+            if (Group.BOARD in groups) runBoardSuite(vm)
         } finally {
             val elapsed = SystemClock.uptimeMillis() - started
             val cpuMs = android.os.Process.getElapsedCpuTime() - cpuStarted
@@ -308,6 +310,33 @@ object PerfBaseline {
         }
     }
 
+    /**
+     * The widget board: entering fullscreen, leaving it, and paging.
+     *
+     * These three are the interactions the board adds to the wall's hot path, and
+     * each has its own budget in `PERF_TABLE.md`. They are measured through the
+     * ViewModel rather than by injecting touches, because the ViewModel calls are
+     * exactly what a tap ends up invoking — the gesture layer only decides *when*
+     * to call them.
+     *
+     * The fullscreen round trip restores the original widget set, so the suite
+     * leaves the stored layout as it found it even if a step throws.
+     */
+    private suspend fun runBoardSuite(vm: MonthbirdViewModel) {
+        val board0 = vm.homeBoard.value
+        val kind = board0.currentWidgets.first().kind
+        try {
+            frameOnly("board_fullscreen_enter") { vm.toggleFullscreen(kind) }
+            frameOnly("board_fullscreen_leave") { vm.toggleFullscreen(kind) }
+            if (board0.pageCount() == 1) vm.addPage()
+            frameOnly("board_page_next") { vm.goToPage(1) }
+            frameOnly("board_page_back") { vm.goToPage(0) }
+        } finally {
+            vm.toggleFullscreen(null)
+            vm.setHomeBoard(board0)
+        }
+    }
+
     // ---- measurement primitives ---------------------------------------------
 
     /** One flip at a time; the next starts only after the previous frame. */
@@ -377,8 +406,7 @@ object PerfBaseline {
         )
     }
 
-    private suspend fun report(name: String, trigger: () -> Unit) {
-        val s = measure(wantData = true, useRenderer = false, trigger = trigger)
+    private suspend fun report(name: String, trigger: () -> Unit) {        val s = measure(wantData = true, useRenderer = false, trigger = trigger)
         Log.d(TAG, "step,scenario=$name,i=1,load=${s.loadMs ?: -1},draw=${s.drawMs ?: -1}")
     }
 

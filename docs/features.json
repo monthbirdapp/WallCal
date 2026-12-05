@@ -2822,37 +2822,58 @@
       "scope": "free",
       "status": "live",
       "title": {
-        "zh": "主页组件网格",
-        "en": "Widget board"
+        "zh": "主页组件网格（多页、可编辑）",
+        "en": "Widget board (multi-page, editable)"
       },
       "desc": {
-        "zh": "宽屏墙的主页是一块 12×8 的组件网格，而不是固定的“月历 + 侧栏”。每个组件有最小尺寸（月历 3×2、表格 4×3 等），可按格子摆放、调整大小，或点右上角让某一个铺满整屏。布局按格子而不是像素存储，所以改分辨率不会打乱摆放；布局损坏时回落到该面板的默认布局，而不是留下一块空白。全屏就是“一个组件占满网格”，因此退出全屏能精确恢复原来的摆放。",
-        "en": "On a wide wall the home screen is a 12x8 grid of widgets instead of a fixed month-plus-sidebar split. Each widget has a minimum size (month 3x2, table 4x3, and so on); widgets can be placed and resized on the grid, or made to fill the panel with one tap. The layout is stored in cells, not pixels, so changing the panel resolution does not scramble it, and an unreadable layout falls back to the panel's default rather than leaving a blank screen. Fullscreen is represented as a single widget covering the grid, so leaving it restores the previous arrangement exactly."
+        "zh": "墙的主页是一块 12×8 的组件网格，可以有很多页，每页自己组合。每个组件有最小尺寸（月历 3×2、表格 4×3、时钟 2×1 等），可以按格子移动、调整宽高；设置页有逐格的移动与尺寸控件，而不是在墙上拖动——在 320dp 高、手臂距离操作的面板上，拖动只会制造误操作，而一次误拖推开三个组件是不可撤销的。布局按格子而不是像素存储，改分辨率不会打乱；布局损坏时回落默认而不是留白。全屏是显示状态而不是布局本身，所以退出全屏能精确回到原来那一页。组件显示真实内容：月历、当天列表、时钟、天气（当前温度与高低温）、留言板的最新一条。翻页用滑动，与月份/周的手势一致；只有一页时不显示页点，因为没有可以翻的东西。",
+        "en": "The wall's home is a 12x8 grid of widgets, with as many pages as a household wants and each page composed on its own. Every widget has a minimum size (month 3x2, table 4x3, clock 2x1, and so on) and can be moved or resized by the cell; the settings page offers per-cell position and size controls rather than drag-and-drop on the wall itself, because on a panel that may be 320dp tall and is operated at arm's length, dragging produces accidents and one mis-drag that shoves three widgets aside is not undoable. The layout is stored in cells, not pixels, so changing the panel resolution does not scramble it, and an unreadable layout falls back to the default rather than leaving a blank screen. Fullscreen is a view state rather than the stored layout, so leaving it returns to exactly the page that was there. Widgets show real content: the month grid, the day's list, the clock, current weather with its high and low, and the newest message-board note. Pages are turned by the same swipe the month and week views use, and page dots appear only when there is a second page, since a single dot suggests a gesture that does nothing."
       },
       "code": [
         "core/src/main/kotlin/com/monthbird/app/layout/WidgetGrid.kt",
+        "core/src/main/kotlin/com/monthbird/app/layout/WidgetPages.kt",
         "app-wall/src/main/java/com/monthbird/app/ui/HomeBoard.kt",
-        "app-wall/src/main/java/com/monthbird/app/ui/CalendarScreen.kt"
+        "app-wall/src/main/java/com/monthbird/app/ui/MonthbirdViewModel.kt"
       ],
       "protocol": [
         "home_layout"
       ],
       "strings": [
+        "widget_weather_off",
+        "widget_note_off",
+        "widget_weather_range",
+        "widget_name_month",
+        "widget_name_agenda",
+        "widget_name_table",
+        "widget_name_checklist",
+        "widget_name_clock",
+        "widget_name_weather",
+        "widget_name_note",
         "home_layout_title",
         "home_layout_hint",
         "home_layout_reset",
-        "settings_home_layout_summary",
-        "widget_weather_hint",
-        "widget_note_hint",
-        "widget_table_full_hint",
-        "widget_checklist_full_hint"
+        "home_page",
+        "home_page_n",
+        "home_page_add",
+        "home_page_remove",
+        "home_widgets_on_page",
+        "home_widget_add",
+        "home_widget_remove",
+        "home_widget_geometry",
+        "home_widget_width",
+        "home_widget_height",
+        "home_widget_position"
       ],
       "acceptance": [
-        "The layout is stored in 12x8 cells, so the same arrangement scales to a different panel resolution rather than breaking.",
-        "A widget cannot be smaller than its minimum size, and an overlapping placement is pushed aside rather than rejected, keeping every other widget.",
-        "An empty, corrupt or unknown-kind stored layout falls back to the default layout, never to a blank screen.",
-        "Fullscreen is a one-widget layout covering the panel, so leaving it restores the previous arrangement.",
-        "Tapping a widget's corner makes it fullscreen; a reset returns to the panel default."
+        "Adding a widget places it at the first free spot in reading order at its minimum size, and is refused rather than shrunk when the page is full.",
+        "A widget cannot be resized below the size at which it stays readable; the resize is grown back instead.",
+        "A resized or moved widget wins the collision with what it landed on: the change the person made is the change that takes effect.",
+        "The last widget cannot be removed from a page, and the last page cannot be removed from the board, so a swipe never lands on a blank wall.",
+        "Removing a page before the current one keeps the same page in front.",
+        "Fullscreen is view state: entering and leaving it does not modify the stored page, so the arrangement is restored exactly.",
+        "A single-page board encodes exactly like the pre-multi-page layout, so an older build reading it is not confused.",
+        "Weather and message-board widgets show real values, and say why they are empty when no data has arrived.",
+        "Page dots appear only when there is more than one page."
       ],
       "platforms": {
         "wall": {
@@ -2864,7 +2885,8 @@
       },
       "tests": [
         "core/src/test/kotlin/com/monthbird/app/layout/WidgetGridTest.kt",
-        "manual: on the LX04 in landscape, tap the month widget corner and confirm it fills the panel, then reset and confirm the board returns"
+        "core/src/test/kotlin/com/monthbird/app/layout/WidgetEditingTest.kt",
+        "manual: on the wall, add a clock to page one, add a second page, swipe to it, resize the month widget, then enter and leave fullscreen and confirm the page is unchanged"
       ]
     },
     {

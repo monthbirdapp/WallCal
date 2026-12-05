@@ -630,8 +630,36 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="widget_note_hint">Message board</string>
     <string name="widget_table_full_hint">Table — open it from the mode switch</string>
     <string name="widget_checklist_full_hint">List — open it from the mode switch</string>
+    <string name="widget_weather_range">%1$d° / %2$d°</string>
+    <string name="widget_weather_off">Weather is off, or has not loaded yet</string>
+    <string name="widget_note_off">No note on the board</string>
+
+    <!-- Widget names, used by the editor and by the add picker. -->
+    <string name="widget_name_month">Month</string>
+    <string name="widget_name_agenda">Day list</string>
+    <string name="widget_name_table">Table</string>
+    <string name="widget_name_checklist">Checklist</string>
+    <string name="widget_name_clock">Clock</string>
+    <string name="widget_name_weather">Weather</string>
+    <string name="widget_name_note">Message board</string>
+
     <string name="home_layout_title">Home layout</string>
-    <string name="home_layout_hint">Arrange widgets on a grid. Tap &#10138; on a widget to make it fullscreen.</string>
+    <string name="home_layout_hint">Put widgets on a grid, one page at a time. Tap &#10138; on a widget to fill the screen; tap it again to go back.</string>
     <string name="home_layout_reset">Reset layout</string>
     <string name="settings_home_layout_summary">Arrange the widgets on the wall</string>
+
+    <!-- Page controls -->
+    <string name="home_page">Page</string>
+    <string name="home_page_n">%1$d</string>
+    <string name="home_page_add">Add page</string>
+    <string name="home_page_remove">Remove this page</string>
+
+    <!-- Widget editor -->
+    <string name="home_widgets_on_page">On this page</string>
+    <string name="home_widget_add">Add a widget</string>
+    <string name="home_widget_remove">Remove</string>
+    <string name="home_widget_geometry">Column %1$d, row %2$d · %3$d × %4$d cells</string>
+    <string name="home_widget_width">Width</string>
+    <string name="home_widget_height">Height</string>
+    <string name="home_widget_position">Position</string>
 </resources>

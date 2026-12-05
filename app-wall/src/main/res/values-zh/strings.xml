@@ -588,4 +588,12 @@ NanoHTTPD - BSD 3-Clause
     <string name="assistant_clear">清空</string>
     <string name="assistant_thinking">思考中…</string>
     <string name="settings_assistant_summary">用你自己的模型对话（实验性）</string>
+    <string name="widget_weather_hint">天气</string>
+    <string name="widget_note_hint">留言板</string>
+    <string name="widget_table_full_hint">表格——从模式切换打开</string>
+    <string name="widget_checklist_full_hint">清单——从模式切换打开</string>
+    <string name="home_layout_title">主页布局</string>
+    <string name="home_layout_hint">在网格上摆放组件。点组件右上角的 ⤢ 让它全屏。</string>
+    <string name="home_layout_reset">恢复默认布局</string>
+    <string name="settings_home_layout_summary">摆放墙上的组件</string>
 </resources>

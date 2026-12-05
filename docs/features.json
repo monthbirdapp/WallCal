@@ -2813,6 +2813,57 @@
         "core/src/test/kotlin/com/monthbird/app/assistant/ChatWireTest.kt",
         "manual: configure a model on the LX04, ask \"what is on Thursday\", and confirm it reads a day before answering"
       ]
+    },
+    {
+      "id": "home_widgets",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "主页组件网格",
+        "en": "Widget board"
+      },
+      "desc": {
+        "zh": "宽屏墙的主页是一块 12×8 的组件网格，而不是固定的“月历 + 侧栏”。每个组件有最小尺寸（月历 3×2、表格 4×3 等），可按格子摆放、调整大小，或点右上角让某一个铺满整屏。布局按格子而不是像素存储，所以改分辨率不会打乱摆放；布局损坏时回落到该面板的默认布局，而不是留下一块空白。全屏就是“一个组件占满网格”，因此退出全屏能精确恢复原来的摆放。",
+        "en": "On a wide wall the home screen is a 12x8 grid of widgets instead of a fixed month-plus-sidebar split. Each widget has a minimum size (month 3x2, table 4x3, and so on); widgets can be placed and resized on the grid, or made to fill the panel with one tap. The layout is stored in cells, not pixels, so changing the panel resolution does not scramble it, and an unreadable layout falls back to the panel's default rather than leaving a blank screen. Fullscreen is represented as a single widget covering the grid, so leaving it restores the previous arrangement exactly."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/layout/WidgetGrid.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/HomeBoard.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/CalendarScreen.kt"
+      ],
+      "protocol": [
+        "home_layout"
+      ],
+      "strings": [
+        "home_layout_title",
+        "home_layout_hint",
+        "home_layout_reset",
+        "settings_home_layout_summary",
+        "widget_weather_hint",
+        "widget_note_hint",
+        "widget_table_full_hint",
+        "widget_checklist_full_hint"
+      ],
+      "acceptance": [
+        "The layout is stored in 12x8 cells, so the same arrangement scales to a different panel resolution rather than breaking.",
+        "A widget cannot be smaller than its minimum size, and an overlapping placement is pushed aside rather than rejected, keeping every other widget.",
+        "An empty, corrupt or unknown-kind stored layout falls back to the default layout, never to a blank screen.",
+        "Fullscreen is a one-widget layout covering the panel, so leaving it restores the previous arrangement.",
+        "Tapping a widget's corner makes it fullscreen; a reset returns to the panel default."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/layout/WidgetGridTest.kt",
+        "manual: on the LX04 in landscape, tap the month widget corner and confirm it fills the panel, then reset and confirm the board returns"
+      ]
     }
   ]
 }

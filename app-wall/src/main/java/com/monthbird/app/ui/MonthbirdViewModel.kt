@@ -400,6 +400,45 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         _chat.value = emptyList()
     }
 
+    /**
+     * The home screen as a widget board.
+     *
+     * Stored in grid cells, so an arrangement survives a panel-resolution change.
+     * A blank setting means "use the default for this panel" and an unreadable
+     * one also falls back to the default — a wall that lost its layout must still
+     * show a calendar.
+     */
+    val homeLayout: StateFlow<List<com.monthbird.app.layout.WidgetGrid.Widget>> =
+        settings.settingsFlow
+            .map { raw ->
+                com.monthbird.app.layout.WidgetGrid.parse(
+                    raw["home_layout"].orEmpty(),
+                    wide = true,
+                )
+            }
+            .stateIn(
+                viewModelScope, SharingStarted.WhileSubscribed(5_000),
+                com.monthbird.app.layout.WidgetGrid.default(wide = true),
+            )
+
+    fun setHomeLayout(layout: List<com.monthbird.app.layout.WidgetGrid.Widget>) {
+        viewModelScope.launch {
+            settings.setSetting(
+                "home_layout", com.monthbird.app.layout.WidgetGrid.encode(layout),
+            )
+        }
+    }
+
+    fun resetHomeLayout() {
+        viewModelScope.launch { settings.setSetting("home_layout", "") }
+    }
+
+    /** Makes one widget cover the panel, keeping its kind. */
+    fun fullscreenWidget(kind: com.monthbird.app.layout.WidgetGrid.Kind) {
+        val current = homeLayout.value.firstOrNull { it.kind == kind } ?: return
+        setHomeLayout(com.monthbird.app.layout.WidgetGrid.fullscreen(current))
+    }
+
     /** True when a hardware decoder exists, so the UI can disable rather than hide. */
     val hasVideoDecoder: Boolean get() = com.monthbird.app.data.Capabilities.hasHardwareH264Decoder()
 

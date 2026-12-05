@@ -121,6 +121,12 @@ object SettingsCatalog {
         Def("keep_screen_on", BOOL, "true"),
         Def("brightness", INT, "100", range = 1..100),
         Def("view_mode", ENUM, "month", allowed = setOf("month", "week", "timeline", "table")),
+        // The home screen as a widget board: which widgets, where, and how big.
+        // Stored in grid cells (12x8), not pixels, so an arrangement survives a
+        // panel-resolution change. Blank means "use the default for this panel",
+        // and an unreadable value falls back to the default rather than blanking
+        // the wall — see WidgetGrid.parse.
+        Def("home_layout", STR, ""),
         Def("skin", ENUM, "classic", allowed = SKINS),
         Def("reminders", BOOL, "true"),
         // Spoken morning briefing. Three settings, because the three questions

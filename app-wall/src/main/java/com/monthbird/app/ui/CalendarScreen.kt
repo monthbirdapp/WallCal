@@ -257,34 +257,31 @@ fun CalendarScreen(
                 onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
             )
         } else if (twoPane) {
-            // A wide panel prints event titles in the cells and the list is a
-            // fixed 320-420 dp sidebar. A 533 dp landscape panel cannot: three
-            // character titles are noise, so the cells keep dots and the list
-            // carries the text — at which point the list needs a real share of
-            // the width, not a fixed sidebar that would leave the grid 200 dp.
-            val wideGrid = widthDp >= 960
-            Row(Modifier.fillMaxSize()) {
-                Column(Modifier.weight(if (wideGrid) 2f else 1.6f)) {
-                    WeekdaysHeader(prefs.firstDayOfWeek)
-                    MonthGrid(
-                        showEventText = wideGrid,
-                        month = month, occurrences = occurrences, selected = selected,
-                        modifier = Modifier.weight(1f), onSelect = vm::select,
-                        today = LocalDate.now(prefs.zone),
-                        firstDay = prefs.firstDayOfWeek,
-                        onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs,
-                    )
-                }
-                Spacer(Modifier.width(if (wideGrid) Spacing.l else Spacing.s))
-                DayList(
-                    selected,
-                    occurrences.filter { it.day == selected },
-                    if (wideGrid) Modifier.width(listWidth).fillMaxHeight()
-                    else Modifier.weight(1f).fillMaxHeight(),
-                    onEventClick = onOpenDetail,
+            // A wide panel is a widget board: the month and the day's agenda
+            // are widgets placed on a 12x8 grid, and the household can arrange
+            // them, resize them or make one fullscreen. The board replaces the
+            // fixed "month + sidebar" split because a family that keeps a meal
+            // plan on the wall wants it beside the month rather than instead of
+            // it, and which arrangement suits a kitchen is not ours to decide.
+            val boardLayout by vm.homeLayout.collectAsState()
+            val widgetContent = remember(month, selected, occurrences, prefs) {
+                com.monthbird.app.ui.WidgetContent(
+                    month = month,
+                    selected = selected,
+                    occurrences = occurrences,
                     prefs = prefs,
+                    onSelect = vm::select,
+                    onPrevMonth = vm::prevMonth,
+                    onNextMonth = vm::nextMonth,
+                    onOpenDetail = onOpenDetail,
                 )
             }
+            com.monthbird.app.ui.HomeBoard(
+                layout = boardLayout,
+                content = widgetContent,
+                onFullscreen = { kind -> kind?.let { vm.fullscreenWidget(it) } },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
         } else {
             WeekdaysHeader(prefs.firstDayOfWeek)
             MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)

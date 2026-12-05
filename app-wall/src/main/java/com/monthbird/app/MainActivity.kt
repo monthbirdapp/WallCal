@@ -724,6 +724,7 @@ private fun SettingsScreen(
         "screensaver" -> stringResource(R.string.screensaver_title)
         "voice" -> stringResource(R.string.voice_title)
         "assistant" -> stringResource(R.string.assistant_title)
+        "layout" -> stringResource(R.string.home_layout_title)
         "message" -> stringResource(R.string.message_board)
         "weather" -> stringResource(R.string.weather)
         "device" -> stringResource(R.string.device_section)
@@ -781,6 +782,7 @@ private fun SettingsScreen(
                 // the screensaver pair rather than inside it.
                 "voice" -> com.monthbird.app.ui.VoiceCard(vm)
                 "assistant" -> com.monthbird.app.ui.AssistantCard(vm)
+                "layout" -> com.monthbird.app.ui.HomeLayoutCard(vm)
                 "message" -> MessagesSection(vm)
                 "weather" -> WeatherCard(vm)
                 "device" -> {
@@ -860,6 +862,11 @@ private fun SettingsIndex(onOpen: (String) -> Unit) {
             "voice",
             stringResource(R.string.voice_title),
             stringResource(R.string.settings_voice_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "layout",
+            stringResource(R.string.home_layout_title),
+            stringResource(R.string.settings_home_layout_summary),
         ),
         com.monthbird.app.ui.SettingsIndexView.Row(
             "assistant",

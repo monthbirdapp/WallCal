@@ -381,6 +381,7 @@ message ReportedState {
   string assistant_endpoint = 36;
   string assistant_model = 37;
   string assistant_skill = 38;
+  string home_layout = 39;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -646,6 +647,8 @@ message DesiredSettings {
   optional string assistant_model = 29;
   optional string assistant_key = 30;
   optional string assistant_skill = 31;
+  // What the wide panel's second column shows (auto/agenda/table/checklist/off).
+  optional string home_layout = 32;
 }
 
 // Same shape as DisplayState, same optional semantics.

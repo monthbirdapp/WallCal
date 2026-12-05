@@ -591,4 +591,12 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="assistant_clear">Clear</string>
     <string name="assistant_thinking">Thinking&#8230;</string>
     <string name="settings_assistant_summary">Experimental chat over your own model</string>
+    <string name="widget_weather_hint">Weather</string>
+    <string name="widget_note_hint">Message board</string>
+    <string name="widget_table_full_hint">Table — open it from the mode switch</string>
+    <string name="widget_checklist_full_hint">List — open it from the mode switch</string>
+    <string name="home_layout_title">Home layout</string>
+    <string name="home_layout_hint">Arrange widgets on a grid. Tap &#10138; on a widget to make it fullscreen.</string>
+    <string name="home_layout_reset">Reset layout</string>
+    <string name="settings_home_layout_summary">Arrange the widgets on the wall</string>
 </resources>

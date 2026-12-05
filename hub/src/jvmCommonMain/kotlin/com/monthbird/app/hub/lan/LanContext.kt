@@ -58,6 +58,15 @@ class LanContext(
      * rather than being told about changes that are not happening.
      */
     val scenes: SceneBus = SceneBus(),
+
+    /**
+     * Which panels have spoken recently.
+     *
+     * Shared by the screen routes and the host's request handler: the handler
+     * touches it on every successful authenticated request so liveness is
+     * observed traffic rather than a flag a panel wrote about itself.
+     */
+    val screens: ScreenPresence = ScreenPresence(),
 ) {
     /**
      * The authenticated caller for the request being served.

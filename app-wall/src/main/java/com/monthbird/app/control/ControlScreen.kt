@@ -496,6 +496,10 @@ private fun PublishedDeviceSections(
                 CalendarSection(st, vm)
                 DeviceSection(st, vm)
                 DisplaySection(st, vm)
+                ExtrasSection(st, vm)
+                AlarmSection(st, vm)
+                VoiceAssistantSection(st, vm)
+                ScreensSection(st, vm)
             }
             Column(Modifier.weight(1f)) {
                 ScreensaverSection(st, vm)
@@ -513,6 +517,10 @@ private fun PublishedDeviceSections(
         CalendarSection(st, vm)
         DeviceSection(st, vm)
         DisplaySection(st, vm)
+        ExtrasSection(st, vm)
+        AlarmSection(st, vm)
+        VoiceAssistantSection(st, vm)
+        ScreensSection(st, vm)
         ScreensaverSection(st, vm)
         PhotoSection(st, vm)
         EventsSection(st, vm)

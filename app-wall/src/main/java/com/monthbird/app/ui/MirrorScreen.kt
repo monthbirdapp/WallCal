@@ -132,13 +132,21 @@ fun MirrorScreen(
                 // mirror's own month locally, which is what makes a flip instant
                 // and only the *data* remote.
                 val board by vm.homeBoard.collectAsState()
+                // The hub's formatting, then this panel's own. A mirror shows the
+                // household's calendar but its own clock and week start: two
+                // panels in one house can legitimately differ, and neither
+                // difference is a change to the calendar.
+                val prefs = com.monthbird.app.data.DisplayPrefs.withOverrides(
+                    vm.displayPrefs.collectAsState().value,
+                    view.overrides,
+                )
                 com.monthbird.app.ui.HomeBoard(
                     board = board,
                     content = WidgetContent(
                         month = month,
                         selected = vm.selectedDay.collectAsState().value,
                         occurrences = view.occurrences,
-                        prefs = vm.displayPrefs.collectAsState().value,
+                        prefs = prefs,
                         onSelect = vm::select,
                         onPrevMonth = vm::prevMonth,
                         onNextMonth = vm::nextMonth,

@@ -21,6 +21,7 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val occurrences = OccurrenceRoutes(ctx)
     private val controllers = ControllerRoutes(ctx)
     private val settings = SettingsRoutes(ctx)
+    private val screens = ScreenRoutes(ctx)
     private val status = StatusRoutes(ctx)
     private val hub = HubRoutes(ctx)
     private val render = RenderRoutes(ctx, ctx.renderer)
@@ -95,6 +96,25 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
                 denied(ControllerRole.ADMIN) ?: decode(
                     body, HubApi.FeedWrite.getDefaultInstance(),
                 ) { settings.feeds(it) }
+            // Screens: a panel announcing itself, and the reads/writes a
+            // controller uses to drive one panel's own settings.
+            //
+            // Reading the list is a viewer capability — it is what the wall
+            // already shows. Registering is not privileged either: it is a panel
+            // saying "I am here", and the caller must already be authenticated to
+            // reach this line. Changing a panel's settings is an admin act,
+            // because it changes a device in someone's house.
+            method == "GET" && path == "/screens" -> screens.list()
+            method == "POST" && path == "/screens" ->
+                decode(body, HubApi.ScreenRegister.getDefaultInstance()) { screens.register(it) }
+            method == "POST" && path == "/screens/settings" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.ScreenSettingsWrite.getDefaultInstance(),
+                ) { screens.settings(it) }
+            method == "POST" && path == "/screens/remove" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.ScreenIdRequest.getDefaultInstance(),
+                ) { screens.remove(it) }
             method == "GET" && path == "/events" -> events.list()
             method == "POST" && path == "/events" ->
                 denied(ControllerRole.EDITOR) ?: decode(

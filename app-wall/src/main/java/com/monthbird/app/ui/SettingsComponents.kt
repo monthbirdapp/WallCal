@@ -205,6 +205,46 @@ fun <T> SettingChipRow(
     }
 }
 
+/**
+ * The same chips, wrapped instead of scrolled.
+ *
+ * For a dialog or a narrow column, where a horizontal strip would clip the last
+ * choices behind a gesture nobody performs — "130%" and "Timeline" simply
+ * unreachable. Wrapping shows every option at once, which is the only thing the
+ * control is for.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun <T> WrappingChipRow(
+    options: List<ChipOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.xs),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.xs),
+    ) {
+        options.forEach { option ->
+            val active = option.value == selected
+            Text(
+                option.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                        else androidx.compose.ui.graphics.Color.Transparent
+                    )
+                    .clickable { onSelect(option.value) }
+                    .padding(horizontal = Spacing.m, vertical = Spacing.xs),
+            )
+        }
+    }
+}
+
 /** "30 s" / "1 min" — slideshow interval, localized. */
 @Composable
 fun intervalLabel(seconds: Int): String =

@@ -38,6 +38,39 @@ data class DisplayPrefs(
                     // Follow the locale's convention when unset.
                     java.time.temporal.WeekFields.of(locale).firstDayOfWeek
             }
+
+        /**
+         * [base] with one screen's own values applied.
+         *
+         * A mirror shows the hub's calendar but this panel's formatting: the
+         * hallway screen may read 24-hour while the kitchen one reads 12, and
+         * neither is a change to the household's calendar. [overrides] holds only
+         * the ids the hub says this screen owns; an absent id keeps the hub's
+         * value, which is why this merges rather than replaces.
+         *
+         * An unreadable value is ignored rather than thrown on: an override
+         * written by a newer hub must not blank a working screen.
+         */
+        fun withOverrides(base: DisplayPrefs, overrides: Map<String, String>): DisplayPrefs {
+            if (overrides.isEmpty()) return base
+            val zone = overrides["timezone"]
+                ?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatching { ZoneId.of(raw) }.getOrNull() }
+                ?: base.zone
+            val clock24 = overrides["clock_24"]?.toBooleanStrictOrNull() ?: base.clock24
+            val firstDay = overrides["week_start"]
+                ?.let { firstDay(it) }
+                ?: base.firstDayOfWeek
+            val tempUnit = overrides["temp_unit"]
+                ?.takeIf { it == "C" || it == "F" }
+                ?: base.tempUnit
+            return base.copy(
+                zone = zone,
+                clock24 = clock24,
+                firstDayOfWeek = firstDay,
+                tempUnit = tempUnit,
+            )
+        }
     }
 
     /** Wall-clock time text honoring the 24h/12h setting. */

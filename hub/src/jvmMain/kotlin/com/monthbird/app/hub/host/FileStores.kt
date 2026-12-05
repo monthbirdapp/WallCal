@@ -11,6 +11,7 @@ import com.monthbird.app.hub.settings.SettingsCatalog
 import com.monthbird.app.hub.model.CalendarGrant
 import com.monthbird.app.hub.model.CalendarNode
 import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.HubScreen
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
@@ -197,6 +198,72 @@ class FileHubStore(private val dir: File) : HubStore {
         state.put("subscriptions", arr)
         persist()
         subscriptions.value = feeds
+    }
+
+    // ---- screens ------------------------------------------------------------
+
+    /**
+     * The hub's own panel plus every registered mirror.
+     *
+     * Built by name from the file on each call rather than cached in a Flow,
+     * because the list is small, changes rarely, and a stale cache here would
+     * show a screen as offline long after it came back. The hub's own screen is
+     * always first and always present: it is not a registration, it is the
+     * device.
+     */
+    override val screensFlow: Flow<List<HubScreen>> = settingsFlow.map {
+        val stored = HubScreen.listFromJson(state.optString("screens", null))
+        val now = System.currentTimeMillis() / 1000
+        listOf(HubScreen.local(deviceName())) +
+            stored.filter { s -> s.id != HubScreen.LOCAL_ID }
+                .map { s -> HubScreen.withLiveness(s, now) }
+    }
+
+    override suspend fun upsertScreen(screen: HubScreen) {
+        if (screen.id == HubScreen.LOCAL_ID) return
+        synchronized(lock) {
+            val existing = HubScreen.listFromJson(state.optString("screens", null))
+            // Overrides are the screen's own opinion and arrive from the
+            // controller; a panel reporting in must not be able to blank them by
+            // omitting them from its registration message.
+            val previous = existing.firstOrNull { it.id == screen.id }
+            val merged = screen.copy(overrides = previous?.overrides ?: screen.overrides)
+            val next = existing.filterNot { it.id == screen.id } + merged
+            state.put("screens", HubScreen.listToJson(next))
+            persist()
+        }
+    }
+
+    override suspend fun removeScreen(id: String): Boolean {
+        if (id == HubScreen.LOCAL_ID) return false
+        synchronized(lock) {
+            val existing = HubScreen.listFromJson(state.optString("screens", null))
+            val next = existing.filterNot { it.id == id }
+            if (next.size == existing.size) return false
+            state.put("screens", HubScreen.listToJson(next))
+            persist()
+        }
+        return true
+    }
+
+    override suspend fun setScreenOverride(id: String, settingId: String, value: String?) {
+        if (id == HubScreen.LOCAL_ID) {
+            // The hub's own screen *is* the hub: its "override" would be a second
+            // copy of a value the settings map already holds. Writing it through
+            // there is both simpler and the only shape that cannot drift.
+            if (value != null) setSetting(settingId, value)
+            return
+        }
+        synchronized(lock) {            val existing = HubScreen.listFromJson(state.optString("screens", null))
+            val screen = existing.firstOrNull { it.id == id } ?: return
+            val overrides = screen.overrides.toMutableMap()
+            if (value == null) overrides.remove(settingId) else overrides[settingId] = value
+            val next = existing.map {
+                if (it.id == id) it.copy(overrides = overrides) else it
+            }
+            state.put("screens", HubScreen.listToJson(next))
+            persist()
+        }
     }
 
     // ---- members and controllers -------------------------------------------

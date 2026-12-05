@@ -102,6 +102,14 @@
     <string name="display_size_hint">Only modes matching the current aspect ratio (%1$s) are listed. Lower numbers make the whole interface larger; font size is a separate setting.</string>
     <string name="sync_in_progress">Syncing…</string>
     <string name="motion_mode">Motion</string>
+    <!-- Empty motion = derive from the panel's performance tier. -->
+    <string name="motion_auto">Auto</string>
+    <string name="rotation_auto">Auto</string>
+    <string name="rotation_hint">Auto follows the panel&#8217;s own orientation. Pin an angle on a panel mounted sideways or with no accelerometer.</string>
+    <string name="extra_section">Behaviour</string>
+    <string name="done">Done</string>
+    <string name="tap_volume">Touch sound volume</string>
+    <string name="ss_video_unsupported">This panel has no hardware H.264 decoder, so it cannot play video.</string>
     <string name="motion_speed">Fastest</string>
     <string name="motion_balanced">Balanced</string>
     <string name="motion_comfort">Comfort</string>
@@ -686,4 +694,23 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="role_display_body">For a second panel in the house. It holds no calendar: it shows the one on your hub, so both screens always agree.</string>
     <string name="mirror_open">Open</string>
     <string name="settings_mirror_summary">Point this panel at a hub</string>
+
+    <!-- Screens driven by one hub, and each screen's own settings. -->
+    <string name="screens_title">Screens</string>
+    <string name="screens_desc">One calendar, many screens. Each screen keeps its own brightness, size and skin; the calendar is shared.</string>
+    <string name="screens_none">No other screen has connected yet.</string>
+    <string name="screens_local">This device</string>
+    <string name="screens_online">Online</string>
+    <string name="screens_offline">Offline</string>
+    <string name="screens_never_seen">Never connected</string>
+    <string name="screens_rename">Rename</string>
+    <string name="screens_remove">Forget this screen</string>
+    <string name="screens_remove_confirm">Forget &#8220;%1$s&#8221;? The panel keeps working but stops appearing here until it reconnects.</string>
+    <string name="screens_follow_hub">Same as the hub</string>
+    <string name="screens_own">Its own setting</string>
+    <string name="screens_last_seen">Last seen %1$s</string>
+    <string name="screens_render_node">Frame renderer</string>
+    <string name="screens_render_node_desc">Where pictures are drawn for panels that cannot draw the calendar. Leave empty if this hub does it.</string>
+    <string name="screens_render_node_hint">nas.local:8734</string>
+    <string name="settings_screens_summary">Screens this hub drives, and each one&#8217;s settings</string>
 </resources>

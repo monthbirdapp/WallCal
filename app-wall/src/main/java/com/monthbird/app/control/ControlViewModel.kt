@@ -119,6 +119,82 @@ data class DeviceStatus(
     val screensaverPhotos: Int = 0,
     /** Locally-created events on the wall (empty on older wall builds). */
     val localEvents: List<LocalEvent> = emptyList(),
+    /**
+     * Settings added after the first controller shipped.
+     *
+     * Folded into one member rather than twenty more top-level fields: this
+     * bundle is "everything the settings page can change", and the page renders
+     * it from a list, so a new switch is a row rather than a field here and a
+     * field there.
+     */
+    val extras: WallExtras = WallExtras(),
+    /** Every screen the hub drives, including its own. Empty on older hubs. */
+    val screens: List<WallScreen> = emptyList(),
+) {
+    /** The hub's own panel: the one this controller is talking to. */
+    val localScreen: WallScreen? get() = screens.firstOrNull { it.local }
+}
+
+/**
+ * The wall settings that are not in [WallDisplay].
+ *
+ * All primitives, all reported, all settable — which is exactly the shape
+ * [com.monthbird.app.hub.settings.SettingsCatalog] describes, so the settings
+ * page can render these from the catalog instead of one hand-written control per
+ * field.
+ */
+data class WallExtras(
+    val skin: String = "classic",
+    val motion: String = "",
+    val rotation: String = "auto",
+    val sleepEnabled: Boolean = false,
+    val sleepAfterMin: Int = 30,
+    val sleepBrightness: Int = 0,
+    val tapSound: Boolean = false,
+    val tapVolume: Int = 60,
+    val tapHaptic: Boolean = false,
+    val autoTimezone: Boolean = false,
+    val autoLocation: Boolean = false,
+    val screensaverVideo: Boolean = false,
+    val videoTranscodeFrom: String = "",
+    val hasSpeaker: Boolean = true,
+    val hasVibrator: Boolean = true,
+    val hasVideoDecoder: Boolean = false,
+    val voiceBriefing: Boolean = false,
+    val voiceHour: Int = 7,
+    val voiceIncludeTasks: Boolean = true,
+    val voiceProvider: String = "device",
+    val voiceRemoteEndpoint: String = "",
+    val voiceWake: Boolean = false,
+    val voiceWakePhrases: String = "",
+    val assistantEndpoint: String = "",
+    val assistantModel: String = "",
+    val assistantSkill: String = "",
+    val alarmFullscreen: Boolean = true,
+    val alarmRepeatMin: Int = 5,
+    val alarmSnoozeMin: Int = 10,
+    val homeLayout: String = "",
+    val mirrorHub: String = "",
+    val mirrorTier: String = "data",
+    val renderNode: String = "",
+)
+
+/**
+ * One screen the hub drives.
+ *
+ * [overrides] is what makes a per-panel settings page honest: it shows *this*
+ * screen's own values, and an id absent from the map is shown as "same as the
+ * hub", not as a default. Presenting the hub's value as if it were the screen's
+ * would invite a person to "change" a setting that was already that value.
+ */
+data class WallScreen(
+    val id: String,
+    val name: String,
+    val tier: String = "data",
+    val local: Boolean = false,
+    val online: Boolean = false,
+    val lastSeen: Long = 0,
+    val overrides: Map<String, String> = emptyMap(),
 )
 
 data class WallDisplay(
@@ -800,6 +876,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
             deviceName = snapshot.deviceName.takeIf { it.isNotBlank() },
             members = snapshot.membersList.map(::toWallMember),
             me = if (snapshot.hasMe()) toWallMember(snapshot.me) else null,
+            // Carried over rather than reset: the screen list has its own
+            // request, and blanking it on every status poll would make the
+            // screen picker flicker between populated and empty.
+            screens = _status.value?.screens ?: emptyList(),
             subscriptions = snapshot.subscriptionsList.mapNotNull { sub ->
                 // A subscription with no URL is one this caller may not read;
                 // the UI groups by owner instead of by feed.
@@ -861,6 +941,41 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                     )
                 }
             } else null,
+            extras = WallExtras(
+                skin = reported.skin.ifBlank { "classic" },
+                motion = reported.display.motion,
+                rotation = reported.rotation.ifBlank { "auto" },
+                sleepEnabled = reported.sleepEnabled,
+                sleepAfterMin = reported.sleepAfterMin,
+                sleepBrightness = reported.sleepBrightness,
+                tapSound = reported.tapSound,
+                tapVolume = reported.tapVolume,
+                tapHaptic = reported.tapHaptic,
+                autoTimezone = reported.autoTimezone,
+                autoLocation = reported.autoLocation,
+                screensaverVideo = reported.screensaverVideo,
+                videoTranscodeFrom = reported.videoTranscodeFrom,
+                hasSpeaker = reported.hasSpeaker,
+                hasVibrator = reported.hasVibrator,
+                hasVideoDecoder = reported.hasVideoDecoder,
+                voiceBriefing = reported.voiceBriefing,
+                voiceHour = reported.voiceHour,
+                voiceIncludeTasks = reported.voiceIncludeTasks,
+                voiceProvider = reported.voiceProvider.ifBlank { "device" },
+                voiceRemoteEndpoint = reported.voiceRemoteEndpoint,
+                voiceWake = reported.voiceWake,
+                voiceWakePhrases = reported.voiceWakePhrases,
+                assistantEndpoint = reported.assistantEndpoint,
+                assistantModel = reported.assistantModel,
+                assistantSkill = reported.assistantSkill,
+                alarmFullscreen = reported.alarmFullscreen,
+                alarmRepeatMin = reported.alarmRepeatMin,
+                alarmSnoozeMin = reported.alarmSnoozeMin,
+                homeLayout = reported.homeLayout,
+                mirrorHub = reported.mirrorHub,
+                mirrorTier = reported.mirrorTier.ifBlank { "data" },
+                renderNode = reported.renderNode,
+            ),
         )
         // Publish the parsed snapshot before flipping the online flag: readers
         // that wait for "online" must always see a non-null status.
@@ -877,6 +992,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         // is also the signal to re-read them: a phone that just closed a task
         // sees its own change land, and so does one that was watching.
         if (previousRevision != _status.value?.revision) refreshChecklists()
+        // A new panel connecting does not bump the revision (it is presence, not
+        // content), so the list is re-read on the same cadence as the status
+        // rather than only when something changed.
+        refreshScreens()
         // Learn the wall identity once and persist it: it is what the tunnel
         // provider uses to hand back a local endpoint. A friendly wall name
         // learned later also replaces the mDNS/unit-id label.
@@ -1036,6 +1155,361 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         postSettings(device, HubApi.DesiredSettings.newBuilder().setRemindersEnabled(enabled)) {
             refreshStatus()
         }
+    }
+
+    // ---- settings added after the first controller --------------------------
+    //
+    // One entry per control the settings page offers. Written as small functions
+    // rather than a generic "set(id, value)" because the proto is typed: the
+    // compiler should catch a switch wired to the wrong field, and a string-keyed
+    // generic would move that failure to runtime on a device in someone's hall.
+
+    fun setSkin(name: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setSkin(name)) { refreshStatus() }
+    }
+
+    fun setMotion(mode: String) {
+        val device = _selected.value ?: return
+        postSettings(
+            device,
+            HubApi.DesiredSettings.newBuilder().setDisplay(
+                HubApi.DesiredDisplay.newBuilder().setMotion(mode)
+            ),
+        ) { refreshStatus() }
+    }
+
+    fun setRotation(rotation: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setRotation(rotation)) {
+            refreshStatus()
+        }
+    }
+
+    fun setSleepEnabled(enabled: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setSleepEnabled(enabled)) {
+            refreshStatus()
+        }
+    }
+
+    fun setSleepAfterMin(minutes: Int) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setSleepAfterMin(minutes)) {
+            refreshStatus()
+        }
+    }
+
+    fun setSleepBrightness(level: Int) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setSleepBrightness(level)) {
+            refreshStatus()
+        }
+    }
+
+    fun setTapSound(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setTapSound(on)) { refreshStatus() }
+    }
+
+    fun setTapVolume(percent: Int) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setTapVolume(percent)) {
+            refreshStatus()
+        }
+    }
+
+    fun setTapHaptic(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setTapHaptic(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setAutoTimezone(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAutoTimezone(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setAutoLocation(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAutoLocation(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setScreensaverVideo(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setScreensaverVideo(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setVideoTranscodeFrom(host: String) {
+        val device = _selected.value ?: return
+        postSettings(
+            device, HubApi.DesiredSettings.newBuilder().setVideoTranscodeFrom(host.trim()),
+        ) { refreshStatus() }
+    }
+
+    fun setVoiceBriefing(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceBriefing(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setVoiceHour(hour: Int) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceHour(hour)) {
+            refreshStatus()
+        }
+    }
+
+    fun setVoiceIncludeTasks(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceIncludeTasks(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setVoiceProvider(provider: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceProvider(provider)) {
+            refreshStatus()
+        }
+    }
+
+    fun setVoiceRemoteEndpoint(url: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceRemoteEndpoint(url.trim())) {
+            refreshStatus()
+        }
+    }
+
+    /**
+     * A credential.
+     *
+     * Never echoed back and never written to `_status`: the field is cleared the
+     * moment this returns, so a key cannot travel back over `/status` or sit in a
+     * saved instance state.
+     */
+    fun setVoiceRemoteKey(key: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceRemoteKey(key)) {
+            refreshStatus()
+        }
+    }
+
+    fun setAssistantEndpoint(url: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAssistantEndpoint(url.trim())) {
+            refreshStatus()
+        }
+    }
+
+    fun setAssistantModel(model: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAssistantModel(model.trim())) {
+            refreshStatus()
+        }
+    }
+
+    fun setAssistantSkill(skill: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAssistantSkill(skill)) {
+            refreshStatus()
+        }
+    }
+
+    /** Write-only by the same rule as the speech key. */
+    fun setAssistantKey(key: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAssistantKey(key)) {
+            refreshStatus()
+        }
+    }
+
+    fun setVoiceWake(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceWake(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setVoiceWakePhrases(phrases: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setVoiceWakePhrases(phrases.trim())) {
+            refreshStatus()
+        }
+    }
+
+    fun setAlarmFullscreen(on: Boolean) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAlarmFullscreen(on)) {
+            refreshStatus()
+        }
+    }
+
+    fun setAlarmRepeatMin(minutes: Int) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAlarmRepeatMin(minutes)) {
+            refreshStatus()
+        }
+    }
+
+    fun setAlarmSnoozeMin(minutes: Int) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setAlarmSnoozeMin(minutes)) {
+            refreshStatus()
+        }
+    }
+
+    fun setHomeLayout(layout: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setHomeLayout(layout)) {
+            refreshStatus()
+        }
+    }
+
+    fun setMirrorHub(address: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setMirrorHub(address.trim())) {
+            refreshStatus()
+        }
+    }
+
+    fun setMirrorTier(tier: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setMirrorTier(tier)) {
+            refreshStatus()
+        }
+    }
+
+    /** Where frames are drawn. A node, not a feature of the hub. */
+    fun setRenderNode(address: String) {
+        val device = _selected.value ?: return
+        postSettings(device, HubApi.DesiredSettings.newBuilder().setRenderNode(address.trim())) {
+            refreshStatus()
+        }
+    }
+
+    // ---- screens ------------------------------------------------------------
+
+    /**
+     * Reads the hub's screen list.
+     *
+     * Silent on failure: a hub from before `/screens` simply has no list, and the
+     * settings page shows the device it is talking to. An error banner over a
+     * working settings page would be worse than the missing feature.
+     */
+    fun refreshScreens() {
+        val device = _selected.value ?: return
+        val endpoint = _endpoint.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val parsed = runCatching {
+                HubApi.ScreenListResponse.parseFrom(
+                    execute(client, device, endpoint.baseUrl, "GET", "/screens")
+                )
+            }.getOrNull() ?: return@launch
+            val screens = parsed.screensList.map { s ->
+                WallScreen(
+                    id = s.id,
+                    name = s.name.ifBlank { s.id.take(8) },
+                    tier = s.tier.ifBlank { "data" },
+                    local = s.local,
+                    online = s.online,
+                    lastSeen = s.lastSeen,
+                    overrides = s.overridesList.associate { it.id to it.value },
+                )
+            }
+            _status.value = _status.value?.copy(screens = screens)
+        }
+    }
+
+    /**
+     * Writes one screen's own setting, or clears it back to the hub's value.
+     *
+     * Empty [value] means "follow the hub again" rather than "store an empty
+     * string": every screen control offers "same as the hub" as an option, and
+     * that has to mean removal, not a blank override that shadows the household's
+     * choice with nothing.
+     */
+    fun setScreenSetting(screenId: String, id: String, value: String) {
+        if (value.isEmpty()) {
+            setScreenSettings(screenId, HubApi.DesiredSettings.newBuilder(), clear = listOf(id))
+            return
+        }
+        val settings = HubApi.DesiredSettings.newBuilder()
+        val display = HubApi.DesiredDisplay.newBuilder()
+        when (id) {
+            "font_scale" -> display.setFontScale(value)
+            "ui_scale" -> display.setUiScale(value)
+            "skin" -> settings.setSkin(value)
+            "view_mode" -> settings.setViewMode(wireViewMode(value))
+            "motion" -> display.setMotion(value)
+            "rotation" -> settings.setRotation(value)
+            "brightness" -> settings.setBrightness(value.toIntOrNull() ?: 100)
+            "sleep_enabled" -> settings.setSleepEnabled(value.toBoolean())
+            "clock_24" -> display.setClock24(value.toBoolean())
+            "week_start" -> display.setWeekStart(value)
+            "temp_unit" -> display.setTempUnit(value)
+            else -> return
+        }
+        setScreenSettings(screenId, settings.setDisplay(display))
+    }
+
+    /**
+     * Writes one screen's own settings.
+     *
+     * [clear] names ids to return to "follow the hub". A settings screen needs
+     * both: without clear, a panel could never undo its own override, and the
+     * only way back to the household's value would be a reset.
+     *
+     * A refusal is surfaced rather than swallowed: sending a hub-level id here is
+     * a programming error the developer should see, and the hub's message names
+     * the id and the route that owns it.
+     */
+    fun setScreenSettings(
+        screenId: String,
+        desired: HubApi.DesiredSettings.Builder,
+        clear: List<String> = emptyList(),
+    ) {
+        val device = _selected.value ?: return
+        post(device, "/screens/settings", { context ->
+            HubApi.ScreenSettingsWrite.newBuilder()
+                .setContext(context)
+                .setScreenId(screenId)
+                .setDesired(desired)
+                .addAllClear(clear)
+                .build()
+        }, onDone = { refreshScreens() })
+    }
+
+    /** A controller naming a panel is a normal act, not a re-pairing. */
+    fun renameScreen(screenId: String, name: String) {
+        val device = _selected.value ?: return
+        val screen = _status.value?.screens?.firstOrNull { it.id == screenId } ?: return
+        post(device, "/screens", { context ->
+            HubApi.ScreenRegister.newBuilder()
+                .setContext(context)
+                .setId(screenId)
+                .setName(name.trim())
+                .setTier(screen.tier)
+                .build()
+        }, onDone = { refreshScreens() })
+    }
+
+    fun removeScreen(screenId: String) {
+        val device = _selected.value ?: return
+        post(device, "/screens/remove", { context ->
+            HubApi.ScreenIdRequest.newBuilder()
+                .setContext(context)
+                .setId(screenId)
+                .build()
+        }, onDone = { refreshScreens() })
     }
 
     fun addLocalEvent(event: LocalEvent) {

@@ -80,6 +80,41 @@ interface HubStore {
     suspend fun removePairedController(fingerprint: String)
     suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean
 
+    // ---- screens ------------------------------------------------------------
+    /**
+     * Every screen this hub drives, including its own.
+     *
+     * The hub's own panel is `HubScreen.local()`; the rest are mirror panels that
+     * have registered. Always non-empty: a hub with nobody else attached is still
+     * a hub with one screen, and an empty list would read as "no display" rather
+     * than "just this one".
+     *
+     * A screen carries its own display settings as overrides; the calendar,
+     * members and subscriptions are always the hub's.
+     */
+    val screensFlow: Flow<List<com.monthbird.app.hub.model.HubScreen>>
+
+    /**
+     * Records or updates one screen. Registering is idempotent: a panel that
+     * reconnects with the same fingerprint updates its `last_seen` rather than
+     * creating a second entry, because a duplicate screen in the list means a
+     * household sees the same physical panel twice and has no way to tell which
+     * one to rename.
+     */
+    suspend fun upsertScreen(screen: com.monthbird.app.hub.model.HubScreen)
+
+    /** Forgets a screen. Refuses (returns false) for the hub's own panel. */
+    suspend fun removeScreen(id: String): Boolean
+
+    /**
+     * Writes one screen-scoped setting for one screen, or clears it.
+     *
+     * [value] null removes the override so the screen inherits the hub's value
+     * again. Validation — that the id is screen-scoped and the value acceptable —
+     * is the route's job, so both backends reject identically.
+     */
+    suspend fun setScreenOverride(id: String, settingId: String, value: String?)
+
     // ---- device identity ----------------------------------------------------
     /**
      * The hub's own key material. Used to verify a pairing proof and to unseal

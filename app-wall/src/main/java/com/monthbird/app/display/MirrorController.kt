@@ -83,6 +83,15 @@ class MirrorController(
         val sceneGen: String? = null,
         val revision: Long = 0L,
         val error: String? = null,
+        /**
+         * This panel's own settings, as the hub holds them.
+         *
+         * Only the values this screen overrode; everything else is the hub's and
+         * arrives with the calendar data. Kept here rather than merged into the
+         * wall's settings so a mirror cannot accidentally write one panel's font
+         * scale over every other panel's.
+         */
+        val overrides: Map<String, String> = emptyMap(),
     )
 
     private val _view = MutableStateFlow(View())
@@ -196,6 +205,64 @@ class MirrorController(
         }
     }
 
+    // ---- registration ------------------------------------------------------
+
+    /**
+     * Tells the hub this panel exists, and reads back its own settings.
+     *
+     * Registering is what makes a mirror a *screen object* on the hub rather than
+     * an anonymous reader: a controller can then name this panel and change its
+     * font scale without changing the kitchen's. Sent on every data fetch because
+     * the hub's list is a picture of what is attached, and a panel that
+     * reconnects after the hub restarted must reappear.
+     *
+     * Deliberately non-fatal. A hub that predates `/screens` answers 404; the
+     * mirror then draws exactly as before, with the hub's settings. Refusing to
+     * show a calendar because a *convenience* endpoint is missing would be a
+     * regression in a working household.
+     */
+    private suspend fun registerSelf(target: WallDevice) {
+        val id = panelId()
+        try {
+            val body = HubApi.ScreenRegister.newBuilder()
+                .setId(id)
+                .setName(panelName())
+                .setTier(_view.value.tier.name.lowercase())
+                .build()
+                .toByteArray()
+            withContext(Dispatchers.IO) { HubClient(context, target).post("/screens", body) }
+        } catch (_: Exception) {
+            // See above: a missing or refusing hub is not why a screen is blank.
+        }
+        try {
+            val bytes = withContext(Dispatchers.IO) {
+                HubClient(context, target).get("/screens", accept = OccurrencePage.PROTOBUF)
+            }
+            val list = HubApi.ScreenListResponse.parseFrom(bytes)
+            val mine = list.screensList.firstOrNull { it.id == id } ?: return
+            val overrides = mine.overridesList.associate { it.id to it.value }
+            if (overrides != _view.value.overrides) {
+                _view.value = _view.value.copy(overrides = overrides)
+            }
+        } catch (_: Exception) {
+            // Same rule: the calendar is the product, the settings ride along.
+        }
+    }
+
+    /**
+     * This panel's identity on the hub: its own device fingerprint.
+     *
+     * Read from the same store the request signer uses, so the id the hub files
+     * the screen under is the id the hub already authenticated. Anything else
+     * would let two devices claim one screen.
+     */
+    private suspend fun panelId(): String =
+        com.monthbird.app.data.SettingsStore.get(context)
+            .identity().publicIdentity().fingerprint()
+
+    private fun panelName(): String =
+        (android.os.Build.MODEL ?: "").trim().ifEmpty { "Screen" }
+
     // ---- DATA tier ---------------------------------------------------------
 
     /**
@@ -206,6 +273,7 @@ class MirrorController(
      * visible month means every flip flickers while the page travels.
      */
     private suspend fun fetchData(target: WallDevice) {
+        registerSelf(target)
         val month = _view.value.month ?: YearMonth.now()
         val from = month.minusMonths(MirrorTier.PREFETCH_MONTHS.toLong()).atDay(1)
         val to = month.plusMonths(MirrorTier.PREFETCH_MONTHS.toLong())
@@ -239,6 +307,7 @@ class MirrorController(
     // ---- FRAME tier --------------------------------------------------------
 
     private suspend fun fetchFrame(target: WallDevice) {
+        registerSelf(target)
         val (w, h) = MirrorPolicy.frameSize(panelWidthPx, panelHeightPx)
         var scene: String? = null
         // The scene identity lives in a header, readable only while the response

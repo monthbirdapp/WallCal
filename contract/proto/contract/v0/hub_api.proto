@@ -396,6 +396,8 @@ message ReportedState {
   // calendar (the wall role).
   string mirror_hub = 45;
   string mirror_tier = 46;
+  // Which host draws frames. Hub-level: the renderer is a node of its own.
+  string render_node = 47;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -676,6 +678,11 @@ message DesiredSettings {
   // Where a mirror panel gets its data, and how much of the drawing it does.
   optional string mirror_hub = 38;
   optional string mirror_tier = 39;
+  // Which host renders frames for panels that cannot. A hub-level fact, not a
+  // per-screen one: the renderer is a node that may live on another machine (a
+  // NAS) while the hub runs on a router. Empty means "whatever hub serves
+  // mirror_hub", which is the single-box case.
+  optional string render_node = 40;
 }
 
 // Same shape as DisplayState, same optional semantics.
@@ -713,6 +720,94 @@ message FeedWrite {
   string name = 4;
   string remove = 5;
 }
+
+// ---------------------------------------------------------------------------
+// Screens: GET /screens and the writes
+// ---------------------------------------------------------------------------
+//
+// A family calendar belongs to one hub, and one hub drives many screens. The
+// calendar, members and subscriptions are the hub's; a screen has its own
+// display settings. These messages are what lets a controller name a panel and
+// change *that* panel's font scale without changing the other one's.
+//
+// A screen's overrides appear here and nowhere else: an id absent from
+// `overrides` is not "unset", it is inherited from the hub, which is what makes
+// an untouched screen follow the household's choice.
+
+message ScreenSetting {
+  // A SettingsCatalog id. Only ids the catalog marks as screen-scoped appear.
+  string id = 1;
+  string value = 2;
+}
+
+message ScreenView {
+  // The panel's own device fingerprint. `local` is the hub's own panel.
+  string id = 1;
+  string name = 2;
+  // "data" (draws from occurrence pages) or "frame" (shows /render pixels).
+  string tier = 3;
+  // True for the hub's own display: hub and screen on one device.
+  bool local = 4;
+  // Last time this panel completed a request, epoch seconds.
+  int64 last_seen = 5;
+  // Derived from last_seen, not stored: a stale flag is worse than no flag.
+  bool online = 6;
+  // Only this screen's own values. Everything else comes from the hub.
+  repeated ScreenSetting overrides = 7;
+}
+
+message ScreenListResponse {
+  bool ok = 1;
+  int64 revision = 2;
+  // Always contains the hub's own panel, first.
+  repeated ScreenView screens = 3;
+}
+
+/**
+ * A panel announcing itself.
+ *
+ * Sent on connect and again when its identity changes locally, so the hub's list
+ * is a picture of what is actually attached rather than what was attached once.
+ * Idempotent by id: re-registering updates the record, it does not add a second
+ * one — two entries for one physical panel is a list nobody can act on.
+ */
+message ScreenRegister {
+  WriteContext context = 1;
+  string id = 2;
+  string name = 3;
+  string tier = 4;
+}
+
+message ScreenResponse {
+  bool ok = 1;
+  int64 revision = 2;
+  ScreenView screen = 3;
+}
+
+/**
+ * Settings for one screen.
+ *
+ * Reuses `DesiredSettings` rather than defining a parallel set of fields: the
+ * same request a controller sends to /settings, addressed to a panel. What
+ * differs is the rule — an id that is not screen-scoped is refused here, because
+ * a per-panel copy of a household-wide fact is how two panels start disagreeing
+ * about something set once.
+ */
+message ScreenSettingsWrite {
+  WriteContext context = 1;
+  string screen_id = 2;
+  DesiredSettings desired = 3;
+  // Ids to drop back to "inherit from the hub". Separate from `desired` because
+  // "not sent" already means "leave alone"; otherwise a screen could never
+  // return to following the household.
+  repeated string clear = 4;
+}
+
+message ScreenIdRequest {
+  WriteContext context = 1;
+  string id = 2;
+}
+
 
 // ---------------------------------------------------------------------------
 // Message board and refresh

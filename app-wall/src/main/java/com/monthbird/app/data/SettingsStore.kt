@@ -9,6 +9,7 @@ import com.monthbird.app.hub.model.CalendarState
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.HubScreen
 import com.monthbird.app.hub.model.isOnWall
 
 import android.content.Context
@@ -109,6 +110,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_CALENDARS = stringPreferencesKey("calendars")
         private val KEY_CALENDAR_GRANTS = stringPreferencesKey("calendar_grants")
         private val KEY_MEMBER_PROFILES = stringPreferencesKey("member_profiles")
+        private val KEY_SCREENS = stringPreferencesKey("screens")
         private val KEY_DEVICE_NAME = stringPreferencesKey("device_name")
         private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         private val KEY_LAST_SYNC = longPreferencesKey("last_sync")
@@ -335,8 +337,7 @@ class SettingsStore private constructor(private val context: Context) {
     }
 
     /** Per-wall member appearance; missing entries fall back to the paired name. */
-    val memberProfilesFlow: Flow<List<MemberProfile>> = context.dataStore.data.map { prefs ->
-        MemberProfile.listFromJson(prefs[KEY_MEMBER_PROFILES])
+    val memberProfilesFlow: Flow<List<MemberProfile>> = context.dataStore.data.map { prefs ->        MemberProfile.listFromJson(prefs[KEY_MEMBER_PROFILES])
     }
 
     suspend fun memberProfiles(): List<MemberProfile> =
@@ -353,8 +354,7 @@ class SettingsStore private constructor(private val context: Context) {
     }
 
     /** Backfills profiles for controllers paired before profiles existed. */
-    suspend fun ensureMemberProfilesMigrated() {
-        val controllers = pairedControllers()
+    suspend fun ensureMemberProfilesMigrated() {        val controllers = pairedControllers()
         if (controllers.isEmpty()) return
         var profiles = memberProfiles()
         val missing = controllers.filter { c -> profiles.none { it.fingerprint == c.fingerprint } }
@@ -382,6 +382,63 @@ class SettingsStore private constructor(private val context: Context) {
     /** Test isolation / factory-style reset: forget every per-wall profile. */
     suspend fun clearMemberProfiles() {
         context.dataStore.edit { it.remove(KEY_MEMBER_PROFILES) }
+    }
+
+    // ---- screens -----------------------------------------------------------
+    //
+    // The panels this hub drives. Stored as one JSON array so a screen is a
+    // single record — id, name, tier, overrides — rather than a key per panel
+    // per setting, which would grow a preference key for every screen a
+    // household ever pairs.
+
+    /**
+     * Every screen this hub drives, the hub's own first.
+     *
+     * The local panel is synthesised rather than stored: it is not a record
+     * anyone registered, it is the device itself, and a hub with no second panel
+     * must still report one screen rather than an empty list that reads as "no
+     * display". Its name follows the wall's device name so renaming the wall in
+     * settings renames the row too.
+     */
+    val screensFlow: Flow<List<HubScreen>> = context.dataStore.data.map { prefs ->
+        listOf(HubScreen.local(prefs[KEY_DEVICE_NAME].orEmpty())) +
+            HubScreen.listFromJson(prefs[KEY_SCREENS]).filterNot { it.id == HubScreen.LOCAL_ID }
+    }
+
+    suspend fun screens(): List<HubScreen> =
+        listOf(HubScreen.local(deviceName())) +
+            HubScreen.listFromJson(context.dataStore.data.first()[KEY_SCREENS])
+                .filterNot { it.id == HubScreen.LOCAL_ID }
+
+    /** Stores [screen], keeping the overrides it already had. */
+    suspend fun upsertScreen(screen: HubScreen) {
+        val existing = screens()
+        val previous = existing.firstOrNull { it.id == screen.id }
+        val merged = screen.copy(overrides = previous?.overrides ?: screen.overrides)
+        val next = existing.filterNot { it.id == screen.id } + merged
+        context.dataStore.edit { it[KEY_SCREENS] = HubScreen.listToJson(next) }
+    }
+
+    /** Removes a screen. False for the hub's own panel, which is not a record. */
+    suspend fun removeScreen(id: String): Boolean {
+        if (id == HubScreen.LOCAL_ID) return false
+        val existing = screens()
+        val next = existing.filterNot { it.id == id }
+        if (next.size == existing.size) return false
+        context.dataStore.edit { it[KEY_SCREENS] = HubScreen.listToJson(next) }
+        return true
+    }
+
+    /** Writes or clears one screen-scoped override. */
+    suspend fun setScreenOverride(id: String, settingId: String, value: String?) {
+        val existing = screens()
+        val next = existing.map {
+            if (it.id != id) return@map it
+            val overrides = it.overrides.toMutableMap()
+            if (value == null) overrides.remove(settingId) else overrides[settingId] = value
+            it.copy(overrides = overrides)
+        }
+        context.dataStore.edit { it[KEY_SCREENS] = HubScreen.listToJson(next) }
     }
 
     /** Friendly name shown on controllers; empty means "use the model name". */

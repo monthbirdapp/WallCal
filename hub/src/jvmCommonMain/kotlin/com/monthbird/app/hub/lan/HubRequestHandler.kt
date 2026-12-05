@@ -105,6 +105,12 @@ class HubRequestHandler(
             val authFailure = checkAuth(method, path, rawBody, wantsSealed, headers)
             if (authFailure != null) return render(authFailure)
 
+            // A successful authenticated request is the only evidence that a
+            // panel is alive, so this is where liveness is recorded. Doing it in
+            // the screen routes instead would mean a mirror that only polls for
+            // revisions reads as offline forever.
+            ctx.caller?.fingerprint?.let { ctx.screens.touch(it) }
+
             // A stream is the one answer that is not a document. It is handled
             // here rather than inside `LanRouter` because the router's contract
             // is "return a LanResponse" — a stream has no length and no end, so

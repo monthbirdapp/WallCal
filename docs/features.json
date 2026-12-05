@@ -3007,23 +3007,30 @@
       "scope": "free",
       "status": "live",
       "title": {
-        "zh": "镜像屏（一块 hub，多块屏）",
-        "en": "Mirror panel (one hub, many screens)"
+        "zh": "一块 hub，多块屏（每屏独立设置）",
+        "en": "One hub, many screens (each with its own settings)"
       },
       "desc": {
-        "zh": "一台 hub 可以带多块屏：每块屏自己不存日历，只显示 hub 上的那一份，所以永远不会出现两块屏说周四不一样。分两档：常规档只拉已经展开好的日历数据（一个月几 KB），用本机自己的视图绘制，所以任何分辨率都清晰、翻月不用等图；另一档只显示 hub 渲染好的图片，给连日历都画不了的屏（电子墨水、浏览器里的 iframe、单片机）。两档走同一套配对、签名与 revision，只是拉的东西不同。档位不是手选开关，而是由“这块屏能不能自己画”决定，并且状态角标一直显示当前用的是哪一档——因为“看起来有点糊”和“这块屏在降级路径上”否则无法区分。离线时继续显示最后一次收到的内容，并把状态标成离线；被 hub 拒绝时明确说未配对，而不是反复重试。",
-        "en": "One hub can drive several panels: each panel holds no calendar of its own and shows the hub's, so two screens can never disagree about what is on Thursday. There are two tiers. The normal one fetches pre-expanded calendar data (a few kilobytes for a month) and draws with the panel's own views, so it is sharp at any resolution and a month flip does not wait for an image; the other shows the hub's rendered picture, for a panel that cannot draw the calendar at all (an e-reader, an iframe in a browser, a microcontroller). Both use the same pairing, signing and revision protocol; only what is fetched differs. The tier is decided by whether the panel can render rather than offered as a switch, and a corner badge always says which one is in use, because 'it looks a bit soft' and 'this panel is on the fallback path' are otherwise indistinguishable. Offline, the last content received stays on screen with an offline badge; a hub that refuses the panel says it is not paired instead of retrying forever."
+        "zh": "一台 hub 可以带多块屏：每块屏自己不存日历，只显示 hub 上的那一份，所以永远不会出现两块屏说周四不一样。屏幕是独立对象：hub 上有一份屏幕列表，每块屏有名字、在线状态、档位，以及自己的一套显示设置（字号、皮肤、视图、亮度等），控制器可以点名某一块屏改它的设置，而不影响别的屏。哪些设置能按屏改是协议里的规则：显示类是每屏自己的，而订阅、助手密钥、出图节点这类家庭级事实只能放在 hub 上——否则两块屏会就同一个家庭设置给出不同答案，而且没人说得清哪个对。未覆盖的项显示为「跟随 hub」，清空即回到家庭值，而不是回到某个硬编码默认。分两档：常规档只拉已经展开好的日历数据（一个月几 KB），用本机自己的视图绘制，所以任何分辨率都清晰、翻月不用等图；另一档只显示出图节点渲染好的图片，给连日历都画不了的屏。出图是一个独立节点，可以跟 hub 在同一台机器，也可以单独跑在 NAS 上，屏通过协议找它，所以换位置只是改一个设置而不是重新打包。",
+        "en": "One hub can drive several panels: each holds no calendar of its own and shows the hub's, so two screens can never disagree about what is on Thursday. A screen is a first-class object: the hub keeps a list of them, each with a name, liveness, tier and its own display settings (font size, skin, view, brightness). A controller addresses one screen and changes its settings without touching the others. Which settings may be per-screen is a protocol rule: display settings are the screen's; subscriptions, the assistant key and the render node are household facts that live only on the hub, because two panels holding rival copies of one family setting is a disagreement nobody can resolve. An override a screen does not set reads as 'same as the hub', and clearing returns it to the household's value rather than to a hard-coded default. Two tiers remain: the normal one fetches pre-expanded calendar data (a few kilobytes a month) and draws locally, sharp at any resolution; the other shows a picture rendered by a render node. Rendering is a node of its own — it can share the hub's box or run on a NAS — and screens find it through the protocol, so moving it is a setting rather than a rebuild."
       },
       "code": [
         "core/src/main/kotlin/com/monthbird/app/display/MirrorPolicy.kt",
         "core/src/main/kotlin/com/monthbird/app/display/MirrorTier.kt",
         "app-wall/src/main/java/com/monthbird/app/display/MirrorController.kt",
         "app-wall/src/main/java/com/monthbird/app/lan/HubClient.kt",
-        "app-wall/src/main/java/com/monthbird/app/ui/MirrorScreen.kt"
+        "app-wall/src/main/java/com/monthbird/app/ui/MirrorScreen.kt",
+        "hub/src/commonMain/kotlin/com/monthbird/app/hub/model/HubScreen.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/ScreenRoutes.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/ScreenPresence.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/ScreenPolicy.kt",
+        "app-wall/src/main/java/com/monthbird/app/control/ControlExtrasSections.kt"
       ],
       "protocol": [
         "mirror_hub",
         "mirror_tier",
+        "render_node",
+        "screens",
         "occurrences"
       ],
       "strings": [
@@ -3048,7 +3055,22 @@
         "mirror_open",
         "role_display_title",
         "role_display_body",
-        "settings_mirror_summary"
+        "settings_mirror_summary",
+        "screens_title",
+        "screens_desc",
+        "screens_none",
+        "screens_local",
+        "screens_online",
+        "screens_offline",
+        "screens_never_seen",
+        "screens_remove",
+        "screens_remove_confirm",
+        "screens_follow_hub",
+        "screens_own",
+        "screens_render_node",
+        "screens_render_node_desc",
+        "screens_render_node_hint",
+        "settings_screens_summary"
       ],
       "acceptance": [
         "A mirror shows the hub's calendar and holds no ICS, no feeds and no events of its own.",
@@ -3058,7 +3080,13 @@
         "Offline keeps the last content on screen with an offline state rather than blanking.",
         "A hub that refuses the panel moves to a rejected state and stops retrying; a network failure backs off 0.5s → 15s and keeps retrying.",
         "A tap is sent only with the scene identity of the frame it was measured against, and a stale refusal triggers a refetch rather than an error dialog.",
-        "Every write still goes through the hub, so any feature the hub gains is available on the mirror without new code."
+        "Every write still goes through the hub, so any feature the hub gains is available on the mirror without new code.",
+        "Every screen the hub has seen is listed with its own overrides; an id it did not set reads as 'same as the hub'.",
+        "Per-screen writes refuse hub-level ids by name and say which route owns them, rather than storing a rival copy.",
+        "Clearing a screen's override returns it to the hub's value, not to a hard-coded default.",
+        "The hub's own panel is listed but not editable through the screen route: its settings are the hub's.",
+        "Liveness is derived from requests the hub actually answered, not from a flag a panel wrote about itself.",
+        "The render node is a household setting, so two panels cannot disagree about how one month is drawn."
       ],
       "platforms": {
         "wall": {
@@ -3070,7 +3098,9 @@
       },
       "tests": [
         "core/src/test/kotlin/com/monthbird/app/display/MirrorPolicyTest.kt",
-        "manual: point a second device at the wall's hub address, confirm the month matches, flip a month on each and confirm both agree, then stop the hub and confirm the panel says offline while keeping the last month"
+        "manual: point a second device at the wall's hub address, confirm the month matches, flip a month on each and confirm both agree, then stop the hub and confirm the panel says offline while keeping the last month",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/lan/ScreenPolicyTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/settings/SettingsParityTest.kt"
       ]
     }
   ]

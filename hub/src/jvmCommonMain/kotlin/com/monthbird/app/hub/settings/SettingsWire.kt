@@ -76,6 +76,7 @@ object SettingsWire {
         if (settings.hasHomeLayout()) put("home_layout", settings.homeLayout)
         if (settings.hasMirrorHub()) put("mirror_hub", settings.mirrorHub.trim())
         if (settings.hasMirrorTier()) put("mirror_tier", settings.mirrorTier.lowercase())
+        if (settings.hasRenderNode()) put("render_node", settings.renderNode.trim())
         if (settings.hasVoiceWake()) put("voice_wake", settings.voiceWake.str())
         if (settings.hasVoiceWakePhrases()) {
             put("voice_wake_phrases", settings.voiceWakePhrases.trim())
@@ -180,6 +181,7 @@ object SettingsWire {
             .setHomeLayout(get("home_layout"))
             .setMirrorHub(get("mirror_hub"))
             .setMirrorTier(get("mirror_tier"))
+            .setRenderNode(get("render_node"))
             .setVoiceWake(get("voice_wake").toBoolean())
             .setVoiceWakePhrases(get("voice_wake_phrases"))
             .setAlarmFullscreen(get("alarm_fullscreen").toBoolean())

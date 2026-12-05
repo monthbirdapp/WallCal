@@ -143,6 +143,20 @@ object SettingsCatalog {
         // panel chose has to be *visible*, because "the picture is a bit soft" and
         // "this screen is on the fallback path" are otherwise indistinguishable.
         Def("mirror_tier", ENUM, "data", allowed = setOf("data", "frame")),
+        // Where a FRAME-tier panel gets its pixels.
+        //
+        // Render is a node, not a feature of the hub: it can run on a NAS while
+        // the hub is a router, the two can be one box, or either can be absent.
+        // So the address is its own hub-level setting rather than implied by
+        // mirror_hub. Empty means "ask the hub at mirror_hub", which is the
+        // single-box case.
+        //
+        // A render node authenticates through the same protocol as every other
+        // client — /render is a resource on a hub, whichever process serves it —
+        // so moving the renderer to another machine is a setting, not a rebuild.
+        Def("render_node", STR, "", check = { raw ->
+            raw.isBlank() || (raw.length <= 253 && raw.none { it.isWhitespace() })
+        }),
         Def("skin", ENUM, "classic", allowed = SKINS),
         Def("reminders", BOOL, "true"),
         // Full-screen alert when a reminder fires. On for a wall: the panel is in
@@ -336,6 +350,52 @@ object SettingsCatalog {
     private val byId: Map<String, Def> = ALL.associateBy { it.id }
 
     fun get(id: String): Def? = byId[id]
+
+    /**
+     * Ids that describe the *hub*, not a screen, and therefore may not be given
+     * a per-screen value.
+     *
+     * A household has one calendar tree, one set of subscriptions, one weather
+     * city and one assistant — a second panel must not be able to hold a
+     * different copy, because then "which one is right" has no answer and the two
+     * panels drift apart in a way nobody can see. Everything *not* listed here is
+     * a screen's own: brightness, skin, font scale, rotation, the wake switch.
+     *
+     * Kept as a list of exceptions rather than a flag on every row: the set of
+     * hub-wide things is short and changes rarely, while screen-local display
+     * settings are most of the table and are the case that should be the default.
+     */
+    private val HUB_LEVEL = setOf(
+        // Content and identity: one family, one hub.
+        "voice_briefing", "voice_hour", "voice_include_tasks",
+        "voice_provider", "voice_remote_endpoint", "voice_remote_key",
+        "assistant_endpoint", "assistant_model", "assistant_key", "assistant_skill",
+        // Remembered position is the wall's own, but it is not something a
+        // controller sends per screen: a mirror fetching "/status" does not need
+        // the hub's last selected day at all.
+        "last_month", "last_selected",
+        // Where the mirror points is the *panel's* wiring, not a setting the hub
+        // pushes down — a screen inside the hub already is the hub.
+        "mirror_hub", "mirror_tier",
+        // Which host renders frames is the household's topology (hub on the
+        // router, renderer on the NAS), not a per-panel preference: two panels
+        // pointing at two renderers would drift in how the same month looks.
+        "render_node",
+    )
+
+    /**
+     * True when [id] may differ between screens.
+     *
+     * The hub pushes these to each panel, and a controller may address one of
+     * them to a single screen instead of to every screen. A false answer means
+     * "this is the hub's opinion; change it on the hub".
+     */
+    fun isScreenScoped(id: String): Boolean =
+        byId[id]?.let { it.writable && it.scope == Scope.SETTINGS && id !in HUB_LEVEL } == true ||
+            (byId[id]?.let { it.writable && it.scope == Scope.DISPLAY } == true)
+
+    /** Every id a screen may hold its own copy of, for validation and docs. */
+    val screenScoped: List<Def> = ALL.filter { isScreenScoped(it.id) }
 
     /** Ids a controller may write, in a stable order. */
     val writable: List<Def> = ALL.filter { it.writable }

@@ -10,6 +10,7 @@ import com.monthbird.app.hub.lan.MediaStore
 import com.monthbird.app.hub.model.CalendarGrant
 import com.monthbird.app.hub.model.CalendarNode
 import com.monthbird.app.hub.model.FeedSubscription
+import com.monthbird.app.hub.model.HubScreen
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.model.MemberProfile
 import com.monthbird.app.pairing.ControllerRole
@@ -65,6 +66,24 @@ class AndroidHubStore(
         settings.removePairedController(fingerprint)
     override suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean =
         settings.setControllerRole(fingerprint, role)
+
+    // ---- screens ------------------------------------------------------------
+
+    override val screensFlow: Flow<List<HubScreen>> get() = settings.screensFlow
+
+    override suspend fun upsertScreen(screen: HubScreen) = settings.upsertScreen(screen)
+
+    override suspend fun removeScreen(id: String): Boolean = settings.removeScreen(id)
+
+    override suspend fun setScreenOverride(id: String, settingId: String, value: String?) {
+        if (id == HubScreen.LOCAL_ID) {
+            // The hub's own panel is the hub; write through the settings map so
+            // there is one copy of the value rather than a shadow of it.
+            if (value != null) settings.setSetting(settingId, value)
+            return
+        }
+        settings.setScreenOverride(id, settingId, value)
+    }
 
     // ---- device identity ----------------------------------------------------
     override suspend fun unitId(): String = settings.unitId()

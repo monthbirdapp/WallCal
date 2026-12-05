@@ -2,6 +2,7 @@ package com.monthbird.app.hub.settings
 
 import dcc.v0.HubApi
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -141,6 +142,53 @@ class SettingsParityTest {
         // field with no catalog row must not be quietly dropped, because the
         // phone would keep showing a value the wall never stored.
         assertEquals(null, SettingsCatalog.get("not_a_setting"))
+    }
+
+    // -- 2b. hub-level vs per-screen ----------------------------------------
+
+    /**
+     * The split between "the household's" and "this panel's" is a rule, not a
+     * convention, so it is asserted rather than left to whoever writes the next
+     * row.
+     *
+     * A per-screen copy of a household fact is how two panels start disagreeing
+     * about something set once, with nothing on screen to say which one is right.
+     */
+    @Test
+    fun householdFactsAreNotScreenScoped() {
+        val hubLevel = listOf(
+            "voice_briefing", "voice_provider", "voice_remote_endpoint", "voice_remote_key",
+            "assistant_endpoint", "assistant_model", "assistant_key", "assistant_skill",
+            "mirror_hub", "mirror_tier", "render_node",
+        )
+        for (id in hubLevel) {
+            assertTrue("$id has no catalog row", SettingsCatalog.get(id) != null)
+            assertFalse(
+                "$id must not be settable per screen: a second panel holding a " +
+                    "different copy is a disagreement nobody can resolve",
+                SettingsCatalog.isScreenScoped(id),
+            )
+        }
+    }
+
+    @Test
+    fun displaySettingsAreScreenScoped() {
+        // The case the feature exists for: two panels, two font scales.
+        for (id in listOf("font_scale", "ui_scale", "skin", "brightness", "rotation",
+            "view_mode", "sleep_enabled", "motion", "clock_24", "edge_insets")) {
+            assertTrue("$id should be settable per screen", SettingsCatalog.isScreenScoped(id))
+        }
+    }
+
+    @Test
+    fun aScreenScopedIdIsAlwaysWritable() {
+        // "May be overridden per screen" and "a controller may write it" are the
+        // same permission; a read-only id that answered true would let a write
+        // through the screen route that /settings refuses.
+        for (def in SettingsCatalog.screenScoped) {
+            assertTrue("${def.id}: screen-scoped but not writable", def.writable)
+            assertTrue("${def.id}: screen-scoped but not reported", def.reported)
+        }
     }
 
     // -- 3. legacy names -----------------------------------------------------

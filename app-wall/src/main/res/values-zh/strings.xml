@@ -683,4 +683,31 @@ NanoHTTPD - BSD 3-Clause
     <string name="role_display_body">适合家里的第二块屏。它自己不存日历，只显示 hub 上的那一份，所以两块屏永远一致。</string>
     <string name="mirror_open">打开</string>
     <string name="settings_mirror_summary">把这块屏指向一台 hub</string>
+
+    <string name="motion_auto">自动</string>
+    <string name="rotation_auto">自动</string>
+    <string name="rotation_hint">「自动」跟随面板自身方向。横装或没有重力感应的面板可固定一个角度。</string>
+    <string name="extra_section">行为</string>
+    <string name="done">完成</string>
+    <string name="tap_volume">触控音量</string>
+    <string name="ss_video_unsupported">这块屏没有硬件 H.264 解码器，无法播放视频。</string>
+
+    <!-- Screens -->
+    <string name="screens_title">屏幕</string>
+    <string name="screens_desc">一份日历，多块屏。每块屏有各自的亮度、字号和皮肤，日历是共享的。</string>
+    <string name="screens_none">还没有其他屏连接过来。</string>
+    <string name="screens_local">本机</string>
+    <string name="screens_online">在线</string>
+    <string name="screens_offline">离线</string>
+    <string name="screens_never_seen">从未连接</string>
+    <string name="screens_rename">重命名</string>
+    <string name="screens_remove">移除这块屏</string>
+    <string name="screens_remove_confirm">移除「%1$s」？这块屏照常使用，只是不再出现在列表里，直到它重新连上。</string>
+    <string name="screens_follow_hub">跟随 hub</string>
+    <string name="screens_own">独立设置</string>
+    <string name="screens_last_seen">最后在线于 %1$s</string>
+    <string name="screens_render_node">出图节点</string>
+    <string name="screens_render_node_desc">给无法自行绘制的屏渲染画面的机器。留空表示由本 hub 负责。</string>
+    <string name="screens_render_node_hint">nas.local:8734</string>
+    <string name="settings_screens_summary">本 hub 下的屏幕及各自的设置</string>
 </resources>

@@ -218,6 +218,11 @@ object SettingsCatalog {
         // of strings and a household's phrase may contain anything; splitting is
         // the matcher's job.
         Def("voice_wake_phrases", STR, ""),
+        // ---- screensaver, sleep and video ----------------------------------
+        // These sat under the voice-input heading for a while because the
+        // heading was added for the wake word and everything after it drifted
+        // into it. A section comment that is wrong is worse than none: it is
+        // how a reader concludes the catalog has a grouping and stops looking.
         Def("screensaver", BOOL, "false"),
         Def("ss_interval_s", INT, "300", range = 15..3600),
         Def("ss_idle_min", INT, "5", range = 1..60),

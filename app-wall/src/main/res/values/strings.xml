@@ -453,4 +453,24 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="table_shared_note">Paired phones see and edit the same cells.</string>
     <string name="table_title_hint">Table name</string>
     <string name="table_save">Save</string>
+    <string name="tasks_title">Tasks</string>
+    <string name="tasks_none">No checklists on this wall yet.</string>
+    <string name="tasks_all_done">Everything is done.</string>
+    <string name="tasks_mine">Mine</string>
+    <string name="tasks_household">Household</string>
+    <string name="tasks_others">Others</string>
+    <string name="tasks_closed">Closed</string>
+    <string name="tasks_remind_at">remind %1$s</string>
+    <string name="tasks_close">Close</string>
+    <string name="tasks_close_all_done">Every item is ticked. Close this list?</string>
+    <string name="tasks_close_left">%1$d items were never ticked. What should happen to them?</string>
+    <string name="tasks_keep">Keep them</string>
+    <string name="tasks_keep_desc">The task is done; the unticked lines stay as a record.</string>
+    <string name="tasks_next">Carry to next time</string>
+    <string name="tasks_next_desc">Start a fresh list with these items.</string>
+    <string name="tasks_delete">Delete them</string>
+    <string name="tasks_delete_desc">The task is done and these lines are not needed again.</string>
+    <string name="tasks_add">Add</string>
+    <string name="tasks_add_hint">Add an item</string>
+    <string name="remove_item_cd">Remove item</string>
 </resources>

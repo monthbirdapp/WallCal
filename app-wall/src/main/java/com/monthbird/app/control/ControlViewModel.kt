@@ -255,6 +255,16 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     )
 
+    /**
+     * The wall's checklists, as the controller sees them.
+     *
+     * Not part of `/status`: a checklist is content, not a setting, and a wall
+     * with eight lists would push the status snapshot past what the controller
+     * polls for. Pulled on demand here instead.
+     */
+    private val _checklists = MutableStateFlow<List<HubApi.ChecklistView>>(emptyList())
+    val checklists: StateFlow<List<HubApi.ChecklistView>> = _checklists.asStateFlow()
+
     private var nsdManager: NsdManager? = null
     private val discovered = LinkedHashMap<String, WallDevice>()
 
@@ -570,6 +580,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         else device.copy(host = h, port = p)
         // Never show another device's stale status under this device's name.
         _status.value = null
+        _checklists.value = emptyList()
         _online.value = false
         _endpoint.value = null
         refreshStatus()
@@ -862,6 +873,10 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         ) {
             requestMonth(visibleMonth, prefetch = false)
         }
+        // Lists travel separately from the status snapshot, so a revision bump
+        // is also the signal to re-read them: a phone that just closed a task
+        // sees its own change land, and so does one that was watching.
+        if (previousRevision != _status.value?.revision) refreshChecklists()
         // Learn the wall identity once and persist it: it is what the tunnel
         // provider uses to hand back a local endpoint. A friendly wall name
         // learned later also replaces the mDNS/unit-id label.
@@ -1064,6 +1079,95 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
         }, queueOffline = true) {
             refreshStatus()
         }
+    }
+
+    // ---- checklists ---------------------------------------------------------
+
+    /**
+     * Fetches the wall's lists.
+     *
+     * Best-effort and silent on failure: a wall that is offline or too old to
+     * have the route simply shows no tasks rather than an error banner over the
+     * settings that do work.
+     */
+    fun refreshChecklists() {
+        val device = _selected.value ?: return
+        val endpoint = _endpoint.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val lists = runCatching {
+                HubApi.ChecklistListResponse.parseFrom(
+                    execute(client, device, endpoint.baseUrl, "GET", "/checklists")
+                ).listsList
+            }.getOrNull() ?: return@launch
+            // A reply for a wall the user already left must not paint over the
+            // newly selected one — the same rule refreshStatus follows.
+            if (_selected.value != device) return@launch
+            _checklists.value = lists
+        }
+    }
+
+    /** Ticks one line. Optimistic locally, then confirmed by a re-fetch. */
+    fun toggleChecklistItem(listId: String, itemId: String, done: Boolean) {
+        val device = _selected.value ?: return
+        _checklists.value = _checklists.value.map { list ->
+            if (list.id != listId) list else list.toBuilder()
+                .clearItems()
+                .addAllItems(list.itemsList.map { item ->
+                    if (item.id != itemId) item else item.toBuilder().setDone(done).build()
+                })
+                .build()
+        }
+        post(device, "/checklists/item", { context ->
+            HubApi.ChecklistItemWrite.newBuilder()
+                .setContext(context)
+                .setListId(listId)
+                .setItemId(itemId)
+                .setDone(done)
+                .build()
+        }, queueOffline = true) { refreshChecklists() }
+    }
+
+    /** Appends a line; the wall mints the id, so the reply is just its arrival. */
+    fun addChecklistItem(listId: String, text: String) {
+        val device = _selected.value ?: return
+        if (text.isBlank()) return
+        post(device, "/checklists/item", { context ->
+            HubApi.ChecklistItemWrite.newBuilder()
+                .setContext(context)
+                .setListId(listId)
+                .setText(text.trim())
+                .build()
+        }, queueOffline = true) { refreshChecklists() }
+    }
+
+    fun removeChecklistItem(listId: String, itemId: String) {
+        val device = _selected.value ?: return
+        post(device, "/checklists/item", { context ->
+            HubApi.ChecklistItemWrite.newBuilder()
+                .setContext(context)
+                .setListId(listId)
+                .setItemId(itemId)
+                .setRemove(true)
+                .build()
+        }, queueOffline = true) { refreshChecklists() }
+    }
+
+    /**
+     * Closes a task, choosing what happens to the lines never ticked.
+     *
+     * The leftover choice has no default here for the same reason it has none
+     * on the wall: the three answers are different products, and the controller
+     * asks the user before calling this.
+     */
+    fun closeChecklist(listId: String, leftover: HubApi.ChecklistClose.Leftover) {
+        val device = _selected.value ?: return
+        post(device, "/checklists/close", { context ->
+            HubApi.ChecklistClose.newBuilder()
+                .setContext(context)
+                .setListId(listId)
+                .setLeftover(leftover)
+                .build()
+        }, queueOffline = true) { refreshChecklists() }
     }
 
     fun addFeed(

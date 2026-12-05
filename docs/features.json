@@ -2368,7 +2368,9 @@
         "hub/src/jvmMain/kotlin/com/monthbird/app/hub/host/ChecklistFileStore.kt",
         "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/ChecklistRoutes.kt",
         "core/src/main/kotlin/com/monthbird/app/checklist/ChecklistOccurrences.kt",
-        "app-wall/src/main/java/com/monthbird/app/ui/OccurrenceText.kt"
+        "app-wall/src/main/java/com/monthbird/app/ui/OccurrenceText.kt",
+        "app-wall/src/main/java/com/monthbird/app/control/ControlScreen.kt",
+        "app-wall/src/main/java/com/monthbird/app/control/ControlViewModel.kt"
       ],
       "protocol": [
         "view_mode",
@@ -2385,7 +2387,23 @@
         "checklist_remind_at",
         "checklist_remind_mark",
         "checklist_slot_add",
-        "checklist_remind_add"
+        "checklist_remind_add",
+        "tasks_title",
+        "tasks_none",
+        "tasks_all_done",
+        "tasks_mine",
+        "tasks_household",
+        "tasks_others",
+        "tasks_closed",
+        "tasks_close",
+        "tasks_close_all_done",
+        "tasks_close_left",
+        "tasks_keep",
+        "tasks_keep_desc",
+        "tasks_next",
+        "tasks_next_desc",
+        "tasks_delete",
+        "tasks_delete_desc"
       ],
       "acceptance": [
         "A list with no date is a plain checklist; setting a date makes it a task on that day without copying the record.",
@@ -2405,10 +2423,20 @@
         "A closed task leaves the calendar; a fully ticked but unclosed one stays.",
         "A task assigned to a member shows that member's display name on the calendar and agenda, never the fingerprint; an assignment to a member who has left falls back to no name.",
         "With no paired members the assign control is not offered, rather than opening an empty picker.",
-        "The assignee picker offers \"nobody\" first, so an assignment is reversible from the sheet that made it."
+        "The assignee picker offers \"nobody\" first, so an assignment is reversible from the sheet that made it.",
+        "The controller shows the wall's lists grouped as mine, household, other people's and closed, so \"what is mine\" is answerable without reading every row.",
+        "Ticking a line on the phone writes through /checklists/item and the wall's copy changes; the phone then re-reads the list rather than assuming its guess was right.",
+        "A controller close asks KEEP, NEXT_TIME or DELETE and sends the choice; it never picks one for the user.",
+        "The leftover dialog stays reachable on a 480dp-tall panel: all three choices can be scrolled to."
       ],
       "platforms": {
         "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
           "min_api": 23,
           "input": [
             "touch"
@@ -2420,6 +2448,7 @@
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/db/ChecklistDaoTest.kt",
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/host/ChecklistFileStoreTest.kt",
         "manual: create a shopping list, add three items, tick one, schedule it for tomorrow, close it with NEXT_TIME",
+        "manual: from the controller, tick an item and confirm the hub's copy changes; close a task with NEXT_TIME and confirm the unticked line moves to a new undated list",
         "core/src/test/kotlin/com/monthbird/app/checklist/ChecklistOccurrenceTest.kt",
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/page/TaskAssignmentTest.kt",
         "app-wall/src/androidTest/java/com/monthbird/app/lan/PairingAuthTest.kt"

@@ -450,4 +450,24 @@ NanoHTTPD - BSD 3-Clause
     <string name="table_shared_note">已配对的手机看到和编辑的是同一批格子。</string>
     <string name="table_title_hint">表格名称</string>
     <string name="table_save">保存</string>
+    <string name="tasks_title">任务</string>
+    <string name="tasks_none">这块墙上还没有清单。</string>
+    <string name="tasks_all_done">都做完了。</string>
+    <string name="tasks_mine">我的</string>
+    <string name="tasks_household">家里的</string>
+    <string name="tasks_others">别人的</string>
+    <string name="tasks_closed">已关闭</string>
+    <string name="tasks_remind_at">%1$s 提醒</string>
+    <string name="tasks_close">关闭</string>
+    <string name="tasks_close_all_done">所有条目都勾了。关闭这份清单？</string>
+    <string name="tasks_close_left">有 %1$d 项没勾。要怎么处理它们？</string>
+    <string name="tasks_keep">留在记录里</string>
+    <string name="tasks_keep_desc">任务算完成，没勾的留在清单里。</string>
+    <string name="tasks_next">留到下次</string>
+    <string name="tasks_next_desc">用这几项新建一份清单。</string>
+    <string name="tasks_delete">删掉</string>
+    <string name="tasks_delete_desc">任务完成，这几项以后也用不上。</string>
+    <string name="tasks_add">添加</string>
+    <string name="tasks_add_hint">添加一项</string>
+    <string name="remove_item_cd">删除条目</string>
 </resources>

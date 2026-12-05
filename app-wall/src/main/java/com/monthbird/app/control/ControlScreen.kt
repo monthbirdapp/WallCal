@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dcc.v0.HubApi
 import com.monthbird.app.R
 import com.monthbird.app.data.CrashReporter
 import com.monthbird.app.hub.model.LocalEvent
@@ -490,6 +491,7 @@ private fun PublishedDeviceSections(
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 ProfileSection(st, vm)
+                ChecklistsSection(st, vm)
                 MonthPreviewSection(st, vm)
                 CalendarSection(st, vm)
                 DeviceSection(st, vm)
@@ -506,6 +508,7 @@ private fun PublishedDeviceSections(
         }
     } else {
         ProfileSection(st, vm)
+        ChecklistsSection(st, vm)
         MonthPreviewSection(st, vm)
         CalendarSection(st, vm)
         DeviceSection(st, vm)
@@ -518,6 +521,315 @@ private fun PublishedDeviceSections(
         AboutForController(st, hasCrash)
     }
     RevisionFooter(st.revision)
+}
+
+/**
+ * The wall's checklists, from the phone.
+ *
+ * The point of this section is the one thing a wall cannot do: a shopping list
+ * you cannot tick from the aisle is a list you copy onto paper. So ticking is
+ * the first control on every row, and it is a single tap — the same tap the
+ * wall registers, through the same route.
+ *
+ * Grouping is by owner, because "what is mine" is the question someone opening
+ * this on a phone is asking. "Household" (unassigned) sits between mine and
+ * other people's: it is work anyone could pick up, which is different from work
+ * that is somebody else's.
+ */
+@Composable
+private fun ChecklistsSection(st: DeviceStatus, vm: ControlViewModel) {
+    val lists by vm.checklists.collectAsState()
+    if (lists.isEmpty()) {
+        SettingsSection(title = stringResource(R.string.tasks_title), icon = WallIcons.Bell) {
+            SectionHint(stringResource(R.string.tasks_none))
+        }
+        return
+    }
+
+    val myFp = st.me?.fingerprint.orEmpty()
+    val open = lists.filterNot { it.done }
+    val mine = open.filter { it.assignee.isNotEmpty() && it.assignee == myFp }
+    val household = open.filter { it.assignee.isEmpty() }
+    val others = open.filter { it.assignee.isNotEmpty() && it.assignee != myFp }
+    val closed = lists.filter { it.done }
+
+    var closing by remember { mutableStateOf<HubApi.ChecklistView?>(null) }
+
+    SettingsSection(title = stringResource(R.string.tasks_title), icon = WallIcons.Bell) {
+        if (open.isEmpty()) {
+            SectionHint(stringResource(R.string.tasks_all_done))
+        }
+        TaskGroup(stringResource(R.string.tasks_mine), mine, st, vm) { closing = it }
+        TaskGroup(stringResource(R.string.tasks_household), household, st, vm) { closing = it }
+        // Other people's work is collapsed to one line each rather than hidden:
+        // a wall shows the whole household, and hiding it here would make the
+        // phone disagree with what is on the wall.
+        if (others.isNotEmpty()) {
+            Text(
+                stringResource(R.string.tasks_others),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.m, bottom = Spacing.xs),
+            )
+            others.forEach { list ->
+                TaskRow(list, st, vm, onClose = { closing = it }, muted = true)
+            }
+        }
+        if (closed.isNotEmpty()) {
+            Text(
+                stringResource(R.string.tasks_closed),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.m, bottom = Spacing.xs),
+            )
+            closed.forEach { list ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        list.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        list.progress,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    closing?.let { list ->
+        CloseTaskDialog(
+            list = list,
+            onDismiss = { closing = null },
+            onPick = { leftover ->
+                closing = null
+                vm.closeChecklist(list.id, leftover)
+            },
+        )
+    }
+}
+
+@Composable
+private fun TaskGroup(
+    label: String,
+    lists: List<HubApi.ChecklistView>,
+    st: DeviceStatus,
+    vm: ControlViewModel,
+    onClose: (HubApi.ChecklistView) -> Unit,
+) {
+    if (lists.isEmpty()) return
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Spacing.m, bottom = Spacing.xs),
+    )
+    lists.forEach { list -> TaskRow(list, st, vm, onClose, muted = false) }
+}
+
+/**
+ * One list: its title, its day, its lines, and a tick per line.
+ *
+ * The lines are shown open rather than behind a disclosure: this is the screen
+ * someone holds in a shop, and an extra tap between them and "eggs" is the one
+ * tap that makes them stop using it.
+ */
+@Composable
+private fun TaskRow(
+    list: HubApi.ChecklistView,
+    st: DeviceStatus,
+    vm: ControlViewModel,
+    onClose: (HubApi.ChecklistView) -> Unit,
+    muted: Boolean,
+) {
+    val editable = canEdit(st)
+    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.s)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    list.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    buildString {
+                        if (list.due.isNotEmpty()) append(list.due)
+                        if (list.hasStartMinute()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(clock(list.startMinute))
+                        } else if (list.hasRemindMinute()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(stringResource(R.string.tasks_remind_at, clock(list.remindMinute)))
+                        }
+                        if (isNotEmpty()) append(" · ")
+                        append(list.progress)
+                        if (list.assignee.isNotEmpty() && !muted) {
+                            st.members.firstOrNull { it.fingerprint == list.assignee }
+                                ?.displayName?.let { name ->
+                                    append(" · ").append(name)
+                                }
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (editable) {
+                TextButton(onClick = { onClose(list) }) {
+                    Text(stringResource(R.string.tasks_close))
+                }
+            }
+        }
+        list.itemsList.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().padding(start = Spacing.s, top = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Checkbox(
+                    checked = item.done,
+                    onCheckedChange = if (editable) {
+                        { vm.toggleChecklistItem(list.id, item.id, it) }
+                    } else null,
+                )
+                Text(
+                    item.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textDecoration = if (item.done)
+                        androidx.compose.ui.text.style.TextDecoration.LineThrough
+                    else null,
+                    color = if (item.done) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (editable) {
+                    IconButton(onClick = { vm.removeChecklistItem(list.id, item.id) }) {
+                        Icon(
+                            WallIcons.Close,
+                            contentDescription = stringResource(R.string.remove_item_cd),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (editable) {
+            AddTaskItemField { text -> vm.addChecklistItem(list.id, text) }
+        }
+    }
+}
+
+@Composable
+private fun AddTaskItemField(onAdd: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    Row(
+        Modifier.fillMaxWidth().padding(start = Spacing.s, top = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.tasks_add_hint)) },
+            textStyle = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(Spacing.s))
+        TextButton(
+            onClick = {
+                if (text.isNotBlank()) {
+                    onAdd(text)
+                    text = ""
+                }
+            },
+            enabled = text.isNotBlank(),
+        ) { Text(stringResource(R.string.tasks_add)) }
+    }
+}
+
+/**
+ * What happens to the lines nobody ticked.
+ *
+ * Three buttons rather than a default, for the reason the wall has three: they
+ * are different products. "Keep" is first because it destroys nothing.
+ */
+@Composable
+private fun CloseTaskDialog(
+    list: HubApi.ChecklistView,
+    onDismiss: () -> Unit,
+    onPick: (HubApi.ChecklistClose.Leftover) -> Unit,
+) {
+    val leftover = list.itemsList.count { !it.done }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.tasks_close)) },
+        text = {
+            if (leftover == 0) {
+                Text(stringResource(R.string.tasks_close_all_done))
+            } else {
+                // A short panel (480dp) cannot fit three two-line choices: the
+                // third was cut off with no hint it existed. Scrolling keeps all
+                // three reachable instead of silently dropping one.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.tasks_close_left, leftover))
+                    Spacer(Modifier.height(Spacing.s))
+                    LeftoverChoice(
+                        stringResource(R.string.tasks_keep),
+                        stringResource(R.string.tasks_keep_desc),
+                    ) { onPick(HubApi.ChecklistClose.Leftover.LEFTOVER_KEEP) }
+                    LeftoverChoice(
+                        stringResource(R.string.tasks_next),
+                        stringResource(R.string.tasks_next_desc),
+                    ) { onPick(HubApi.ChecklistClose.Leftover.LEFTOVER_NEXT_TIME) }
+                    LeftoverChoice(
+                        stringResource(R.string.tasks_delete),
+                        stringResource(R.string.tasks_delete_desc),
+                    ) { onPick(HubApi.ChecklistClose.Leftover.LEFTOVER_DELETE) }
+                }
+            }
+        },
+        confirmButton = {
+            if (leftover == 0) {
+                TextButton(onClick = { onPick(HubApi.ChecklistClose.Leftover.LEFTOVER_KEEP) }) {
+                    Text(stringResource(R.string.tasks_close))
+                }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun LeftoverChoice(title: String, description: String, onClick: () -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = Spacing.s),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** "HH:mm", locale-free — the same clock the wall prints. */
+private fun clock(minute: Int): String {
+    val h = (minute / 60).coerceIn(0, 23)
+    val m = (minute % 60).coerceIn(0, 59)
+    return (if (h < 10) "0$h" else "$h") + ":" + (if (m < 10) "0$m" else "$m")
 }
 
 /** The phone has no feeds of its own, so its diagnostics describe the wall it drives. */

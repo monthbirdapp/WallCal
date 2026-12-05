@@ -2416,7 +2416,7 @@
         "manual: create a shopping list, add three items, tick one, schedule it for tomorrow, close it with NEXT_TIME",
         "core/src/test/kotlin/com/monthbird/app/checklist/ChecklistOccurrenceTest.kt",
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/page/TaskAssignmentTest.kt",
-        "app-wall/src/androidTest/java/com/monthbird/app/lan/PairingAuthTest.kt#anAssignedTaskCarriesTheMembersNameOnThePage"
+        "app-wall/src/androidTest/java/com/monthbird/app/lan/PairingAuthTest.kt"
       ]
     }
   ]

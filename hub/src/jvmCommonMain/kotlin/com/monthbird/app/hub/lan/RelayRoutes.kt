@@ -1,7 +1,6 @@
 package com.monthbird.app.hub.lan
 
-import com.monthbird.app.hub.relay.RelayClient
-import kotlinx.coroutines.flow.first
+import com.monthbird.app.hub.relay.RelayLink
 import com.monthbird.app.hub.relay.RelayRequest
 import com.monthbird.app.hub.relay.RelayResponse
 import com.monthbird.app.relay.RelayPolicy
@@ -24,7 +23,7 @@ import com.monthbird.app.relay.RelayPolicy
  */
 class RelayRoutes(
     private val ctx: LanContext,
-    private val relay: RelayClient,
+    private val relay: RelayLink,
 ) {
 
     private data class Cached(
@@ -69,9 +68,7 @@ class RelayRoutes(
             return replay(hit, stale = false)
         }
 
-        val reply = relay.send(
-            RelayRequest(method, path, query, emptyMap(), body, sealed = false),
-        )
+        val reply = relay.send(RelayRequest(method, path, query, acceptHeader(), body, false))
         return when (reply) {
             is RelayResponse.Ok -> {
                 if (reply.status in 200..299) {
@@ -116,7 +113,7 @@ class RelayRoutes(
     fun write(method: String, path: String, params: Map<String, String>, body: ByteArray): LanResponse {
         val query = encodeQuery(params)
         return when (val reply = relay.send(
-            RelayRequest(method, path, query, emptyMap(), body, sealed = false),
+            RelayRequest(method, path, query, acceptHeader(), body, sealed = false),
         )) {
             is RelayResponse.Ok -> LanResponse(reply.status, reply.body, reply.contentType)
             is RelayResponse.Failed -> Wire.error(
@@ -127,11 +124,27 @@ class RelayRoutes(
         }
     }
 
+    /**
+     * The caller's own encoding preference, passed up to the parent.
+     *
+     * Without this the sub-hub always asked for protobuf, and a client that
+     * asked the sub-hub for JSON got bytes it could not read — the child was
+     * translating a request into one it would never have made itself. The
+     * preference belongs to the caller at the end of the chain, so it travels
+     * with the forwarded request rather than being decided here.
+     */
+    private fun acceptHeader(): Map<String, String> {
+        val accept = ctx.accept
+        // Passed through unchanged, including when empty. This hub's own routes
+        // default a blank Accept to JSON, so a relay that substituted protobuf
+        // would answer a caller differently depending on which hub it happened
+        // to be behind — the one thing a relay must never do.
+        return if (accept.isBlank()) emptyMap() else mapOf("Accept" to accept)
+    }
+
     /** What the parent is called in a message a person reads. */
     fun relayParentLabel(): String =
-        runCatching { kotlinx.coroutines.runBlocking { ctx.store.relayParentFlow.first() } }
-            .getOrDefault("")
-            .ifEmpty { "the parent hub" }
+        relay.address.ifBlank { "the parent hub" }
 
     private fun replay(entry: Cached, stale: Boolean): LanResponse = LanResponse(
         entry.status,

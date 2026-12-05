@@ -889,7 +889,10 @@ private fun SettingsScreen(
                     DeviceSection(vm)
                     RoleFooter(role) { vm.clearRole() }
                 }
-                "connection" -> PairingCard()
+                "connection" -> {
+                    PairingCard()
+                    com.monthbird.app.ui.RelaySection()
+                }
                 "about" -> AboutSettings(vm)
                 else -> {
                     val displayZone by vm.timezone.collectAsState()

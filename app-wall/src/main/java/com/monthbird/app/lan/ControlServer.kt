@@ -10,6 +10,7 @@ import fi.iki.elonen.NanoHTTPD
 import fi.iki.elonen.NanoHTTPD.IHTTPSession
 import fi.iki.elonen.NanoHTTPD.Response
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import java.io.IOException
 
 /**
@@ -28,6 +29,19 @@ class ControlServer(
     companion object {
         const val DEFAULT_PORT = 8734
 
+        /**
+         * The running server, so the wall's own settings page can configure the
+         * parent it is serving with.
+         *
+         * The page and `/relay` must drive the *same* link: a settings page that
+         * built its own would store the parent and leave the serving handler on
+         * the old one, which is the half-applied state the binder exists to
+         * prevent. Null when this device is not serving (a phone controller).
+         */
+        @Volatile
+        var current: ControlServer? = null
+            internal set
+
         /** Maps a hub status code onto NanoHTTPD's enum. */
         private fun statusOf(code: Int): Response.Status =
             Response.Status.entries.firstOrNull { it.requestStatus == code }
@@ -35,6 +49,29 @@ class ControlServer(
     }
 
     private val settings = SettingsStore.get(context)
+
+    /**
+     * The parent link, restored from the store and re-pointed by `/relay`.
+     *
+     * Built here rather than inside the handler because the *running* handler
+     * must be the one a `/relay` write configures: restoring the parent into a
+     * fresh client and leaving the serving handler on the old one would make the
+     * entry point's own success reply describe a process that is not serving.
+     */
+    val relay = com.monthbird.app.hub.relay.RelayLink {
+        SettingsStore.get(context).identity()
+    }.also { link ->
+        kotlinx.coroutines.runBlocking {
+            val address = settings.relayParentFlow.first()
+            if (address.isNotBlank()) {
+                link.configure(
+                    address = address,
+                    signKey = settings.relayParentSignKeyFlow.first(),
+                    sealKey = settings.relayParentSealKeyFlow.first(),
+                )
+            }
+        }
+    }
 
     /**
      * The hub's fan-out of display changes, shared with `/stream`.
@@ -65,6 +102,7 @@ class ControlServer(
             // remote screen and the wall show the same slideshow.
             frames = AndroidFrameSource(context),
             scenes = scenes,
+            relay = relay,
         ),
         port,
     )
@@ -81,6 +119,7 @@ class ControlServer(
     fun startServing() {
         setAsyncRunner(connectionRunner)
         start(SOCKET_READ_TIMEOUT, false)
+        current = this
     }
 
     /**

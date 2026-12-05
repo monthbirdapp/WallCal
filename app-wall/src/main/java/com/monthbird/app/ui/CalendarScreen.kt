@@ -92,6 +92,7 @@ fun CalendarScreen(
     val viewMode by vm.viewMode.collectAsState()
     val prefs by vm.displayPrefs.collectAsState()
     val feeds by vm.feeds.collectAsState()
+    val followsParent by vm.followsParent.collectAsState()
     val subscriptions by vm.subscriptions.collectAsState()
     val members by vm.memberProfiles.collectAsState()
     val messages by vm.messages.collectAsState()
@@ -157,7 +158,11 @@ fun CalendarScreen(
         )
         val hasTable = viewMode == ViewMode.TABLE
         val hasChecklist = viewMode == ViewMode.CHECKLIST
-        if (!hasTable && !hasChecklist && feeds.isEmpty() && localEvents.isEmpty()) {
+        // A router has no feeds by design: its month is the parent's. Asking it
+        // to add a subscription would be telling a working wall it is unset.
+        // The occurrence list is non-empty in that case, so the grid branch
+        // below renders the relayed month.
+        if (!hasTable && !hasChecklist && !followsParent && feeds.isEmpty() && localEvents.isEmpty()) {
             // Nothing to show: offer the next step instead of an empty grid.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 SetupCard(onOpenSettings)

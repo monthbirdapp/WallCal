@@ -137,6 +137,7 @@ class MonthbirdApp : Application() {
         registrationListener?.let { runCatching { nsdManager.unregisterService(it) } }
         registrationListener = null
         runCatching { controlServer?.stop() }
+        if (ControlServer.current === controlServer) ControlServer.current = null
         controlServer = null
     }
 

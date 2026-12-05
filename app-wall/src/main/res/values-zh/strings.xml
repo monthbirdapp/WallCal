@@ -717,4 +717,25 @@ NanoHTTPD - BSD 3-Clause
     <string name="tunnel_hint">https://example.com/wall</string>
     <string name="tunnel_invalid">这个 URL 不可用。请用 https://host 或 https://host/path。</string>
     <string name="tunnel_lan_first">优先尝试局域网地址；墙不在同一网络时才用这个。</string>
+
+    <!-- 子 hub -->
+    <string name="relay_title">跟随另一台 hub</string>
+    <string name="relay_explainer">把这台 hub 指向家里的主 hub，在这里显示它的日历。读走本地缓存，每次修改都转发给主 hub，所以日历始终只有一个归属。需要主 hub 屏幕上显示的配对码。</string>
+    <string name="relay_code_hint">粘贴主 hub 的配对码（monthbird://pair?…）</string>
+    <string name="relay_address_hint">可选：连接地址（不在同一网络时填隧道地址）</string>
+    <string name="relay_connect">连接</string>
+    <string name="relay_working">连接中…</string>
+    <string name="relay_forget">取消跟随</string>
+    <string name="relay_current">正在跟随：%1$s</string>
+    <string name="relay_bound">正在跟随 %1$s</string>
+    <string name="relay_bound_unreachable">正在跟随 %1$s，但对方暂时没有响应</string>
+    <string name="relay_needs_wall_role">这台设备当前是控制端，不提供服务，无法跟随另一台 hub。切换为挂墙模式后可用。</string>
+    <string name="relay_err_not_a_code">这不是配对码。请把另一台 hub 屏幕上以 monthbird://pair? 开头的一整行完整复制过来。</string>
+    <string name="relay_err_bad_address">地址格式不对，需要 URL 或 host:port。</string>
+    <string name="relay_err_unreachable">连不上 %1$s 上的 hub。请检查地址、网络，以及对方是否在运行。这次没有改动任何设置。</string>
+    <string name="relay_err_unreadable">对方 hub 的回应这个版本读不懂。</string>
+    <string name="relay_err_refused">对方 hub 拒绝了。配对码只能用一次，这个可能已经过期——在那边显示一个新的再试。这次没有改动任何设置。</string>
+    <string name="relay_err_wrong_hub">回应的 hub 不是配对码里的那台。这次没有改动任何设置。</string>
+    <string name="relay_unreachable_hint">在它恢复响应之前，读走上一份缓存，写会被拒绝。</string>
+    <string name="relay_paste">从剪贴板粘贴</string>
 </resources>

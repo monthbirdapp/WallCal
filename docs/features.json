@@ -3127,16 +3127,21 @@
         "en": "Sub-hub: read cache, forwarded writes"
       },
       "desc": {
-        "zh": "一个家庭日历可以有第二个 hub（另一处房子）。子 hub 是路由器而不是第二个真相：读从主 hub 缓存，本地屏读它所以跨网也快、断网不白屏；写每一条都转发到主 hub，子 hub 从不本地落库，所以两个 hub 不可能各自发明一个周四。主 hub 不在线时写直接失败并说明没保存，不排队——排队的写会应用在它从未见过的 revision 上。转发用手机同一套签名+密封协议，主 hub 必须把子 hub 当 controller 配对一次，所以子 hub 只是一台可信设备而不是隐式管理员。缓存分新鲜/过时(≤24h)/无三档，过时会告诉客户端，绝不返回空 200。",
-        "en": "A family calendar can have a second hub in another house. The sub-hub is a router, not a second truth: reads come from a cache filled by the parent, so a screen there is fast and survives a WAN blink; every write is forwarded to the parent and never stored locally, so two hubs cannot invent two versions of Thursday. While the parent is unreachable a write fails plainly rather than queueing — a queued write would apply against a revision it never saw. Forwarding reuses the phone's signed, sealed protocol, and the parent must pair the sub-hub once, so it is just one more trusted device rather than an implicit administrator. Cached answers are fresh, stale (up to 24h) or cold, staleness is reported to the client, and an empty 200 is never invented."
+        "zh": "一个家庭日历可以有第二个 hub（另一处房子）。子 hub 是路由器而不是第二个真相：读从主 hub 缓存，本地屏读它所以跨网也快、断网不白屏；写每一条都转发到主 hub，子 hub 从不本地落库，所以两个 hub 不可能各自发明一个周四。主 hub 不在线时写直接失败并说明没保存，不排队——排队的写会应用在它从未见过的 revision 上。转发用手机同一套签名+密封协议，主 hub 必须把子 hub 当 controller 配对一次，所以子 hub 只是一台可信设备而不是隐式管理员。缓存分新鲜/过时(≤24h)/无三档，过时会告诉客户端，绝不返回空 200。录入入口在挂墙设置页：粘贴主 hub 屏幕上的配对码即可，可另填隧道地址；成功与否、以及是否真的连得上，分两件事告诉用户，被拒绝时保持原状。",
+        "en": "A family calendar can have a second hub in another house. The sub-hub is a router, not a second truth: reads come from a cache filled by the parent, so a screen there is fast and survives a WAN blink; every write is forwarded to the parent and never stored locally, so two hubs cannot invent two versions of Thursday. While the parent is unreachable a write fails plainly rather than queueing — a queued write would apply against a revision it never saw. Forwarding reuses the phone's signed, sealed protocol, and the parent must pair the sub-hub once, so it is just one more trusted device rather than an implicit administrator. Cached answers are fresh, stale (up to 24h) or cold, staleness is reported to the client, and an empty 200 is never invented. The entry point is in the wall's settings page: paste the parent's on-screen pairing code (optionally with a tunnel address). Whether the setting was accepted and whether it currently connects are reported as two separate facts, and a refusal leaves the hub owning its own calendar."
       },
       "code": [
         "core/src/main/kotlin/com/monthbird/app/relay/RelayPolicy.kt",
         "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/relay/RelayClient.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/relay/RelayLink.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/relay/RelayBinder.kt",
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/relay/HttpRelayClient.kt",
         "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/RelayRoutes.kt",
-        "hub/src/jvmMain/kotlin/com/monthbird/app/hub/relay/HttpRelayClient.kt"
+        "hub/src/jvmCommonMain/kotlin/com/monthbird/app/hub/lan/RelayAdminRoutes.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/RelaySection.kt"
       ],
       "protocol": [
+        "relay",
         "events",
         "occurrences",
         "tap"
@@ -3148,10 +3153,13 @@
         "With the parent unreachable a write is refused and nothing is stored or queued anywhere.",
         "Unknown writes are forwarded and unknown reads are local, so a new upstream content route still lands in the single owner.",
         "The parent must pair the sub-hub; the sub-hub signs and seals with its own identity and verifies the parent's replies against pinned keys.",
-        "A cached answer older than a day is not served; a fresher one is served marked stale rather than as an empty success."
+        "A cached answer older than a day is not served; a fresher one is served marked stale rather than as an empty success.",
+        "A fresh hub can be pointed at a parent from its own settings page using the parent's pairing code, with no restart; a refused or unreachable pairing leaves it owning its own calendar.",
+        "The entry point reports 'configured' and 'reachable' separately, so a tunnel that pairs but cannot connect is named rather than presented as success."
       ],
       "tests": [
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/HubToHubTest.kt",
+        "hub/src/jvmTest/kotlin/com/monthbird/app/hub/RelayEntryTest.kt",
         "core/src/test/kotlin/com/monthbird/app/relay/RelayPolicyTest.kt"
       ],
       "platforms": {

@@ -22,6 +22,15 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val controllers = ControllerRoutes(ctx)
     private val settings = SettingsRoutes(ctx)
     private val screens = ScreenRoutes(ctx)
+    private val relayAdmin = RelayAdminRoutes(
+        ctx,
+        ctx.relay,
+        com.monthbird.app.hub.relay.RelayBinder(
+            store = ctx.store,
+            link = ctx.relay,
+            identity = { ctx.store.identity() },
+        ),
+    )
     private val status = StatusRoutes(ctx)
     private val hub = HubRoutes(ctx)
     private val render = RenderRoutes(ctx, ctx.renderer)
@@ -115,6 +124,19 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
                 denied(ControllerRole.ADMIN) ?: decode(
                     body, HubApi.ScreenIdRequest.getDefaultInstance(),
                 ) { screens.remove(it) }
+            // Pointing this hub at a parent, or forgetting one. Admin, because
+            // it aims every screen in this house at another household's data:
+            // an editor changing a calendar is not the same act as an editor
+            // re-homing the box.
+            method == "GET" && path == "/relay" -> relayAdmin.status()
+            method == "POST" && path == "/relay" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.RelayPairRequest.getDefaultInstance(),
+                ) { relayAdmin.pair(it) }
+            method == "POST" && path == "/relay/clear" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.RelayClearRequest.getDefaultInstance(),
+                ) { relayAdmin.clear(it) }
             method == "GET" && path == "/events" -> events.list()
             method == "POST" && path == "/events" ->
                 denied(ControllerRole.EDITOR) ?: decode(

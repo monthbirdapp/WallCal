@@ -66,6 +66,7 @@ object RelayPolicy {
      */
     private val LOCAL_WRITE_PREFIXES = listOf(
         "/pair",
+        "/relay",         // pointing this box at a parent, or forgetting one
         "/settings",      // this hub's own display settings
         "/screens",       // the screens this hub drives
         "/device/name",   // what this box is called

@@ -43,6 +43,19 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = IcsRepository.get(app)
     private val settings = SettingsStore.get(app)
 
+    /**
+     * True when this hub is a router to another hub.
+     *
+     * A router has no subscriptions of its own by definition — its calendar is
+     * the parent's — so every "you have not added a calendar yet" prompt would
+     * be wrong on it. The wall uses this to show the real (relayed) month
+     * instead of the first-run card.
+     */
+    val followsParent: StateFlow<Boolean> =
+        settings.relayParentFlow
+            .map { it.isNotBlank() }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
     // Declared above every property that reads it: Kotlin runs initializers in
     // source order, so a field referenced by an earlier declaration is still
     // null when that initializer runs. This is the same trap that crashed the
@@ -1224,7 +1237,12 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             // No empty emit first: blanking the grid mid-load reads as
             // "all events disappeared". Keep the last value until ready.
             flow {
-                val list = repo.occurrencesFor(anchor, zone, visibleUrls)
+                // A hub following another hub shows the parent's calendar on
+                // its *own* panel too. Without this the entry point would be a
+                // setting that makes every phone right and the wall in front of
+                // the user blank — the one screen that cannot ask anyone what
+                // it should show.
+                val list = relayedOccurrences(anchor, zone) ?: repo.occurrencesFor(anchor, zone, visibleUrls)
                 PerfTrace.end("month-load", "n=${list.size}")
                 emit(list)
                 // Only after the visible page has its data: warming the
@@ -1398,6 +1416,40 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
      * and a fling would queue expansions nobody reads. Re-triggering cancels
      * the pending warm-up.
      */
+    /**
+     * The parent's month, when this hub is a router.
+     *
+     * Null means "not a router" — the local repository is the answer. This goes
+     * through the running server's [RelayLink] rather than over HTTP to itself:
+     * the relay cache lives in that process, so asking through it is the same
+     * copy a remote screen gets, refreshed once instead of twice.
+     *
+     * A failure returns null rather than an empty list so the caller falls back
+     * to whatever is cached locally. An empty month on a wall is indistinguishable
+     * from a broken link, and a wall that silently forgets the family's week is
+     * worse than one that is stale.
+     */
+    private suspend fun relayedOccurrences(anchor: YearMonth, zone: ZoneId): List<Occurrence>? {
+        val server = com.monthbird.app.lan.ControlServer.current ?: return null
+        if (!server.relay.isConfigured()) return null
+        val from = anchor.atDay(1)
+        val to = anchor.atEndOfMonth()
+        val query = "?from=" + from + "&to=" + to + "&zone=" + zone.id
+        val reply = server.relay.send(
+            com.monthbird.app.hub.relay.RelayRequest(
+                method = "GET",
+                path = "/occurrences",
+                query = query,
+                headers = mapOf("Accept" to com.monthbird.app.control.OccurrencePage.PROTOBUF),
+                body = ByteArray(0),
+                sealed = false,
+            ),
+        )
+        val ok = reply as? com.monthbird.app.hub.relay.RelayResponse.Ok ?: return null
+        if (ok.status !in 200..299) return null
+        return com.monthbird.app.control.OccurrencePage.parse(ok.body)?.occurrences
+    }
+
     private fun schedulePrefetch(
         anchor: YearMonth,
         zone: ZoneId,

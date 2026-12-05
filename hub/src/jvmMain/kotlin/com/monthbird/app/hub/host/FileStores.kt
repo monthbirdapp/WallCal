@@ -412,8 +412,11 @@ class FileHubStore(private val dir: File) : HubStore {
         if (secret.isNotEmpty() && now - created < maxAgeSeconds) {
             return@synchronized secret
         }
-        val fresh = java.util.Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(ByteArray(24).also { java.security.SecureRandom().nextBytes(it) })
+        // PairingPayload.newSecret() rather than a locally sized random block:
+        // the payload parser checks for exactly SECRET_BYTES, so a 24-byte
+        // secret made every headless hub's code unparseable — a code that looks
+        // valid and is refused by the one parser that matters.
+        val fresh = com.monthbird.app.pairing.PairingPayload.newSecret()
         state.put("pairing_secret", fresh)
         state.put("pairing_created", now)
         persist()
@@ -421,8 +424,11 @@ class FileHubStore(private val dir: File) : HubStore {
     }
 
     override suspend fun rotatePairingSecret(): String = synchronized(lock) {
-        val fresh = java.util.Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(ByteArray(24).also { java.security.SecureRandom().nextBytes(it) })
+        // PairingPayload.newSecret() rather than a locally sized random block:
+        // the payload parser checks for exactly SECRET_BYTES, so a 24-byte
+        // secret made every headless hub's code unparseable — a code that looks
+        // valid and is refused by the one parser that matters.
+        val fresh = com.monthbird.app.pairing.PairingPayload.newSecret()
         state.put("pairing_secret", fresh)
         state.put("pairing_created", System.currentTimeMillis() / 1000)
         persist()

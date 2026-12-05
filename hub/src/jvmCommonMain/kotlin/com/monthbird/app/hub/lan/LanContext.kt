@@ -78,8 +78,21 @@ class LanContext(
      * A non-null value means this hub is a *router*: reads come from the
      * parent's cache, writes go to the parent, and nothing shared is stored
      * here. The rules are `RelayPolicy`; this object is only the wire.
+     *
+     * The concrete type is [com.monthbird.app.hub.relay.RelayLink] rather than
+     * the [com.monthbird.app.hub.relay.RelayClient] interface, because `/relay`
+     * changes the parent of a *running* hub. A client fixed at start-up would
+     * make pointing a sub-hub at its parent require a restart, and `/relay`
+     * could not then honestly report whether the address it just accepted
+     * actually works.
+     *
+     * Always present, never nullable: a hub that owns its calendar has an
+     * unconfigured link rather than no link, so the request path asks one
+     * question (`isConfigured`) instead of testing two nulls, and `/relay` has
+     * something to configure. [RelayLink.send] on an unconfigured link answers
+     * "no parent", which is the truth.
      */
-    val relay: com.monthbird.app.hub.relay.RelayClient? = null,
+    val relay: com.monthbird.app.hub.relay.RelayLink,
 ) {
     /**
      * The authenticated caller for the request being served.

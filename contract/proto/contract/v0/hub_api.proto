@@ -808,6 +808,67 @@ message ScreenIdRequest {
   string id = 2;
 }
 
+/**
+ * Point this hub at a parent hub: POST /relay
+ *
+ * This is the one outward step of the sub-hub model. Everything else in the
+ * relay is automatic once this succeeds — reads come from the parent, writes go
+ * to it, nothing shared is stored locally.
+ *
+ * The input is the *parent's* pairing code (`monthbird://pair?...`), not a
+ * hand-typed address and two keys. That is deliberate: the code already carries
+ * the parent's public identity and a one-time secret, so the sub-hub can prove
+ * it saw the same screen a phone would and the parent learns its identity the
+ * ordinary way. Typing an address would leave the keys unverified, and pinning
+ * them from an unauthenticated source is precisely what the relay does not do.
+ *
+ * `address` optionally overrides where to connect (a tunnel URL, when the parent
+ * is not on this LAN). Empty means "use the host and port from the code".
+ */
+message RelayPairRequest {
+  WriteContext context = 1;
+  string payload = 2;
+  string address = 3;
+}
+
+/**
+ * The result of pointing at a parent.
+ *
+ * `parent_label` is what to show a person afterwards ("Home hub"), derived from
+ * the parent's unit id rather than invented here. `reachable` says whether the
+ * very first authenticated call succeeded, which is the difference between
+ * "configured" and "working" — a wrong tunnel URL passes the pairing above and
+ * then fails every read, and telling the user now is the whole point of pairing
+ * synchronously instead of storing and hoping.
+ */
+message RelayPairResponse {
+  bool ok = 1;
+  int64 revision = 2;
+  string parent_label = 3;
+  bool reachable = 4;
+  // Non-empty when the pairing succeeded but the first call did not. That is a
+  // usable sub-hub (it has the parent's keys) with a link problem, which is a
+  // different thing from a refused pairing and must read differently.
+  string error = 5;
+}
+
+/** What this hub currently mirrors. GET /relay */
+message RelayStatus {
+  bool ok = 1;
+  int64 revision = 2;
+  string parent_address = 3;
+  string parent_fp = 4;
+  string parent_label = 5;
+  bool configured = 6;
+  // Whether the most recent call reached the parent.
+  bool reachable = 7;
+}
+
+/** Forget the parent: POST /relay/clear */
+message RelayClearRequest {
+  WriteContext context = 1;
+}
+
 
 // ---------------------------------------------------------------------------
 // Message board and refresh

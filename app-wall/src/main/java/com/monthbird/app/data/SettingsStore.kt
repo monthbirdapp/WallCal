@@ -502,6 +502,20 @@ class SettingsStore private constructor(private val context: Context) {
         context.dataStore.data.map { readCatalog(it) }
 
     /**
+     * The parent this hub mirrors, or blank when it owns its calendar.
+     *
+     * On the store rather than only on the hub port because two hosts read it
+     * outside a request: the LAN server restores the link at start-up, and the
+     * settings page shows what is configured. Both are legitimate readers of a
+     * stored household fact.
+     */
+    val relayParentFlow: Flow<String> = settingsFlow.map { it["relay_parent"].orEmpty() }
+    val relayParentSignKeyFlow: Flow<String> =
+        settingsFlow.map { it["relay_parent_sign"].orEmpty() }
+    val relayParentSealKeyFlow: Flow<String> =
+        settingsFlow.map { it["relay_parent_seal"].orEmpty() }
+
+    /**
      * Writes one catalog id under its own preference key.
      *
      * The type has to be recovered from the catalog, because Preferences stores

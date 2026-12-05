@@ -155,6 +155,9 @@ class HubToHubTest {
 
     private fun eventsAtChild(): List<HubApi.LocalEvent> {
         val conn = connection("/events", "GET")
+        // Parsed as protobuf, so it must ask for protobuf: a blank Accept means
+        // JSON here, exactly as it does on a hub that owns its calendar.
+        conn.setRequestProperty("Accept", "application/x-protobuf")
         val code = conn.responseCode
         val bytes = (if (code < 400) conn.inputStream else conn.errorStream)?.readBytes()
             ?: ByteArray(0)

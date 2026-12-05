@@ -48,12 +48,14 @@ class HubRequestHandler(
     private val media = MediaRoutes(ctx, ctx.frames)
 
     /**
-     * The relay, or null when this hub owns its calendar.
+     * The relay routes.
      *
      * One instance for the server: the cache inside it is the whole reason a
-     * sub-hub is fast, and a per-request one would cache nothing.
+     * sub-hub is fast, and a per-request one would cache nothing. Presence is
+     * not the same as being configured — a hub that owns its calendar still
+     * has this, and its routes answer "configured: false" rather than 404.
      */
-    private val relay: RelayRoutes? = ctx.relay?.let { RelayRoutes(ctx, it) }
+    private val relay: RelayRoutes = RelayRoutes(ctx, ctx.relay)
 
     companion object {
         const val MAX_BODY_BYTES = 12 * 1024 * 1024
@@ -180,12 +182,15 @@ class HubRequestHandler(
             // a freshly configured relay, and it is the attempt itself that
             // establishes whether the parent is there. The refusal then comes
             // from the real failure, with the reason the attempt produced.
-            val relayResult = relay?.let { r ->
+            //
+            // A hub with no parent never reaches the relay at all: `isConfigured`
+            // is the normal case, not an error.
+            val relayResult = if (!ctx.relay.isConfigured()) null else {
                 when (com.monthbird.app.relay.RelayPolicy.route(method, path)) {
                     com.monthbird.app.relay.RelayPolicy.Route.CACHED_READ ->
-                        r.read(method, path, params, body)
+                        relay.read(method, path, params, body)
                     com.monthbird.app.relay.RelayPolicy.Route.FORWARD_WRITE ->
-                        r.write(method, path, params, body)
+                        relay.write(method, path, params, body)
                     com.monthbird.app.relay.RelayPolicy.Route.LOCAL -> null
                 }
             }

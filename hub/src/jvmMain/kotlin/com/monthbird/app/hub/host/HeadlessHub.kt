@@ -45,22 +45,22 @@ class HeadlessHub(
         private set
 
     init {
-        // A configured parent turns this hub into a router. Built here, once,
-        // from the three stored values: the client holds a liveness flag and no
-        // request should have to reconstruct it.
-        val parent = runBlocking { store.relayParentFlow.first() }
-        val relay = if (parent.isNotBlank()) {
-            val sign = runBlocking { store.relayParentSignKeyFlow.first() }
-            val seal = runBlocking { store.relayParentSealKeyFlow.first() }
-            com.monthbird.app.net.HubAddress.parse(parent)?.let { address ->
-                com.monthbird.app.hub.relay.HttpRelayClient(
-                    identity = runBlocking { store.identity() },
-                    parent = address,
-                    parentSignKey = sign,
-                    parentSealKey = seal,
+        // A stored parent is applied at start-up, through the same link that
+        // `/relay` later reconfigures. Restoring it here rather than building a
+        // one-shot client means a headless box and the wall app reach their
+        // parent by exactly one code path, and a hub re-pointed at runtime keeps
+        // working across a restart with no extra bookkeeping.
+        val relay = com.monthbird.app.hub.relay.RelayLink { store.identity() }
+        runBlocking {
+            val parent = store.relayParentFlow.first()
+            if (parent.isNotBlank()) {
+                relay.configure(
+                    address = parent,
+                    signKey = store.relayParentSignKeyFlow.first(),
+                    sealKey = store.relayParentSealKeyFlow.first(),
                 )
             }
-        } else null
+        }
 
         val context = LanContext(
             store = store,
@@ -100,6 +100,68 @@ class HeadlessHub(
             dir.mkdirs()
             val hub = HeadlessHub(dir, port).start()
             println("monthbird hub on http://0.0.0.0:$port, data in ${dir.absolutePath}")
+
+            // A box with no screen still has to be pairable, or a sub-hub can
+            // never be pointed at it: the only way to join is a code, and a
+            // headless hub that prints none is a hub nothing can join. Printed
+            // to stdout rather than kept in a file, because the console this
+            // process was started from is the only thing a person setting it up
+            // is looking at.
+            //
+            // The LAN address is discovered rather than hard-coded to
+            // 127.0.0.1: a sub-hub in the same house has to reach this one over
+            // the network, and a loopback address in a QR code is a code that
+            // works only on the machine that generated it.
+            val lan = runCatching {
+                java.net.NetworkInterface.getNetworkInterfaces().toList()
+                    .filter { it.isUp && !it.isLoopback }
+                    .flatMap { it.inetAddresses.toList() }
+                    .firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }
+                    ?.hostAddress
+            }.getOrNull() ?: "127.0.0.1"
+            val code = kotlinx.coroutines.runBlocking {
+                val public = hub.store.identity().publicIdentity()
+                com.monthbird.app.pairing.PairingPayload(
+                    unitId = hub.store.unitId(),
+                    host = lan,
+                    port = hub.boundPort,
+                    wallSignKey = public.signKey,
+                    wallSealKey = public.sealKey,
+                    secret = hub.store.pairingSecret(),
+                ).encode()
+            }
+            println("pairing code (single use, expires in 10 min):")
+            println(code)
+
+            // Press Enter for a fresh code.
+            //
+            // A pairing code is single-use by design, so a box with no screen
+            // would otherwise be joinable exactly once per boot — and the second
+            // device in a house is the normal case, not the exception. A daemon
+            // thread rather than a loop in this method so the hub keeps serving
+            // while it waits.
+            Thread {
+                val reader = System.`in`.bufferedReader()
+                while (true) {
+                    runCatching { reader.readLine() }.getOrNull() ?: break
+                    val fresh = runCatching {
+                        kotlinx.coroutines.runBlocking {
+                            val public = hub.store.identity().publicIdentity()
+                            com.monthbird.app.pairing.PairingPayload(
+                                unitId = hub.store.unitId(),
+                                host = lan,
+                                port = hub.boundPort,
+                                wallSignKey = public.signKey,
+                                wallSealKey = public.sealKey,
+                                secret = hub.store.rotatePairingSecret(),
+                            ).encode()
+                        }
+                    }.getOrNull() ?: continue
+                    println("pairing code (single use, expires in 10 min):")
+                    println(fresh)
+                }
+            }.apply { isDaemon = true }.start()
+
             Runtime.getRuntime().addShutdownHook(Thread { hub.stop() })
         }
     }

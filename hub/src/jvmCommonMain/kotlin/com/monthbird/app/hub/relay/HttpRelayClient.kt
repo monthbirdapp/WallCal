@@ -70,9 +70,15 @@ class HttpRelayClient(
                 setRequestProperty("X-MB-NONCE", signed.nonce)
                 setRequestProperty("X-MB-SIG", signed.signature)
                 if (sealable) setRequestProperty(SealedEnvelope.HEADER, "1")
-                // The parent's answer is parsed here, so ask for protobuf: JSON
-                // exists for a person with curl and is not what a relay caches.
-                setRequestProperty("Accept", "application/x-protobuf")
+                // The caller's encoding, not ours: the answer is relayed
+                // verbatim to that caller, and a JSON request behind a sub-hub
+                // must not turn into protobuf on the way. Protobuf is the
+                // fallback because it is what the app speaks.
+                setRequestProperty(
+                    "Accept",
+                    request.headers["Accept"]?.takeIf { it.isNotBlank() }
+                        ?: "application/x-protobuf",
+                )
                 if (request.method != "GET") {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/x-protobuf")

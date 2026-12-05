@@ -549,4 +549,26 @@ NanoHTTPD - BSD 3-Clause
     <string name="ss_transcode_clear">清除</string>
     <string name="ss_transcode_label">主机名或地址</string>
     <string name="ss_transcode_experimental">实验性功能。同一 Wi-Fi 下另一台装了 Monthbird 的设备负责解码，把画面帧发到这里。并非所有视频都能流畅播放。</string>
+    <string name="voice_title">语音播报</string>
+    <string name="voice_enable">朗读今天的安排</string>
+    <string name="voice_desc">在选定时间朗读今天的事件（以及任务）。</string>
+    <string name="voice_unavailable">本机没有语音引擎，也没有配置语音服务。</string>
+    <string name="voice_experimental">实验性功能。音质与可用性取决于所选的引擎；网络语音需要到点时能联网。</string>
+    <string name="voice_hour">播报时间</string>
+    <string name="voice_include_tasks">包含任务</string>
+    <string name="voice_include_tasks_desc">除日历事件外，也朗读已排期的待办。</string>
+    <string name="voice_provider">语音引擎</string>
+    <string name="voice_provider_device">本机引擎</string>
+    <string name="voice_provider_device_missing">本机引擎（未安装）</string>
+    <string name="voice_provider_remote">网络服务</string>
+    <string name="voice_provider_remote_unset">网络服务（未配置）</string>
+    <string name="voice_device_missing_hint">这台设备没有安装语音引擎。请选择网络服务，或在设备应用商店安装一个。</string>
+    <string name="voice_remote_unset_hint">选择网络服务前，请先在下方填写地址和密钥。</string>
+    <string name="voice_endpoint">服务地址</string>
+    <string name="voice_key">服务密钥</string>
+    <string name="voice_key_set">服务密钥（已保存）</string>
+    <string name="voice_key_hint">粘贴一次即可</string>
+    <string name="voice_key_clear">清除密钥</string>
+    <string name="voice_preview">立即试听</string>
+    <string name="settings_voice_summary">每日语音播报</string>
 </resources>

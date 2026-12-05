@@ -69,6 +69,11 @@ object ReminderScheduler {
         for (occ in due) scheduleReminder(context, alarm, occ)
         scheduleChecklistReminders(context, alarm, zone, now)
         scheduleMidnightRefresh(context, alarm, zone)
+        // The briefing is a separate alarm with its own hour, but it is re-armed
+        // here: one place that decides "what should the wall do next" is easier
+        // to keep correct than two, and a missed boot-time re-arm is how a
+        // daily alarm silently stops after a reboot.
+        VoiceBriefingScheduler.reschedule(context)
     }
 
     /**

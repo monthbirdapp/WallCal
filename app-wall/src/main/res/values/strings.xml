@@ -552,4 +552,26 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="ss_transcode_clear">Clear</string>
     <string name="ss_transcode_label">Host or address</string>
     <string name="ss_transcode_experimental">Experimental. Another Monthbird device on the same Wi-Fi decodes the video and sends the frames here. Not every clip will play smoothly.</string>
+    <string name="voice_title">Spoken briefing</string>
+    <string name="voice_enable">Read the day aloud</string>
+    <string name="voice_desc">Says today&#8217;s events (and tasks) at the hour you pick.</string>
+    <string name="voice_unavailable">No speech engine and no speech service configured.</string>
+    <string name="voice_experimental">Experimental. Voice quality and availability depend on the engine you choose; a network voice needs a connection at that hour.</string>
+    <string name="voice_hour">When to speak</string>
+    <string name="voice_include_tasks">Include tasks</string>
+    <string name="voice_include_tasks_desc">Read scheduled to-dos as well as calendar events.</string>
+    <string name="voice_provider">Voice engine</string>
+    <string name="voice_provider_device">This device</string>
+    <string name="voice_provider_device_missing">This device (none installed)</string>
+    <string name="voice_provider_remote">Network service</string>
+    <string name="voice_provider_remote_unset">Network service (not set up)</string>
+    <string name="voice_device_missing_hint">This panel has no speech engine installed. Pick a network service, or install one from the device&#8217;s app store.</string>
+    <string name="voice_remote_unset_hint">Set an endpoint and a key below before choosing a network service.</string>
+    <string name="voice_endpoint">Service endpoint</string>
+    <string name="voice_key">Service key</string>
+    <string name="voice_key_set">Service key (stored)</string>
+    <string name="voice_key_hint">Paste the key once</string>
+    <string name="voice_key_clear">Clear key</string>
+    <string name="voice_preview">Hear it now</string>
+    <string name="settings_voice_summary">Spoken morning briefing</string>
 </resources>

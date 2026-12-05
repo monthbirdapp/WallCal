@@ -33,6 +33,9 @@ include(":hub")
 include(":pro-api")
 // Optional open media layer: video/audio for the wall, behind a switch.
 include(":media")
+// Optional open voice layer: spoken briefings. Same rule as :media — the app is
+// complete without it, and the feature stays behind a switch and a capability.
+include(":voice")
 include(":app-wall")
 
 // Optional closed module. Public clones never set this, so nothing is required

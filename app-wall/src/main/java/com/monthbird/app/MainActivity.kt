@@ -722,6 +722,7 @@ private fun SettingsScreen(
         "calendar" -> stringResource(R.string.feeds_title)
         "display" -> stringResource(R.string.display_language)
         "screensaver" -> stringResource(R.string.screensaver_title)
+        "voice" -> stringResource(R.string.voice_title)
         "message" -> stringResource(R.string.message_board)
         "weather" -> stringResource(R.string.weather)
         "device" -> stringResource(R.string.device_section)
@@ -773,6 +774,11 @@ private fun SettingsScreen(
                     Spacer(Modifier.height(Spacing.l))
                     com.monthbird.app.ui.SleepCard(vm)
                 }
+                // Voice shares the "what does it do when nobody is using it"
+                // question with the screensaver and sleep, but it is not a
+                // silence feature — it speaks — so it gets its own line under
+                // the screensaver pair rather than inside it.
+                "voice" -> com.monthbird.app.ui.VoiceCard(vm)
                 "message" -> MessagesSection(vm)
                 "weather" -> WeatherCard(vm)
                 "device" -> {
@@ -847,6 +853,11 @@ private fun SettingsIndex(onOpen: (String) -> Unit) {
             "screensaver",
             stringResource(R.string.screensaver_title),
             stringResource(R.string.settings_screensaver_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "voice",
+            stringResource(R.string.voice_title),
+            stringResource(R.string.settings_voice_summary),
         ),
         com.monthbird.app.ui.SettingsIndexView.Row(
             "message",

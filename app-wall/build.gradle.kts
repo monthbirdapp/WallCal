@@ -113,6 +113,9 @@ dependencies {
     // code in the app so the feature can be packed and dropped as a unit; the
     // app compiles and runs unchanged when its switch is off.
     implementation(project(":media"))
+    // Optional open voice layer (spoken morning briefing). Same rule as :media:
+    // the app builds and runs without it, and the feature is behind a switch.
+    implementation(project(":voice"))
     // Stable seam between the open app and the closed Pro module.
     implementation(project(":pro-api"))
 

@@ -2672,6 +2672,80 @@
         "hub/src/jvmTest/kotlin/com/monthbird/app/hub/page/TaskAssignmentTest.kt",
         "app-wall/src/androidTest/java/com/monthbird/app/lan/PairingAuthTest.kt"
       ]
+    },
+    {
+      "id": "voice_briefing",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "语音播报",
+        "en": "Spoken briefing"
+      },
+      "desc": {
+        "zh": "每天在你选定的时间朗读当天的日程（可选包含任务）。句子在 :core 里由纯函数拼成，可离线单测；发声走可插拔的 Speaker：本机 TTS 引擎，或你自己配置地址与密钥的网络语音服务。两者都不写死、都不内置账号或密钥，默认用本机引擎；首选不可用时回退到另一个。实验性功能，音质与可用性取决于所选引擎，不保证每种设备都能发声。",
+        "en": "Reads the day's schedule aloud at an hour you pick (optionally including tasks). The sentence is composed by a pure function in :core, so it is unit-testable offline; speaking goes through a pluggable Speaker — the device's own TTS engine, or a network voice service whose endpoint and key you configure yourself. Neither is hard-coded, no account or key ships with the app, the device engine is the default, and an unavailable preferred provider falls back to the other. Experimental: voice quality and availability depend on the engine you choose, and not every device can speak."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/voice/VoiceBriefing.kt",
+        "voice/src/main/java/com/monthbird/app/speech/Speaker.kt",
+        "voice/src/main/java/com/monthbird/app/speech/DeviceSpeaker.kt",
+        "voice/src/main/java/com/monthbird/app/speech/RemoteSpeaker.kt",
+        "voice/src/main/java/com/monthbird/app/speech/SpeechKit.kt",
+        "app-wall/src/main/java/com/monthbird/app/data/VoiceBriefingScheduler.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/VoiceSettings.kt"
+      ],
+      "protocol": [
+        "voice_briefing",
+        "voice_hour",
+        "voice_include_tasks",
+        "voice_provider",
+        "voice_remote_endpoint"
+      ],
+      "strings": [
+        "voice_title",
+        "voice_enable",
+        "voice_desc",
+        "voice_unavailable",
+        "voice_experimental",
+        "voice_hour",
+        "voice_include_tasks",
+        "voice_include_tasks_desc",
+        "voice_provider",
+        "voice_provider_device",
+        "voice_provider_device_missing",
+        "voice_provider_remote",
+        "voice_provider_remote_unset",
+        "voice_device_missing_hint",
+        "voice_remote_unset_hint",
+        "voice_endpoint",
+        "voice_key",
+        "voice_key_set",
+        "voice_key_hint",
+        "voice_key_clear",
+        "voice_preview"
+      ],
+      "acceptance": [
+        "With nothing scheduled the briefing says nothing at all, rather than announcing an empty day.",
+        "All-day items are said before timed ones, merged into one clause; timed items are ordered by clock.",
+        "Round hours drop the minutes; single-digit minutes are spoken as a unit in both languages.",
+        "A private calendar is not read aloud on the wall: only on-wall calendars are included, by the same rule as reminders.",
+        "The device engine is the default; the endpoint and key are configuration, and the key is never reported in /status.",
+        "An unavailable preferred provider falls back to the other one once, rather than going silent.",
+        "The settings switch is disabled with the reason when neither a device engine nor a configured network service exists."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/voice/VoiceBriefingTest.kt",
+        "manual: set the briefing to the next hour on the LX04 with a events seeded, choose the device engine, and confirm it speaks the day once"
+      ]
     }
   ]
 }

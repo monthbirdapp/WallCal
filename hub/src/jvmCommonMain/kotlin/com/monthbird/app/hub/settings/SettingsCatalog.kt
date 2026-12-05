@@ -123,6 +123,27 @@ object SettingsCatalog {
         Def("view_mode", ENUM, "month", allowed = setOf("month", "week", "timeline", "table")),
         Def("skin", ENUM, "classic", allowed = SKINS),
         Def("reminders", BOOL, "true"),
+        // Spoken morning briefing. Three settings, because the three questions
+        // are genuinely separate: whether it speaks at all, at what hour, and
+        // whether it also reads the day's tasks or only calendar events. A
+        // single "voice on" would force one answer to all three.
+        Def("voice_briefing", BOOL, "false"),
+        Def("voice_hour", INT, "7", range = 0..23),
+        Def("voice_include_tasks", BOOL, "true"),
+        // Which engine speaks. "device" uses whatever the panel ships and costs
+        // nothing; "remote" uses a configured HTTPS endpoint. Neither is a
+        // build-time constant: the panel may have no engine, and a product must
+        // not compile a subscription key into itself.
+        Def("voice_provider", ENUM, "device", allowed = setOf("device", "remote")),
+        // The two halves of a remote provider. Both blank by default, and both
+        // required before "remote" can be chosen — an empty key is "not
+        // configured" rather than a silent failure at 7 a.m.
+        Def("voice_remote_endpoint", STR, "", check = { raw ->
+            raw.isBlank() || raw.startsWith("https://") || raw.startsWith("http://")
+        }),
+        // A credential, so it is not reported in `/status`: a phone does not need
+        // it back, and echoing a key is how it ends up in a log.
+        Def("voice_remote_key", STR, "", reported = false),
         Def("screensaver", BOOL, "false"),
         Def("ss_interval_s", INT, "300", range = 15..3600),
         Def("ss_idle_min", INT, "5", range = 1..60),

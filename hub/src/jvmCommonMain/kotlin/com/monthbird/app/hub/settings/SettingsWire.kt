@@ -61,6 +61,18 @@ object SettingsWire {
         if (settings.hasVideoTranscodeFrom()) {
             put("ss_video_transcode_from", settings.videoTranscodeFrom)
         }
+        if (settings.hasVoiceBriefing()) put("voice_briefing", settings.voiceBriefing.str())
+        if (settings.hasVoiceHour()) put("voice_hour", settings.voiceHour.toString())
+        if (settings.hasVoiceIncludeTasks()) {
+            put("voice_include_tasks", settings.voiceIncludeTasks.str())
+        }
+        if (settings.hasVoiceProvider()) put("voice_provider", settings.voiceProvider)
+        if (settings.hasVoiceRemoteEndpoint()) {
+            put("voice_remote_endpoint", settings.voiceRemoteEndpoint)
+        }
+        // Write-only: accepted on the way in, never reported back, so a key
+        // does not travel to every controller that asks for /status.
+        if (settings.hasVoiceRemoteKey()) put("voice_remote_key", settings.voiceRemoteKey)
 
         if (display != null) putAll(fromDesiredDisplay(display))
     }
@@ -143,6 +155,11 @@ object SettingsWire {
             .setAutoTimezone(get("auto_timezone").toBoolean())
             .setAutoLocation(get("auto_location").toBoolean())
             .setVideoTranscodeFrom(get("ss_video_transcode_from"))
+            .setVoiceBriefing(get("voice_briefing").toBoolean())
+            .setVoiceHour(get("voice_hour").toIntOrNull() ?: 7)
+            .setVoiceIncludeTasks(get("voice_include_tasks").toBoolean())
+            .setVoiceProvider(get("voice_provider"))
+            .setVoiceRemoteEndpoint(get("voice_remote_endpoint"))
 
         displayBuilder
             .setFontScale(get("font_scale"))

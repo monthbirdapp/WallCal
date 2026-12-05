@@ -6,6 +6,9 @@ Monthbird downloads the ICS/iCal links you add, directly from the address you en
 2. Weather (optional)
 If you choose a city, Monthbird sends the city name to Open-Meteo's free geocoding service (geocoding-api.open-meteo.com) and the resulting coordinates to its forecast service (api.open-meteo.com) to get current conditions. No device identifier or account is sent. If you leave the city empty, no weather request is made.
 
+2b. Spoken briefing with a network voice (optional, off by default)
+If you turn on the spoken morning briefing and choose a network voice service, Monthbird sends the sentence it will speak (which includes your events for the day) to the endpoint and key you configured, to get audio back. The default voice engine is the one already on the device, which sends nothing. Monthbird does not include a voice service, an account or a key of its own; you configure the endpoint and key yourself. Turning the briefing off stops all such requests.
+
 2a. Automatic time zone and weather city (optional, off by default)
 If you turn on automatic time zone or automatic weather city, Monthbird asks a public IP-address lookup service (one of ipwho.is, ip-api.com, ipapi.co, tried in that order) roughly where this device is. Those services see your public IP address, which is what any website sees when you visit it; the answer is a city and a time zone. Monthbird stores that city and zone on the device and sends nothing else. It does not ask for a location permission and does not use GPS, Wi-Fi names or cell towers. Turning both switches off stops all such requests.
 

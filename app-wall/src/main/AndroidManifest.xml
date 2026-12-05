@@ -55,5 +55,11 @@
         <receiver
             android:name=".data.ReminderReceiver"
             android:exported="false" />
+
+        <!-- The daily spoken briefing. Explicit intent from our own alarm only;
+             nothing outside the app can make the wall start talking. -->
+        <receiver
+            android:name=".data.VoiceBriefingReceiver"
+            android:exported="false" />
     </application>
 </manifest>

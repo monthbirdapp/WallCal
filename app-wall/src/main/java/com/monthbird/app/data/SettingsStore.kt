@@ -501,6 +501,27 @@ class SettingsStore private constructor(private val context: Context) {
         prefs[KEY_REMINDERS] ?: true
     }
 
+    // ---- spoken briefing -------------------------------------------------
+    // Projected from the settings map the catalog drives, not given their own
+    // preference keys: a briefing is an ordinary setting, and a second store
+    // for it is exactly the drift SettingsParityTest exists to prevent.
+
+    val voiceBriefingFlow: Flow<Boolean> = settingsFlow.map { it["voice_briefing"] == "true" }
+
+    val voiceHourFlow: Flow<Int> = settingsFlow.map { it["voice_hour"]?.toIntOrNull() ?: 7 }
+
+    val voiceIncludeTasksFlow: Flow<Boolean> =
+        settingsFlow.map { it["voice_include_tasks"] != "false" }
+
+    val voiceProviderFlow: Flow<String> =
+        settingsFlow.map { it["voice_provider"].orEmpty().ifBlank { "device" } }
+
+    val voiceRemoteEndpointFlow: Flow<String> =
+        settingsFlow.map { it["voice_remote_endpoint"].orEmpty() }
+
+    val voiceRemoteKeyFlow: Flow<String> =
+        settingsFlow.map { it["voice_remote_key"].orEmpty() }
+
     /** First-run wizard completed (only the wall role shows one). */
     val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[KEY_WIZARD_DONE] ?: false

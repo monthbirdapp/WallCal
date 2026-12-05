@@ -366,6 +366,17 @@ message ReportedState {
   // Empty means "play locally or not at all". A host[:port], not a device id:
   // the transcoder is whichever capable device is awake, not a fixed pair.
   string video_transcode_from = 30;
+  // Spoken morning briefing. The hour and the task inclusion are separate
+  // choices: a household may want the briefing at 6 for a school run, and may
+  // want tasks read aloud in one room but not the other (two walls, two
+  // settings).
+  bool voice_briefing = 31;
+  int32 voice_hour = 32;
+  bool voice_include_tasks = 33;
+  // "device" or "remote". The endpoint is an ordinary setting; the key is not
+  // reported back.
+  string voice_provider = 34;
+  string voice_remote_endpoint = 35;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -619,6 +630,14 @@ message DesiredSettings {
   optional bool screensaver_video = 20;
   // Which LAN host should transcode video for this panel. Empty clears it.
   optional string video_transcode_from = 21;
+  // Spoken morning briefing, and its two sub-choices.
+  optional bool voice_briefing = 22;
+  optional int32 voice_hour = 23;
+  optional bool voice_include_tasks = 24;
+  optional string voice_provider = 25;
+  optional string voice_remote_endpoint = 26;
+  // Write-only in practice: accepted here, never reflected in ReportedState.
+  optional string voice_remote_key = 27;
 }
 
 // Same shape as DisplayState, same optional semantics.

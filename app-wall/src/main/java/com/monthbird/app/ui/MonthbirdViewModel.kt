@@ -260,6 +260,80 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- spoken briefing -------------------------------------------------
+    // Four settings rather than one switch, because "should it speak", "when",
+    // "which engine" and "read my tasks too" are separate decisions a household
+    // makes for different reasons. All default to off/device, so nothing is
+    // spoken and nothing is sent anywhere without an explicit choice.
+
+    val voiceBriefing: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["voice_briefing"] == "true" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val voiceHour: StateFlow<Int> = settings.settingsFlow
+        .map { it["voice_hour"]?.toIntOrNull() ?: 7 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 7)
+
+    val voiceIncludeTasks: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["voice_include_tasks"] != "false" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** "device" or "remote": which engine speaks, never a build-time constant. */
+    val voiceProvider: StateFlow<String> = settings.settingsFlow
+        .map { it["voice_provider"].orEmpty().ifBlank { "device" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "device")
+
+    val voiceRemoteEndpoint: StateFlow<String> = settings.settingsFlow
+        .map { it["voice_remote_endpoint"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** Whether a remote key is stored; the key itself is never read into the UI. */
+    val voiceRemoteKeySet: StateFlow<Boolean> = settings.settingsFlow
+        .map { !it["voice_remote_key"].isNullOrBlank() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setVoiceBriefing(on: Boolean) {
+        viewModelScope.launch {
+            settings.setSetting("voice_briefing", on.toString())
+            com.monthbird.app.data.ReminderScheduler.reschedule(getApplication())
+        }
+    }
+
+    fun setVoiceHour(hour: Int) {
+        viewModelScope.launch {
+            settings.setSetting("voice_hour", hour.coerceIn(0, 23).toString())
+            com.monthbird.app.data.ReminderScheduler.reschedule(getApplication())
+        }
+    }
+
+    fun setVoiceIncludeTasks(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("voice_include_tasks", on.toString()) }
+    }
+
+    fun setVoiceProvider(provider: String) {
+        viewModelScope.launch {
+            settings.setSetting(
+                "voice_provider",
+                if (provider == "remote") "remote" else "device",
+            )
+        }
+    }
+
+    fun setVoiceRemoteEndpoint(url: String) {
+        viewModelScope.launch { settings.setSetting("voice_remote_endpoint", url.trim()) }
+    }
+
+    fun setVoiceRemoteKey(key: String) {
+        viewModelScope.launch { settings.setSetting("voice_remote_key", key.trim()) }
+    }
+
+    /** Speaks a sample so a person can hear the voice before 7 a.m. arrives. */
+    fun previewVoice() {
+        viewModelScope.launch {
+            com.monthbird.app.data.VoiceBriefingScheduler.speakNow(getApplication(), preview = true)
+        }
+    }
+
     /** True when a hardware decoder exists, so the UI can disable rather than hide. */
     val hasVideoDecoder: Boolean get() = com.monthbird.app.data.Capabilities.hasHardwareH264Decoder()
 

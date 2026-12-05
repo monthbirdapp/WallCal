@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -227,10 +229,11 @@ private fun privacyText(context: Context): String =
             .use { it.readText() }
     }.getOrElse { context.getString(R.string.privacy_load_failed) }
 
-private fun copy(context: Context, text: String) {
+/** Copies to the clipboard; true when the system accepted it. */
+private fun copy(context: Context, text: String): Boolean = runCatching {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     cm.setPrimaryClip(android.content.ClipData.newPlainText("Monthbird diagnostics", text))
-}
+}.isSuccess
 
 private fun version(context: Context): Pair<String, Long> = runCatching {
     val info = if (Build.VERSION.SDK_INT >= 33) {
@@ -300,4 +303,99 @@ private fun diagnostics(
             context.getString(if (hasCrash) R.string.yes else R.string.no),
         ),
     ).joinToString("\n")
+}
+
+/**
+ * The device's own report of itself, as read-only rows plus one copy button.
+ *
+ * This is a support surface, not a settings surface: nothing here is a control.
+ * It exists because a wall in someone's kitchen cannot run adb, and each round
+ * trip of "what does it say under About?" costs a day. The groups are ordered
+ * the way a person debugs — hardware, then what they see, then whether it can
+ * reach the network, then what it was allowed to do, then whether it has room
+ * left, then whether the process looks healthy.
+ *
+ * Rows that answer "is this working?" carry [SelfCheck.Item.ok]; a false one is
+ * called out at the top rather than left for the reader to find. A page of grey
+ * facts where one line matters is a page of grey facts.
+ */
+@Composable
+fun SelfCheckSection(role: String?) {
+    val context = LocalContext.current
+    val items = remember(role) { com.monthbird.app.data.SelfCheck.report(context, role) }
+    var copied by remember { mutableStateOf(false) }
+    val attention = items.filter { it.ok == false }
+
+    SettingsSection(title = stringResource(R.string.selfcheck_title), icon = WallIcons.Diagnostics) {
+        if (attention.isNotEmpty()) {
+            Text(
+                stringResource(R.string.selfcheck_attention),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            attention.forEach { item ->
+                Row(Modifier.fillMaxWidth()) {
+                    Text(
+                        item.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        item.value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+        SectionHint(stringResource(R.string.selfcheck_hint))
+
+        // Grouped in the enum's order, so the page and the copied text agree.
+        com.monthbird.app.data.SelfCheck.Group.entries.forEach { group ->
+            val rows = items.filter { it.group == group }
+            if (rows.isEmpty()) return@forEach
+            SettingLabel(
+                stringResource(
+                    when (group) {
+                        com.monthbird.app.data.SelfCheck.Group.DEVICE -> R.string.selfcheck_group_device
+                        com.monthbird.app.data.SelfCheck.Group.DISPLAY -> R.string.selfcheck_group_display
+                        com.monthbird.app.data.SelfCheck.Group.NETWORK -> R.string.selfcheck_group_network
+                        com.monthbird.app.data.SelfCheck.Group.PERMISSIONS -> R.string.selfcheck_group_permissions
+                        com.monthbird.app.data.SelfCheck.Group.STORAGE -> R.string.selfcheck_group_storage
+                        com.monthbird.app.data.SelfCheck.Group.RUNTIME -> R.string.selfcheck_group_runtime
+                        com.monthbird.app.data.SelfCheck.Group.APP -> R.string.selfcheck_group_app
+                    }
+                )
+            )
+            rows.forEach { item ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(
+                        item.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        item.value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.ok == false) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        TextButton(onClick = {
+            copied = copy(
+                context,
+                com.monthbird.app.data.SelfCheck.toText(context, items),
+            )
+        }) {
+            Text(
+                stringResource(
+                    if (copied) R.string.selfcheck_copied else R.string.selfcheck_copy
+                )
+            )
+        }
+    }
 }

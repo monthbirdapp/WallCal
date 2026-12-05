@@ -65,17 +65,7 @@ object Connectivity {
             ?: return
         val app = context.applicationContext
 
-        fun snapshot(): State {
-            val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-            val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-            val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            return State(
-                online = online,
-                wifi = wifi,
-                bluetooth = bluetoothOn(app) ?: false,
-                bluetoothUnknown = bluetoothOn(app) == null,
-            )
-        }
+        fun snapshot(): State = readNow(app)
 
         // Seed immediately so the first frame is not blank, then let the
         // callback correct it: a registration deliverable can be a second late.
@@ -109,6 +99,26 @@ object Connectivity {
         registered = null
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         runCatching { cm?.unregisterNetworkCallback(callback) }
+    }
+
+    /**
+     * Connectivity right now, without the observer.
+     *
+     * [state] is fed by a callback that only runs once something has called
+     * [start] — normally the status bar. The self-check can be opened on a page
+     * where the status bar has never been composed, and reading the stale
+     * default there reported a connected panel as offline. A diagnostic that
+     * asks "is there a network" must ask the system, not a cache that may never
+     * have been filled.
+     */
+    fun readNow(context: Context): State {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return State()
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val bt = bluetoothOn(context.applicationContext)
+        return State(online = online, wifi = wifi, bluetooth = bt ?: false, bluetoothUnknown = bt == null)
     }
 
     /**

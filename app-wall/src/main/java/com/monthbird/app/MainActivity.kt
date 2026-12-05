@@ -765,6 +765,7 @@ private fun SettingsScreen(
                 "connection" -> PairingCard()
                 "about" -> AboutSettings(vm)
                 else -> {
+                    com.monthbird.app.ui.SelfCheckSection(role)
                     CrashCard(vm)
                     PerfBaselineCard(onRun = onRunPerf)
                 }

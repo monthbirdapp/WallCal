@@ -2152,6 +2152,86 @@
       ]
     },
     {
+      "id": "self_check",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "设备自检报告",
+        "en": "Device self-check report"
+      },
+      "desc": {
+        "zh": "设置页「诊断」列出整机状态：型号与系统、CPU 与内存、性能档位、屏幕与方向、联网与局域网地址、通知与精确闹钟权限、可用存储、堆内存与运行时长、版本与角色。不满足的行在最上方单独标红。整份报告可一键复制，用于售后排查——墙在别人家里，报一次问题来回问三轮比一次带全信息贵得多。",
+        "en": "Settings → Diagnostics lists the whole device's state: model and OS, CPU and RAM, performance tier, screen and orientation, connectivity and LAN address, notification and exact-alarm permission, free storage, heap and uptime, version and role. Rows that are not satisfied are called out at the top. The whole report copies in one tap, for support: a wall lives in someone else's kitchen, and three rounds of \"what does it say under About?\" cost far more than one complete report."
+      },
+      "code": [
+        "data/SelfCheck.kt",
+        "ui/AboutSettings.kt",
+        "data/Connectivity.kt",
+        "data/DeviceProfile.kt"
+      ],
+      "protocol": [],
+      "strings": [
+        "selfcheck_title",
+        "selfcheck_hint",
+        "selfcheck_copy",
+        "selfcheck_copied",
+        "selfcheck_copy_header",
+        "selfcheck_attention",
+        "selfcheck_group_device",
+        "selfcheck_group_display",
+        "selfcheck_group_network",
+        "selfcheck_group_permissions",
+        "selfcheck_group_storage",
+        "selfcheck_group_runtime",
+        "selfcheck_group_app",
+        "selfcheck_model",
+        "selfcheck_android",
+        "selfcheck_cpu",
+        "selfcheck_ram",
+        "selfcheck_tier",
+        "selfcheck_screen",
+        "selfcheck_orientation",
+        "selfcheck_online",
+        "selfcheck_wifi",
+        "selfcheck_lan_address",
+        "selfcheck_notifications",
+        "selfcheck_exact_alarm",
+        "selfcheck_free_space",
+        "selfcheck_heap",
+        "selfcheck_uptime",
+        "selfcheck_last_crash",
+        "selfcheck_version",
+        "selfcheck_role",
+        "selfcheck_locale",
+        "selfcheck_timezone",
+        "selfcheck_granted",
+        "selfcheck_denied",
+        "selfcheck_not_required"
+      ],
+      "acceptance": [
+        "A row answers its own question: no row reports a value without saying whether it is working, and only an explicit failure is marked, not every informational line.",
+        "Connectivity is queried when the page opens, not read from the observer's cache: opening Diagnostics before the status bar has ever composed must still report a connected panel as online.",
+        "Notifications and exact alarms are reported separately, because a revoked permission and a muted channel stop a reminder and are fixed in different screens.",
+        "Nothing on the page requests a permission, opens a dialog or writes system state.",
+        "Copy puts the whole grouped report on the clipboard and the button says so; a failed copy says so instead of staying silent.",
+        "The copied text uses the same group order as the page, so two renderings of one report agree.",
+        "A 533x320 dp panel scrolls the report without clipping a group."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "app-wall/src/test/java/com/monthbird/app/data/SelfCheckTest.kt",
+        "manual: open Settings → Diagnostics on the LX04 with Wi-Fi up; every network row is green and no row appears under Needs attention"
+      ]
+    },
+    {
       "id": "touch_feedback",
       "surface": "wall",
       "scope": "free",

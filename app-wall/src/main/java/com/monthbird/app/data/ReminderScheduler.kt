@@ -207,6 +207,138 @@ object ReminderScheduler {
         )
         manager.createNotificationChannel(channel)
     }
+
+    /**
+     * Shows the full-screen alert, when the household asked for one.
+     *
+     * Read synchronously here because this runs in a broadcast receiver, which
+     * cannot suspend. That is acceptable only because the setting is one boolean
+     * in a preferences map the app already holds in memory; a `goAsync` for one
+     * flag would cost more than it saves.
+     *
+     * The alert is *in addition to* the notification, never instead of it: a
+     * panel with notifications turned off still has a screen, and a phone paired
+     * to a wall that is currently showing settings still deserves the shade.
+     */
+    fun ringIfFullscreen(context: Context, intent: Intent, title: String, isTask: Boolean) {
+        val store = SettingsStore.get(context)
+        // Wall only. The same APK runs as a phone controller, and covering a
+        // phone's screen while its owner is doing something else is not a
+        // reminder — that is the notification's job.
+        val wall = runCatching {
+            kotlinx.coroutines.runBlocking { store.roleFlow.first() } ==
+                com.monthbird.app.MonthbirdApp.ROLE_WALL
+        }.getOrDefault(false)
+        if (!wall) return
+        if (!runCatching { kotlinx.coroutines.runBlocking { store.fullscreenAlarmFlow.first() } }
+                .getOrDefault(false)
+        ) return
+
+        val startAt = intent.getLongExtra("start_at", 0L)
+        val source = if (isTask) "task" else "event"
+        val start = Instant.ofEpochMilli(startAt)
+        val key = intent.getStringExtra("key")?.takeIf { it.isNotBlank() }
+            ?: com.monthbird.app.alarm.AlertSequence.key(title, start, source)
+
+        val ring = com.monthbird.app.alarm.AlertSequence.Ring(
+            key = key,
+            title = title,
+            at = Instant.now(),
+            repeat = intent.getIntExtra("repeat", 0),
+        )
+        AlertCenter.ring(ring)
+        armRepeat(context, ring, title, repeatMinutes(context), isTask)
+    }
+
+    /**
+     * The repeat interval in minutes, read synchronously.
+     *
+     * A receiver cannot suspend, and this is one integer from a preferences map
+     * the app already holds; a `goAsync` for it would cost more than it saves.
+     * Zero is a legitimate value and means "ring once".
+     */
+    private fun repeatMinutes(context: Context): Int = runCatching {
+        kotlinx.coroutines.runBlocking {
+            SettingsStore.get(context).alarmRepeatMinFlow.first()
+        }
+    }.getOrDefault(0)
+
+    /**
+     * Arms the next ring of an alert nobody has acknowledged.
+     *
+     * Cancelled implicitly rather than explicitly: the repeat checks
+     * [AlertCenter.isActive] when it fires, so a dismissal between now and then
+     * makes it a no-op without needing the original PendingIntent to cancel.
+     */
+    fun armRepeat(
+        context: Context,
+        ring: com.monthbird.app.alarm.AlertSequence.Ring,
+        title: String,
+        minutes: Int,
+        isTask: Boolean,
+    ) {
+        val next = com.monthbird.app.alarm.AlertSequence.nextRepeat(ring, minutes) ?: return
+        armAt(context, ring, title, isTask, next, repeat = ring.repeat + 1)
+    }
+
+    /**
+     * Snoozes the ringing alert: closes the overlay and arms one ring at
+     * [minutes] from now.
+     *
+     * The snoozed ring is a *ring*, not a repeat — it fires once at its time and
+     * then its own repeats start counting from zero. That is what a person means
+     * by "ten more minutes", and it keeps the repeat cap meaning "how many times
+     * this one alert insisted" rather than "how many times in total".
+     */
+    fun snooze(context: Context, minutes: Int) {
+        val current = AlertCenter.active.value ?: return
+        val ring = AlertCenter.snooze(Instant.now(), minutes) ?: return
+        armAt(context, ring, current.title, AlertCenter.isTask(current.key), ring.at, repeat = 0)
+    }
+
+    /**
+     * Arms one ring at an absolute time.
+     *
+     * `repeat` travels in the intent so the fired ring knows its place in the
+     * sequence: a snoozed ring arrives as repeat 0 and may repeat, a fifth
+     * repeat arrives as 5 and stops.
+     */
+    private fun armAt(
+        context: Context,
+        ring: com.monthbird.app.alarm.AlertSequence.Ring,
+        title: String,
+        isTask: Boolean,
+        at: Instant,
+        repeat: Int,
+    ) {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = "com.monthbird.app.ALERT_REPEAT"
+            putExtra("key", ring.key)
+            putExtra("title", title)
+            putExtra("repeat", repeat)
+            putExtra("is_task", isTask)
+            // Carried so the fired alert reboots the same key: a snoozed ring
+            // must still be droppable by a dismissal.
+            putExtra("start_at", ring.at.toEpochMilli())
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            // Unique per ring, so successive repeats do not overwrite each other
+            // while the previous one is still pending.
+            ("ring|${ring.key}|$repeat|${at.epochSecond}").hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val canExact = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
+        runCatching {
+            if (canExact) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pending)
+            } else {
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pending)
+            }
+        }.onFailure { android.util.Log.w("Monthbird", "alert ring rejected", it) }
+    }
 }
 
 /** Fires the heads-up notification, and re-schedules at midnight. */
@@ -224,18 +356,34 @@ class ReminderReceiver : BroadcastReceiver() {
                 post(context, intent, isTask = true)
                 return
             }
+            // A repeat armed by the full-screen alert. If the alert was
+            // dismissed while this was in flight, its key is no longer active
+            // and the ring is dropped — which is why dismiss needs no alarm
+            // cancellation to be correct.
+            "com.monthbird.app.ALERT_REPEAT" -> {
+                val key = intent.getStringExtra("key") ?: return
+                if (!AlertCenter.isActive(key)) return
+                post(context, intent, isTask = intent.getBooleanExtra("is_task", false))
+                return
+            }
         }
         post(context, intent, isTask = false)
     }
 
     private fun post(context: Context, intent: Intent, isTask: Boolean) {
+        val title = intent.getStringExtra("title") ?: return
+        // The full-screen alert and the notification answer different rooms:
+        // the panel shows the event to whoever walks past, and the notification
+        // exists for a phone paired to the same wall. Posting both is not
+        // duplication — a wall with notifications switched off must still ring.
+        ReminderScheduler.ringIfFullscreen(context, intent, title, isTask)
+
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) return
 
         ReminderScheduler.ensureChannel(context)
-        val title = intent.getStringExtra("title") ?: return
         val startAt = intent.getLongExtra("start_at", 0L)
         val lead = intent.getIntExtra("lead", 0)
         val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")

@@ -260,6 +260,36 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- full-screen alert -------------------------------------------------
+
+    val fullscreenAlarm: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["alarm_fullscreen"] != "false" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val alarmRepeatMin: StateFlow<Int> = settings.settingsFlow
+        .map { it["alarm_repeat_min"]?.toIntOrNull() ?: 5 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 5)
+
+    val alarmSnoozeMin: StateFlow<Int> = settings.settingsFlow
+        .map { it["alarm_snooze_min"]?.toIntOrNull() ?: 10 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 10)
+
+    fun setFullscreenAlarm(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("alarm_fullscreen", on.toString()) }
+    }
+
+    fun setAlarmRepeatMin(minutes: Int) {
+        viewModelScope.launch {
+            settings.setSetting("alarm_repeat_min", minutes.coerceIn(0, 60).toString())
+        }
+    }
+
+    fun setAlarmSnoozeMin(minutes: Int) {
+        viewModelScope.launch {
+            settings.setSetting("alarm_snooze_min", minutes.coerceIn(1, 120).toString())
+        }
+    }
+
     // ---- spoken briefing -------------------------------------------------
     // Four settings rather than one switch, because "should it speak", "when",
     // "which engine" and "read my tasks too" are separate decisions a household

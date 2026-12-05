@@ -591,6 +591,20 @@ NanoHTTPD - BSD 3-Clause
     <string name="wake_heard">听到：%1$s</string>
     <string name="wake_dismiss">忽略</string>
     <string name="settings_wake_summary">唤醒词与语音输入</string>
+
+    <!-- 全屏提醒。 -->
+    <string name="alarm_section">提醒方式</string>
+    <string name="alarm_fullscreen">全屏提醒</string>
+    <string name="alarm_fullscreen_desc">到点时用整块屏幕显示事件和两个按钮，而不只是发一条通知。</string>
+    <string name="alarm_repeat">未确认时重复响铃</string>
+    <string name="alarm_repeat_never">只响一次</string>
+    <string name="alarm_snooze">稍后提醒</string>
+    <string name="alarm_now">提醒</string>
+    <string name="alarm_again">还没处理 · 第 %1$d 次</string>
+    <string name="alarm_at">原定 %1$s</string>
+    <string name="alarm_dismiss">知道了</string>
+    <string name="alarm_notification_only">两项都关时，提醒只剩一条通知——在没人看的墙上很容易错过。</string>
+    <string name="settings_alarm_summary">全屏提醒、重复与稍后</string>
     <string name="assistant_title">助手（实验性）</string>
     <string name="assistant_experimental">实验性功能。会把日历内容发送到你配置的服务。地址、模型和密钥都由你自己提供。</string>
     <string name="assistant_no_key_shipped">不内置任何 API 密钥或模型。在下面三项都填好之前，不会向任何地方发送内容。</string>

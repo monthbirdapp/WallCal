@@ -594,6 +594,20 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="wake_heard">Heard: %1$s</string>
     <string name="wake_dismiss">Dismiss</string>
     <string name="settings_wake_summary">Wake word and speech input</string>
+
+    <!-- Full-screen reminder alert. -->
+    <string name="alarm_section">Reminder alerts</string>
+    <string name="alarm_fullscreen">Take over the screen</string>
+    <string name="alarm_fullscreen_desc">A reminder covers the calendar with the event and two buttons, instead of only posting a notification.</string>
+    <string name="alarm_repeat">Ring again if ignored</string>
+    <string name="alarm_repeat_never">Once</string>
+    <string name="alarm_snooze">Snooze for</string>
+    <string name="alarm_now">Reminder</string>
+    <string name="alarm_again">Still waiting · ring %1$d</string>
+    <string name="alarm_at">Scheduled for %1$s</string>
+    <string name="alarm_dismiss">Done</string>
+    <string name="alarm_notification_only">With both off, a reminder is a notification only — easy to miss on a wall nobody is looking at.</string>
+    <string name="settings_alarm_summary">Full-screen alerts, repeats and snooze</string>
     <string name="assistant_title">Assistant (experimental)</string>
     <string name="assistant_experimental">Experimental. Sends your calendar content to the service you configure. Bring your own endpoint, model and key.</string>
     <string name="assistant_no_key_shipped">No API key or model is included. Nothing is sent anywhere until you fill in all three fields below.</string>

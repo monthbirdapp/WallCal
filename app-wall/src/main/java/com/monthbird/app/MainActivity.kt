@@ -267,6 +267,27 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 onDismiss = { detailState.value = null },
             )
         }
+        // A ringing reminder outranks everything — the detail sheet, settings,
+        // the screensaver and the dimmed panel — because the one thing a wall
+        // must never do is be quiet when it was asked to speak up. Drawing it
+        // last in the root Box is what guarantees that ordering.
+        val alert by com.monthbird.app.data.AlertCenter.active.collectAsState()
+        val snoozeMinutes by vm.alarmSnoozeMin.collectAsState()
+        alert?.let { ring ->
+            com.monthbird.app.ui.AlarmOverlay(
+                ring = ring,
+                snoozeMinutes = snoozeMinutes,
+                onSnooze = {
+                    com.monthbird.app.data.ReminderScheduler.snooze(context, snoozeMinutes)
+                },
+                onDismiss = {
+                    // Dismissal is recorded before the overlay disappears: an
+                    // armed repeat checks this and drops itself if it is no
+                    // longer the active alert.
+                    com.monthbird.app.data.AlertCenter.dismiss()
+                },
+            )
+        }
         }
         }
     }
@@ -808,6 +829,8 @@ private fun SettingsScreen(
                 "display" -> {
                     DisplaySettings(vm)
                     RemindersSwitch(reminders) { vm.setReminders(it) }
+                    Spacer(Modifier.height(Spacing.l))
+                    com.monthbird.app.ui.AlarmCard(vm)
                 }
                 // Sleep shares this page with the screensaver: they are the two
                 // ways the wall goes quiet, they read as one question to a

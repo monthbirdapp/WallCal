@@ -78,6 +78,9 @@ object SettingsWire {
         if (settings.hasVoiceWakePhrases()) {
             put("voice_wake_phrases", settings.voiceWakePhrases.trim())
         }
+        if (settings.hasAlarmFullscreen()) put("alarm_fullscreen", settings.alarmFullscreen.str())
+        if (settings.hasAlarmRepeatMin()) put("alarm_repeat_min", settings.alarmRepeatMin.toString())
+        if (settings.hasAlarmSnoozeMin()) put("alarm_snooze_min", settings.alarmSnoozeMin.toString())
         // Write-only: accepted on the way in, never reported back, so a key
         // does not travel to every controller that asks for /status.
         if (settings.hasVoiceRemoteKey()) put("voice_remote_key", settings.voiceRemoteKey)
@@ -175,6 +178,9 @@ object SettingsWire {
             .setHomeLayout(get("home_layout"))
             .setVoiceWake(get("voice_wake").toBoolean())
             .setVoiceWakePhrases(get("voice_wake_phrases"))
+            .setAlarmFullscreen(get("alarm_fullscreen").toBoolean())
+            .setAlarmRepeatMin(get("alarm_repeat_min").toIntOrNull() ?: 5)
+            .setAlarmSnoozeMin(get("alarm_snooze_min").toIntOrNull() ?: 10)
 
         displayBuilder
             .setFontScale(get("font_scale"))

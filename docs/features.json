@@ -2932,6 +2932,67 @@
         "core/src/test/kotlin/com/monthbird/app/voice/WakeWordTest.kt",
         "manual: on a device with a recogniser, enable voice input, say the wake phrase and a question, and confirm the answer is spoken; then press HOME and confirm the microphone indicator stops"
       ]
+    },
+    {
+      "id": "alarm_alert",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "全屏提醒（闻铃即见）",
+        "en": "Full-screen reminder alert"
+      },
+      "desc": {
+        "zh": "提醒到点时用整块屏幕覆盖日历，显示事件标题、原定时间和两个按你的手大小做的按钮：稍后提醒、知道了。墙上没人看通知栏，所以只发通知的提醒在墙上不算提醒。没人处理时按设定间隔重复响铃，最多五次；稍后提醒从按下那一刻起算，而且算作一次新的提醒（所以再稍后一次也还会响）。全屏提醒与通知同时存在而不是互相替代——关掉通知的墙仍然要响，只有手机上的角色才只收通知，不会在别人正用手机时霸屏。重复不是靠取消 alarm 实现的：重复触发时会检查这条提醒是否仍是当前提醒，已处理就直接丢弃，因此即使进程被杀也不会有幽灵响铃。设置里可以关掉全屏、把重复设成“只响一次”、或调整稍后间隔。",
+        "en": "When a reminder fires it covers the calendar with the event title, the scheduled time, and two buttons sized for a hand: snooze and done. Nobody watches the notification shade on a wall, so a shade-only reminder is not a reminder there. If nobody acknowledges it, it rings again at the configured interval, up to five times; snoozing counts from the moment it is pressed and is a fresh alert, so a second snooze still rings. The full-screen alert is in addition to the notification rather than instead of it — a wall with notifications disabled must still ring — and a phone in controller role gets only the notification, never a screen takeover while its owner is doing something else. Repeats are not implemented by cancelling alarms: a repeat checks whether it is still the active alert and drops itself if not, so a killed process cannot resurrect a dismissed reminder. Settings can turn the takeover off, set repeats to once, or change the snooze interval."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/alarm/AlertSequence.kt",
+        "app-wall/src/main/java/com/monthbird/app/data/AlertCenter.kt",
+        "app-wall/src/main/java/com/monthbird/app/data/ReminderScheduler.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/AlarmOverlay.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/AlarmSettings.kt"
+      ],
+      "protocol": [
+        "alarm_fullscreen",
+        "alarm_repeat_min",
+        "alarm_snooze_min"
+      ],
+      "strings": [
+        "alarm_section",
+        "alarm_fullscreen",
+        "alarm_fullscreen_desc",
+        "alarm_repeat",
+        "alarm_repeat_never",
+        "alarm_snooze",
+        "alarm_now",
+        "alarm_again",
+        "alarm_at",
+        "alarm_dismiss",
+        "alarm_notification_only"
+      ],
+      "acceptance": [
+        "A reminder on a wall in wall role covers the calendar; the same APK in controller role posts a notification only.",
+        "An unacknowledged alert repeats at the configured interval and stops after five rings.",
+        "Repeat interval zero means one alert: the setting is a choice, not a missing value.",
+        "Dismissing silences an already-armed repeat, without cancelling its alarm: the repeat drops itself because its key is no longer active.",
+        "Snoozing closes the overlay, arms one ring at the snooze interval from now, and that ring may repeat like any other.",
+        "An alert raises screen brightness to full so it is never shown at the sleep dimming level.",
+        "The alert is drawn above settings, the detail sheet and the screensaver, since it is the one thing the wall must not miss."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch",
+            "dpad"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/alarm/AlertSequenceTest.kt",
+        "manual: set a reminder a couple of minutes out with full screen on, ignore the first ring and confirm the repeat, then snooze and confirm one more ring, then dismiss and confirm silence"
+      ]
     }
   ]
 }

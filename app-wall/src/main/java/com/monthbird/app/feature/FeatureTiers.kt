@@ -68,6 +68,7 @@ object FeatureTiers {
         "assistant",
         "home_widgets",
         "voice_input",
+        "alarm_alert",
     )
 
     val PRO: Set<String> = setOf(

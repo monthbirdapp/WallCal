@@ -129,6 +129,18 @@ object SettingsCatalog {
         Def("home_layout", STR, ""),
         Def("skin", ENUM, "classic", allowed = SKINS),
         Def("reminders", BOOL, "true"),
+        // Full-screen alert when a reminder fires. On for a wall: the panel is in
+        // a room and nobody is looking at the notification shade, so a shade-only
+        // reminder is not a reminder. Off on a phone that happens to run the app.
+        Def("alarm_fullscreen", BOOL, "true"),
+        // How often an unacknowledged alert rings again. 0 means once, which is
+        // a legitimate choice for a bedroom wall — repeating at 06:00 in a room
+        // someone is asleep in is a complaint, not a feature.
+        Def("alarm_repeat_min", INT, "5", range = 0..60),
+        // The snooze button's interval, fixed rather than a picker: one number a
+        // person can learn, and a dialog at 06:00 for the snooze duration is a
+        // worse interaction than the one it replaces.
+        Def("alarm_snooze_min", INT, "10", range = 1..120),
         // Spoken morning briefing. Three settings, because the three questions
         // are genuinely separate: whether it speaks at all, at what hour, and
         // whether it also reads the day's tasks or only calendar events. A

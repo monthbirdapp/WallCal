@@ -549,6 +549,20 @@ class SettingsStore private constructor(private val context: Context) {
     val voiceWakePhrasesFlow: Flow<String> =
         settingsFlow.map { it["voice_wake_phrases"].orEmpty() }
 
+    // ---- full-screen alert -------------------------------------------------
+    // The panel is in a room and nobody is watching the notification shade, so a
+    // reminder that only posts a notification is not a reminder. These three
+    // decide what the wall does when one fires.
+
+    val fullscreenAlarmFlow: Flow<Boolean> =
+        settingsFlow.map { it["alarm_fullscreen"] != "false" }
+
+    val alarmRepeatMinFlow: Flow<Int> =
+        settingsFlow.map { it["alarm_repeat_min"]?.toIntOrNull() ?: 5 }
+
+    val alarmSnoozeMinFlow: Flow<Int> =
+        settingsFlow.map { it["alarm_snooze_min"]?.toIntOrNull() ?: 10 }
+
     /** First-run wizard completed (only the wall role shows one). */
     val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[KEY_WIZARD_DONE] ?: false

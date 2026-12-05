@@ -386,6 +386,11 @@ message ReportedState {
   // availability is a separate concern and is not a setting.
   bool voice_wake = 40;
   string voice_wake_phrases = 41;
+  // Whether a reminder takes over the screen, and how it insists. Zero repeats
+  // means one alert; the snooze interval is a fixed number a person can learn.
+  bool alarm_fullscreen = 42;
+  int32 alarm_repeat_min = 43;
+  int32 alarm_snooze_min = 44;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -658,6 +663,11 @@ message DesiredSettings {
   // the wall screen is not shown, so this is not a background listening grant.
   optional bool voice_wake = 33;
   optional string voice_wake_phrases = 34;
+  // The full-screen alert and its repeat/snooze intervals. Separate from
+  // reminders_enabled, which is "ring at all".
+  optional bool alarm_fullscreen = 35;
+  optional int32 alarm_repeat_min = 36;
+  optional int32 alarm_snooze_min = 37;
 }
 
 // Same shape as DisplayState, same optional semantics.

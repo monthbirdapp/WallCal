@@ -128,6 +128,11 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_UI_SCALE = stringPreferencesKey("ui_scale")
         private val KEY_LANGUAGE = stringPreferencesKey("language")
         private val KEY_TIMEZONE = stringPreferencesKey("timezone")
+        // Who last set the zone: "manual" or "auto". The zone string alone cannot
+        // answer it, and the answer decides whether the network may replace it —
+        // a zone the network wrote must not look hand-picked forever.
+        private val KEY_TIMEZONE_SOURCE = stringPreferencesKey("timezone_source")
+        private val KEY_WEATHER_SOURCE = stringPreferencesKey("weather_source")
         private val KEY_CLOCK_24 = booleanPreferencesKey("clock_24")
         private val KEY_WEEK_START = stringPreferencesKey("week_start")
         private val KEY_TEMP_UNIT = stringPreferencesKey("temp_unit")
@@ -458,6 +463,12 @@ class SettingsStore private constructor(private val context: Context) {
                 SettingsCatalog.Type.ENUM, SettingsCatalog.Type.STRING ->
                     prefs[stringPreferencesKey(id)] = value
             }
+            // `timezone` arrives here from a paired phone, which is a person
+            // choosing a zone. Recording the source keeps the automatic fixer
+            // from overwriting a controller's choice on the next start.
+            if (id == "timezone") {
+                prefs[KEY_TIMEZONE_SOURCE] = if (value.isBlank()) "" else "manual"
+            }
         }
     }
 
@@ -665,8 +676,44 @@ class SettingsStore private constructor(private val context: Context) {
         context.dataStore.edit { it[KEY_LANGUAGE] = tag }
     }
 
-    suspend fun setTimezone(id: String) {
-        context.dataStore.edit { it[KEY_TIMEZONE] = id }
+    /**
+     * Stores the display zone and records who set it.
+     *
+     * The source is not decoration: the network may overwrite a zone it wrote
+     * itself when the wall moves, but must never overwrite one a person typed.
+     * Storing only the string made those two cases identical, so an automatic
+     * zone looked hand-picked the moment it was applied and never updated again.
+     */
+    suspend fun setTimezone(id: String, fromNetwork: Boolean = false) {
+        context.dataStore.edit {
+            it[KEY_TIMEZONE] = id
+            it[KEY_TIMEZONE_SOURCE] = when {
+                // Clearing the field hands control back to whatever is enabled.
+                id.isBlank() -> ""
+                fromNetwork -> "auto"
+                else -> "manual"
+            }
+        }
+    }
+
+    /** True when the current zone was written by the network, not by a person. */
+    val timezoneFromNetworkFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_TIMEZONE_SOURCE] == "auto"
+    }
+
+    /**
+     * True when a person set the zone explicitly.
+     *
+     * Three states, not two: "manual", "auto", and nothing at all. The empty
+     * state is every zone stored before the source was recorded, and it must
+     * not be mistaken for either. Treating it as manual would make an existing
+     * zone un-overwritable forever, so switching automatic time zone on would
+     * appear to do nothing; treating it as auto would let the network replace a
+     * zone someone may have typed. The honest answer is that it is unknown, and
+     * only an explicit "manual" blocks the network.
+     */
+    val timezoneIsManualFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_TIMEZONE_SOURCE] == "manual"
     }
 
     suspend fun setRole(role: String) {
@@ -698,12 +745,33 @@ class SettingsStore private constructor(private val context: Context) {
         context.dataStore.edit { it[KEY_SCREENSAVER] = on }
     }
 
-    suspend fun setWeatherLocation(city: String, lat: Double, lon: Double) {
+    /** Weather city, with the same who-set-it rule as [setTimezone]. */
+    suspend fun setWeatherLocation(
+        city: String,
+        lat: Double,
+        lon: Double,
+        fromNetwork: Boolean = false,
+    ) {
         context.dataStore.edit {
             it[KEY_WEATHER_CITY] = city
             it[KEY_WEATHER_LAT] = lat.toString()
             it[KEY_WEATHER_LON] = lon.toString()
+            it[KEY_WEATHER_SOURCE] = when {
+                city.isBlank() -> ""
+                fromNetwork -> "auto"
+                else -> "manual"
+            }
         }
+    }
+
+    /** True when the current weather city was written by the network. */
+    val weatherFromNetworkFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_SOURCE] == "auto"
+    }
+
+    /** True when a person picked the weather city explicitly. See [timezoneIsManualFlow]. */
+    val weatherIsManualFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_WEATHER_SOURCE] == "manual"
     }
 
     /** Prepends a message, keeps newest 20. */

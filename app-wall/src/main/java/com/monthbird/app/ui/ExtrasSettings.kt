@@ -39,6 +39,8 @@ import com.monthbird.app.ui.icons.WallIcons
 @Composable
 fun WeatherCard(vm: MonthbirdViewModel) {
     val city by vm.weatherCity.collectAsState()
+    val autoLocation by vm.autoLocation.collectAsState()
+    val cityFromNetwork by vm.weatherFromNetwork.collectAsState()
     var query by remember { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<WeatherStore.CityHit>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -46,6 +48,22 @@ fun WeatherCard(vm: MonthbirdViewModel) {
     val weather = remember(context) { WeatherStore.get(context) }
 
     SettingsSection(title = stringResource(R.string.weather), icon = WallIcons.Weather) {
+        // The switch is the alternative to the search field below it, so it
+        // comes first: someone who does not want to type a city should not have
+        // to read the search box to discover there is a choice.
+        SettingSwitchRow(
+            title = stringResource(R.string.auto_location),
+            checked = autoLocation,
+            onChange = { vm.setAutoLocation(it) },
+            description = when {
+                !autoLocation -> stringResource(R.string.auto_location_desc)
+                city.isNotBlank() && !cityFromNetwork ->
+                    stringResource(R.string.auto_location_manual_wins, city)
+                city.isNotBlank() ->
+                    stringResource(R.string.auto_location_network_set, city)
+                else -> stringResource(R.string.auto_location_desc)
+            },
+        )
         if (city.isBlank()) {
             SectionHint(stringResource(R.string.weather_hint))
         } else {

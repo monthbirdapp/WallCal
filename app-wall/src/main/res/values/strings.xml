@@ -360,6 +360,20 @@
     <string name="selfcheck_granted">granted</string>
     <string name="selfcheck_denied">denied</string>
     <string name="selfcheck_not_required">not required</string>
+
+    <!-- Automatic location, from the public IP address (no permission). -->
+    <string name="auto_timezone">Set the clock automatically</string>
+    <string name="auto_timezone_desc">Uses the network to work out this wall\'s time zone. A zone you type below always wins.</string>
+    <string name="auto_timezone_manual_wins">A zone is set by hand (%1$s), so the network is not applied. Clear the field to let it take over.</string>
+    <string name="auto_timezone_network_set">Set from the network (%1$s). A new fix replaces it when this wall moves; type a zone above to take over.</string>
+    <string name="auto_location">Find the weather city automatically</string>
+    <string name="auto_location_desc">Uses the network to work out roughly where this wall is, for weather. A city you pick below always wins.</string>
+    <string name="auto_location_manual_wins">A city is set by hand (%1$s), so the network is not applied. Clear it to let the network take over.</string>
+    <string name="auto_location_network_set">Found from the network (%1$s). A new fix replaces it when this wall moves; search for a city above to take over.</string>
+    <string name="selfcheck_geo">Network location</string>
+    <string name="selfcheck_geo_none">no fix yet</string>
+    <string name="selfcheck_geo_value">%1$s · %2$s · %3$s</string>
+    <string name="selfcheck_geo_refresh">Look up location now</string>
     <string name="about_title">About</string>
     <string name="settings_about_summary">Privacy, feedback, help, version</string>
     <string name="privacy_title">Privacy</string>

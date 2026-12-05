@@ -360,6 +360,20 @@
     <string name="selfcheck_granted">已授权</string>
     <string name="selfcheck_denied">未授权</string>
     <string name="selfcheck_not_required">无需授权</string>
+
+    <!-- 自动定位：从公网 IP 推断，不申请任何权限。 -->
+    <string name="auto_timezone">自动设置时钟</string>
+    <string name="auto_timezone_desc">通过网络推断这面墙所在的时区。手动填写的时区始终优先。</string>
+    <string name="auto_timezone_manual_wins">已手动设置时区（%1$s），网络结果不会覆盖。清空该栏即可交给自动。</string>
+    <string name="auto_timezone_network_set">由网络设置（%1$s）。位置变化后新结果会替换它；在上方填写时区即可改为手动。</string>
+    <string name="auto_location">自动定位天气城市</string>
+    <string name="auto_location_desc">通过网络粗略判断这面墙的位置，用于天气。手动选择的城市始终优先。</string>
+    <string name="auto_location_manual_wins">已手动选择城市（%1$s），网络结果不会覆盖。清空后即可交给自动。</string>
+    <string name="auto_location_network_set">由网络找到（%1$s）。位置变化后新结果会替换它；在上方搜索城市即可改为手动。</string>
+    <string name="selfcheck_geo">网络定位</string>
+    <string name="selfcheck_geo_none">尚未定位</string>
+    <string name="selfcheck_geo_value">%1$s · %2$s · %3$s</string>
+    <string name="selfcheck_geo_refresh">立即定位</string>
     <string name="about_title">关于</string>
     <string name="settings_about_summary">隐私、反馈、帮助、版本</string>
     <string name="privacy_title">隐私</string>

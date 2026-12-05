@@ -43,6 +43,12 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = IcsRepository.get(app)
     private val settings = SettingsStore.get(app)
 
+    // Declared above every property that reads it: Kotlin runs initializers in
+    // source order, so a field referenced by an earlier declaration is still
+    // null when that initializer runs. This is the same trap that crashed the
+    // checklist store at launch; keeping the dependency first is the fix.
+    private val geoLocator = com.monthbird.app.data.GeoLocator.get(app)
+
     private val _month = MutableStateFlow(YearMonth.now())
     val month: StateFlow<YearMonth> = _month.asStateFlow()
 
@@ -116,6 +122,66 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     /** Writes the orientation; rejects anything the catalog refuses. */
     fun setRotation(value: String) {
         viewModelScope.launch { settings.setSetting("rotation", value) }
+    }
+
+    /**
+     * Whether the wall may set its clock from the network.
+     *
+     * A switch, but also a cause: turning it on starts a fix immediately, so the
+     * setting does not look broken for a day. Turning it off leaves the current
+     * zone alone — switching off a source of automatic changes is not a request
+     * to undo the last one.
+     */
+    val autoTimezone: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["auto_timezone"] == "true" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setAutoTimezone(on: Boolean) {
+        viewModelScope.launch {
+            settings.setSetting("auto_timezone", on.toString())
+            if (on) applyGeoFix(force = true)
+        }
+    }
+
+    /** Whether the wall may choose its weather city from the network. */
+    val autoLocation: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["auto_location"] == "true" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setAutoLocation(on: Boolean) {
+        viewModelScope.launch {
+            settings.setSetting("auto_location", on.toString())
+            if (on) applyGeoFix(force = true)
+        }
+    }
+
+    /** Where the last network fix placed this wall, for the diagnostics page. */
+    val geoFix: StateFlow<com.monthbird.app.data.GeoLocator.LastFix?> = geoLocator.last
+
+    /** True when the current display zone was written by the network. */
+    val timezoneFromNetwork: StateFlow<Boolean> = settings.timezoneFromNetworkFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** True when the current weather city was written by the network. */
+    val weatherFromNetwork: StateFlow<Boolean> = settings.weatherFromNetworkFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Manually asks for a new fix, regardless of cache age. */
+    fun refreshGeoFix() {
+        viewModelScope.launch { applyGeoFix(force = true) }
+    }
+
+    /**
+     * Takes a fix and applies it within the two switches' rules.
+     *
+     * Called on start (when either switch is on) and when one is flipped on.
+     * Silent when offline: [com.monthbird.app.data.GeoLocator] returns the
+     * previous value, and no dialog appears — a wall losing its clock is not
+     * something the person standing in the kitchen can act on.
+     */
+    private suspend fun applyGeoFix(force: Boolean) {
+        val fix = geoLocator.refreshIfNeeded(force) ?: return
+        geoLocator.apply(settings, fix)
     }
 
     /**
@@ -235,6 +301,18 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         feedback.prepare()
+
+        // Automatic location runs once per start when either switch is on. It
+        // is deliberately not awaited by anything: the first frame uses the last
+        // stored zone, and the fix lands behind it. A wall that showed a spinner
+        // while waiting for an IP lookup would be a worse product than one whose
+        // clock is a minute stale.
+        viewModelScope.launch {
+            val switches = settings.settingsFlow.first()
+            if (switches["auto_timezone"] == "true" || switches["auto_location"] == "true") {
+                applyGeoFix(force = false)
+            }
+        }
     }
 
     /** Called on every registered tap; a no-op when both switches are off. */
@@ -1040,11 +1118,16 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Sets a display timezone; blank or invalid falls back to the device zone. */
+    /**
+     * A person typing a zone. Recorded as manual even when the text matches what
+     * the network chose: the act of typing it is the statement "this is mine",
+     * and the following network fixes must not win against it.
+     */
     fun setTimezone(id: String) {
         val clean = id.trim()
         val valid = clean.isEmpty() || runCatching { ZoneId.of(clean) }.isSuccess
         if (!valid) return
-        viewModelScope.launch { settings.setTimezone(clean) }
+        viewModelScope.launch { settings.setTimezone(clean, fromNetwork = false) }
     }
 
     fun setClock24(on: Boolean) {

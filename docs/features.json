@@ -2232,6 +2232,72 @@
       ]
     },
     {
+      "id": "auto_location",
+      "surface": "wall",
+      "scope": "free",
+      "status": "live",
+      "title": {
+        "zh": "自动时区与天气城市",
+        "en": "Automatic time zone and weather city"
+      },
+      "desc": {
+        "zh": "不用手填时区或城市：从公网 IP 推断出大致位置，用它设置时钟时区和天气城市。不申请定位权限——IP 定位给到城市级，对时区正好，也不会让一面挂钟变成追踪设备。三个免费服务依次尝试，都失败就保留原值、不弹窗。手填的时区或城市始终优先，清空后才会交给网络。",
+        "en": "No need to type a time zone or a city: the wall works out roughly where it is from its public IP address and uses that for its clock zone and weather city. No location permission is requested — IP geolocation resolves to a city, which is exactly right for a time zone and does not turn a wall clock into a tracking device. Three keyless services are tried in order; if all fail the wall keeps what it had and says nothing. A hand-set zone or city always wins; clear it to hand control back."
+      },
+      "code": [
+        "core/src/main/kotlin/com/monthbird/app/geo/GeoFix.kt",
+        "app-wall/src/main/java/com/monthbird/app/data/GeoLocator.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/DisplaySettings.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/ExtrasSettings.kt",
+        "app-wall/src/main/java/com/monthbird/app/ui/AboutSettings.kt",
+        "app-wall/src/main/java/com/monthbird/app/data/SettingsStore.kt"
+      ],
+      "protocol": [
+        "auto_timezone",
+        "auto_location"
+      ],
+      "strings": [
+        "auto_timezone",
+        "auto_timezone_desc",
+        "auto_timezone_manual_wins",
+        "auto_location",
+        "auto_location_desc",
+        "auto_location_manual_wins",
+        "selfcheck_geo",
+        "selfcheck_geo_none",
+        "selfcheck_geo_value",
+        "selfcheck_geo_refresh"
+      ],
+      "acceptance": [
+        "Turning on automatic time zone with the zone field empty sets the display zone from the network without asking for a location permission.",
+        "A hand-typed time zone is never overwritten while it is non-blank; the switch explains that the manual value wins instead of appearing broken.",
+        "Same rule for the weather city: an automatically found city does not replace one the user picked.",
+        "A provider body that reports failure (for example ipapi.co's RateLimited JSON) is treated as no fix, never as a location at 0,0.",
+        "A response carrying only a valid zone and no coordinates still fixes the clock; a response carrying neither is discarded.",
+        "Coordinates at 0,0, out of range, or an invalid IANA zone id are refused rather than stored.",
+        "Offline, the wall keeps its current zone and city and shows no error.",
+        "Both switches default to off, so a wall never changes its own clock until its owner asks it to."
+      ],
+      "platforms": {
+        "wall": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        },
+        "controller": {
+          "min_api": 23,
+          "input": [
+            "touch"
+          ]
+        }
+      },
+      "tests": [
+        "core/src/test/kotlin/com/monthbird/app/geo/GeoFixTest.kt",
+        "manual: on the LX04, turn on automatic weather city with the city empty and confirm it fills with the network city; then type a city and confirm the network does not overwrite it"
+      ]
+    },
+    {
       "id": "touch_feedback",
       "surface": "wall",
       "scope": "free",

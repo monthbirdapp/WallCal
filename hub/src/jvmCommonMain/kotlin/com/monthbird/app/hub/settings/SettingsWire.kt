@@ -53,6 +53,8 @@ object SettingsWire {
         if (settings.hasTapSound()) put("tap_sound", settings.tapSound.str())
         if (settings.hasTapVolume()) put("tap_volume", settings.tapVolume.str())
         if (settings.hasTapHaptic()) put("tap_haptic", settings.tapHaptic.str())
+        if (settings.hasAutoTimezone()) put("auto_timezone", settings.autoTimezone.str())
+        if (settings.hasAutoLocation()) put("auto_location", settings.autoLocation.str())
 
         if (display != null) putAll(fromDesiredDisplay(display))
     }
@@ -131,6 +133,8 @@ object SettingsWire {
             .setTapSound(get("tap_sound").toBoolean())
             .setTapVolume(get("tap_volume").toIntOrNull() ?: 60)
             .setTapHaptic(get("tap_haptic").toBoolean())
+            .setAutoTimezone(get("auto_timezone").toBoolean())
+            .setAutoLocation(get("auto_location").toBoolean())
 
         displayBuilder
             .setFontScale(get("font_scale"))

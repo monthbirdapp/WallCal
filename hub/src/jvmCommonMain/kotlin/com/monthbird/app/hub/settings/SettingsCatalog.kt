@@ -188,6 +188,22 @@ object SettingsCatalog {
         // no accelerometer, or one mounted sideways, `auto` is wrong.
         Def("rotation", ENUM, "auto", allowed = ROTATIONS),
 
+        // ---- automatic location ---------------------------------------------
+        // Two switches, not one, because they answer different questions and a
+        // household may want one without the other: "set my clock from the
+        // network" and "find my weather city from the network".
+        //
+        // Neither grants a location permission: the fix comes from the public IP
+        // address, which needs no grant and is a city, not a position. That
+        // precision is exactly right for a time zone and honest about what a
+        // wall should know.
+        //
+        // Both off by default. A wall that silently rewrites its clock because
+        // its owner carried it to another country is a surprise; the panel opts
+        // in, and a manually chosen zone or city always wins over the network.
+        Def("auto_timezone", BOOL, "false"),
+        Def("auto_location", BOOL, "false"),
+
         // ---- touch feedback --------------------------------------------------
         // A wall is read from across a room: a touch whose effect is a small,
         // distant change reads as "it didn't register". Sound and a short

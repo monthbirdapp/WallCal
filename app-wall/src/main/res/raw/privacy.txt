@@ -6,6 +6,9 @@ Monthbird downloads the ICS/iCal links you add, directly from the address you en
 2. Weather (optional)
 If you choose a city, Monthbird sends the city name to Open-Meteo's free geocoding service (geocoding-api.open-meteo.com) and the resulting coordinates to its forecast service (api.open-meteo.com) to get current conditions. No device identifier or account is sent. If you leave the city empty, no weather request is made.
 
+2a. Automatic time zone and weather city (optional, off by default)
+If you turn on automatic time zone or automatic weather city, Monthbird asks a public IP-address lookup service (one of ipwho.is, ip-api.com, ipapi.co, tried in that order) roughly where this device is. Those services see your public IP address, which is what any website sees when you visit it; the answer is a city and a time zone. Monthbird stores that city and zone on the device and sends nothing else. It does not ask for a location permission and does not use GPS, Wi-Fi names or cell towers. Turning both switches off stops all such requests.
+
 3. Phone controller on your local network
 In wall mode, Monthbird runs a small HTTP server on your local network (port 8734) so the phone controller can read settings and send commands. It has no password: anyone who can reach your network and that port can control the wall. Use it only on a network you trust. The server advertises itself via mDNS on the same network. The feeds list, settings, and notes you send are visible to the controller.
 

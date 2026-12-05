@@ -35,6 +35,8 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
     val uiScale by vm.uiScale.collectAsState()
     val language by vm.language.collectAsState()
     val timezone by vm.timezone.collectAsState()
+    val autoTimezone by vm.autoTimezone.collectAsState()
+    val tzFromNetwork by vm.timezoneFromNetwork.collectAsState()
     val clock24 by vm.clock24.collectAsState()
     val weekStart by vm.weekStart.collectAsState()
     val tempUnit by vm.tempUnit.collectAsState()
@@ -191,6 +193,25 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        // Automatic time zone. Placed here rather than on its own page because
+        // it is the answer to the field directly above it: "I don't want to type
+        // a zone id." The hint changes with who set the current zone, because the
+        // switch means different things in the two cases and a single fixed
+        // sentence made it look broken in one of them.
+        SettingSwitchRow(
+            title = stringResource(R.string.auto_timezone),
+            checked = autoTimezone,
+            onChange = { vm.setAutoTimezone(it) },
+            description = when {
+                !autoTimezone -> stringResource(R.string.auto_timezone_desc)
+                timezone.isNotBlank() && !tzFromNetwork ->
+                    stringResource(R.string.auto_timezone_manual_wins, timezone)
+                timezone.isNotBlank() ->
+                    stringResource(R.string.auto_timezone_network_set, timezone)
+                else -> stringResource(R.string.auto_timezone_desc)
+            },
+        )
     }
 }
 

@@ -765,7 +765,9 @@ private fun SettingsScreen(
                 "connection" -> PairingCard()
                 "about" -> AboutSettings(vm)
                 else -> {
-                    com.monthbird.app.ui.SelfCheckSection(role)
+                    val displayZone by vm.timezone.collectAsState()
+                    com.monthbird.app.ui.SelfCheckSection(role, displayZone)
+                    com.monthbird.app.ui.GeoFixSection(vm)
                     CrashCard(vm)
                     PerfBaselineCard(onRun = onRunPerf)
                 }

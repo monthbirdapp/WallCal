@@ -320,9 +320,11 @@ private fun diagnostics(
  * facts where one line matters is a page of grey facts.
  */
 @Composable
-fun SelfCheckSection(role: String?) {
+fun SelfCheckSection(role: String?, displayZone: String = "") {
     val context = LocalContext.current
-    val items = remember(role) { com.monthbird.app.data.SelfCheck.report(context, role) }
+    val items = remember(role, displayZone) {
+        com.monthbird.app.data.SelfCheck.report(context, role, displayZone)
+    }
     var copied by remember { mutableStateOf(false) }
     val attention = items.filter { it.ok == false }
 
@@ -396,6 +398,59 @@ fun SelfCheckSection(role: String?) {
                     if (copied) R.string.selfcheck_copied else R.string.selfcheck_copy
                 )
             )
+        }
+    }
+}
+
+/**
+ * Network location: where the last fix put this wall, and a way to ask again.
+ *
+ * Kept as its own section rather than a row inside [SelfCheckSection] because
+ * it is the one diagnostic that is also an action — everything else on that
+ * page is a fact, and mixing a button into a list of facts is how a reader
+ * stops trusting the list to be read-only.
+ */
+@Composable
+fun GeoFixSection(vm: com.monthbird.app.ui.MonthbirdViewModel) {
+    val fix by vm.geoFix.collectAsState()
+    val autoZone by vm.autoTimezone.collectAsState()
+    val autoLoc by vm.autoLocation.collectAsState()
+    val context = LocalContext.current
+
+    SettingsSection(title = stringResource(R.string.selfcheck_geo), icon = WallIcons.Wifi) {
+        if (!autoZone && !autoLoc) {
+            SectionHint(stringResource(R.string.auto_location_desc))
+        }
+        val last = fix
+        if (last == null) {
+            Text(
+                stringResource(R.string.selfcheck_geo_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            val when_ = remember(last.at) {
+                java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                    .withZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.Instant.ofEpochMilli(last.at))
+            }
+            Text(
+                stringResource(
+                    R.string.selfcheck_geo_value,
+                    last.fix.city.ifBlank { "?" },
+                    last.fix.zoneId.ifBlank { "-" },
+                    last.source,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                when_,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = { vm.refreshGeoFix() }) {
+            Text(stringResource(R.string.selfcheck_geo_refresh))
         }
     }
 }

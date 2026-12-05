@@ -55,7 +55,7 @@ object SelfCheck {
      * @param role the current role string; a wall and a phone report the same
      *             hardware but answer different questions about it.
      */
-    fun report(context: Context, role: String?): List<Item> {
+    fun report(context: Context, role: String?, displayZoneId: String = ""): List<Item> {
         val app = context.applicationContext
         val out = mutableListOf<Item>()
 
@@ -215,7 +215,13 @@ object SelfCheck {
         out += Item(
             Group.APP, "timezone",
             app.getString(R.string.selfcheck_timezone),
-            java.time.ZoneId.systemDefault().id,
+            // The display zone, not the device zone: a wall whose clock was set
+            // by hand or by the network is showing that zone, and reporting the
+            // system's instead makes the page contradict the clock at the top of
+            // the wall — the one thing a diagnostic must never do. The caller
+            // passes the zone it is actually drawing; blank means the wall
+            // follows the device.
+            displayZoneId.trim().ifEmpty { java.time.ZoneId.systemDefault().id },
         )
         return out
     }

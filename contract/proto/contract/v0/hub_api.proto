@@ -353,6 +353,11 @@ message ReportedState {
   // controller can explain "on here, but muted by the system" rather than
   // showing an enabled switch that does nothing.
   bool system_touch_sound = 25;
+  // Whether the wall may set its clock and weather city from the network. A
+  // phone shows these as switches; the wall reports them so two controllers
+  // agree on the state.
+  bool auto_timezone = 26;
+  bool auto_location = 27;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -597,6 +602,11 @@ message DesiredSettings {
   optional bool tap_sound = 15;
   optional int32 tap_volume = 16;
   optional bool tap_haptic = 17;
+  // Automatic location, from the public IP address rather than a permission.
+  // Two switches because "set my clock" and "find my weather city" are
+  // different promises, and a wall may want only one of them.
+  optional bool auto_timezone = 18;
+  optional bool auto_location = 19;
 }
 
 // Same shape as DisplayState, same optional semantics.

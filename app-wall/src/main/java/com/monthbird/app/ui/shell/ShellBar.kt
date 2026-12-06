@@ -502,7 +502,7 @@ private fun ShellSlot(
             icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
             contentDescription = label,
             tint = if (untinted) androidx.compose.ui.graphics.Color.Unspecified else tint,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(if (untinted) 34.dp else 26.dp),
         )
     }
 }

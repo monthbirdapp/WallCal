@@ -32,7 +32,12 @@ fun EntryIcon(
             // turns the clay art into a solid silhouette — the PNG IS the
             // colour (found on device as three black squares in the bar).
             tint = Color.Unspecified,
-            modifier = Modifier.size(size),
+            // The clay art bakes ~15% transparent margins into the PNG (the
+            // squircle plate is 55-70% of the canvas), so at the same dp the
+            // visible subject reads much smaller than a line glyph. Render
+            // the bitmap 1.3x the requested size; the margins are the safety
+            // distance and the subject lands near the vector's optical size.
+            modifier = Modifier.size(size * 1.3f),
         )
     } else {
         val v: ImageVector? = entry.icon

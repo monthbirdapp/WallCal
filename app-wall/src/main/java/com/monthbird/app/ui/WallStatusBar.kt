@@ -798,12 +798,13 @@ private fun ActionSlots(
                         contentDescription = entry.title,
                         tint = Color.Unspecified,
                         modifier = Modifier
+                            // Full 40dp: the PNG's baked margins are the hit
+                            // padding, an extra inset shrank the glyph to a dot.
                             .size(40.dp)
                             .combinedClickable(
                                 onClick = { onRunAction(entry) },
                                 onLongClick = onEditActions,
-                            )
-                            .padding(8.dp),
+                            ),
                     )
                 } else Icon(
                     entry.icon ?: com.monthbird.app.ui.icons.WallIcons.Apps,

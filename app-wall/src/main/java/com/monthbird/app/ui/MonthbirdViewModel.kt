@@ -385,7 +385,9 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
      */
     val homeMode: StateFlow<String> =
         settings.settingsFlow.map { it["home_mode"]?.trim()?.lowercase() ?: "month" }
-            .map { if (it !in setOf("month", "week", "timeline")) "month" else it }
+            .map {
+                if (it !in setOf("month", "week", "timeline", "board")) "month" else it
+            }
             .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "month")
 
     fun setHomeMode(mode: String) {

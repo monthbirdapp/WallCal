@@ -91,6 +91,8 @@ fun CalendarScreen(
      * date, so they stay in sync (产品决定 2026-12-06).
      */
     modeOverride: com.monthbird.app.hub.lan.ViewMode? = null,
+    /** Draw the 12x8 widget board even on a narrow pane (home_mode=board). */
+    forceBoard: Boolean = false,
 ) {
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
@@ -269,7 +271,7 @@ fun CalendarScreen(
                 prefs = prefs,
                 onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
             )
-        } else if (twoPane) {
+        } else if (twoPane || forceBoard) {
             // A wide panel is a widget board: the month and the day's agenda
             // are widgets placed on a 12x8 grid, and the household can arrange
             // them, resize them or make one fullscreen. The board replaces the

@@ -839,6 +839,7 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="app_list_title">All entries</string>
     <string name="app_list_recent">Recent</string>
     <string name="entry_badge_experimental">Experiment</string>
+    <string name="entry_board">Board</string>
     <string name="entry_month">Month view</string>
     <string name="entry_week">Week view</string>
     <string name="entry_timeline">Week timeline</string>

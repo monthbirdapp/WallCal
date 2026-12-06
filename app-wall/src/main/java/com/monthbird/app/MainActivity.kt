@@ -873,7 +873,11 @@ private fun WallRoleScreen(
         screen.startsWith("calendar:") -> com.monthbird.app.hub.lan.ViewMode.valueOf(
             screen.removePrefix("calendar:").uppercase(),
         )
-        screen == "home" -> com.monthbird.app.hub.lan.ViewMode.valueOf(homeMode.uppercase())
+        // "board" is not a ViewMode: home shows the widget board with the
+        // month as its paging axis.
+        screen == "home" -> com.monthbird.app.hub.lan.ViewMode.valueOf(
+            if (homeMode == "board") "MONTH" else homeMode.uppercase(),
+        )
         else -> viewMode
     }
     androidx.compose.foundation.layout.Column(
@@ -948,6 +952,7 @@ private fun WallRoleScreen(
                     // a calendar page renders the view it was opened for.
                     // Both bind to the same event set and selected date.
                     modeOverride = displayedMode,
+                    forceBoard = screen == "home" && homeMode == "board",
                 )
                 // What the wall just heard, in the corner and dismissible.
                 // Also covers the moment after a bare wake phrase, when there is

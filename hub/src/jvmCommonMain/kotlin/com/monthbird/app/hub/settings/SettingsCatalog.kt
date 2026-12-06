@@ -325,7 +325,9 @@ object SettingsCatalog {
     // week / timeline. Home decouples from the app list's calendar pages —
     // they share the event set and selected date, not the view choice.
     // "widget" (the component board) joins once it is a real view.
-    Def("home_mode", ENUM, "month", allowed = setOf("month", "week", "timeline")),
+    // "board" is the 12x8 widget board (组件模式) — a full home option,
+    // not just a wide-screen bonus.
+    Def("home_mode", ENUM, "month", allowed = setOf("month", "week", "timeline", "board")),
 
         // ---- automatic location ---------------------------------------------
         // Two switches, not one, because they answer different questions and a

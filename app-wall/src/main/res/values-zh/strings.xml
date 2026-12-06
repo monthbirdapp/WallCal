@@ -836,6 +836,7 @@ NanoHTTPD - BSD 3-Clause
     <string name="app_list_title">全部入口</string>
     <string name="app_list_recent">最近</string>
     <string name="entry_badge_experimental">实验</string>
+    <string name="entry_board">组件模式</string>
     <string name="entry_month">月视图</string>
     <string name="entry_week">周视图</string>
     <string name="entry_timeline">周时间轴</string>

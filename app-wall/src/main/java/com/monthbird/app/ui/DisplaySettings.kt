@@ -137,6 +137,7 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
                 ChipOption("month", stringResource(R.string.entry_month)),
                 ChipOption("week", stringResource(R.string.entry_week)),
                 ChipOption("timeline", stringResource(R.string.entry_timeline)),
+                ChipOption("board", stringResource(R.string.entry_board)),
             ),
             selected = homeMode,
             onSelect = { vm.setHomeMode(it) },

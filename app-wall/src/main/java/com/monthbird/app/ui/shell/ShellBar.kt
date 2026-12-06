@@ -171,6 +171,7 @@ fun ShellBar(
                             when (homeMode) {
                                 "week" -> WallIcons.Checklist
                                 "timeline" -> WallIcons.TableGrid
+                                "board" -> WallIcons.Apps
                                 else -> WallIcons.Calendar
                             },
                             contentDescription = null,
@@ -371,6 +372,7 @@ fun ShellPanels(
                         Triple("month", WallIcons.Calendar, R.string.entry_month),
                         Triple("week", WallIcons.Checklist, R.string.entry_week),
                         Triple("timeline", WallIcons.TableGrid, R.string.entry_timeline),
+                        Triple("board", WallIcons.Apps, R.string.entry_board),
                     )
                     // The current selection is highlighted (产品决定): both
                     // glyph and label take the primary colour.

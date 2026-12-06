@@ -629,36 +629,43 @@ private fun PinnedSlot(
 @Composable
 private fun EmptySlotBox(editMode: Boolean = false, onClick: () -> Unit = {}) {
     Box(
-        Modifier
-            // Fixed width for the same reason as PinnedSlot above.
-            .width(56.dp)
-            .fillMaxHeight()
-            // In edit mode the tap is a no-op (the picker is already up
-            // above); in the normal state it opens the picker.
-            .combinedClickable(enabled = !editMode, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+        // Fixed width for the same reason as PinnedSlot above.
+        Modifier.width(56.dp).fillMaxHeight(),
+        contentAlignment = Alignment.Center,
     ) {
+        // Same press language as the filled slots: a 48dp rounded square
+        // that carries the ripple (产品决定 2026-12-06: 空槽的点击效果跟有
+        // 图标的槽一致), and the border is a *square* outline (等边，圆角)
+        // around the plus — not a rectangle filling the slot height.
+        // In edit mode the tap is a no-op (the picker is already up above);
+        // in the normal state it opens the picker.
         Box(
             Modifier
-                .fillMaxSize()
-                // Square by 产品决定 2026-12-06 — the empty slot is a
-                // blueprint of a seat, not a rounded pill.
-                // Same visibility rule as the dividers: outlineVariant
-                // disappears on the cream bar, the invitation must not.
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                    RoundedCornerShape(0.dp),
-                ),
+                .size(48.dp)
+                .clip(MaterialTheme.shapes.small)
+                .combinedClickable(enabled = !editMode, onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painterResource(drawable.linear_act_add),
-                contentDescription = stringResource(R.string.shell_slot_empty),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(18.dp),
-            )
+            Box(
+                Modifier
+                    .size(36.dp)
+                    // Rounded square (产品决定 2026-12-06: 圆角方，不允许
+                    // 直角). Same visibility rule as the dividers:
+                    // outlineVariant disappears on the cream bar.
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                        MaterialTheme.shapes.small,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(drawable.linear_act_add),
+                    contentDescription = stringResource(R.string.shell_slot_empty),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

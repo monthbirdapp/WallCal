@@ -1018,6 +1018,18 @@ private fun WallRoleScreen(
             if (entry == null ||
                 entry.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) "" else id
         }
+        // Repair the store, not just the render: a stale pin (e.g. the old
+        // "page.calendar" seed the registry renamed) occupies a real slot,
+        // so addShellPinned finds no blank and silently refuses every new
+        // pin while the bar shows a free slot (found on device 2026-12-06).
+        // Unpinning blanks exactly that positional slot.
+        androidx.compose.runtime.LaunchedEffect(shellPinned) {
+            shellPinned.forEachIndexed { i, raw ->
+                if (raw.isNotBlank() && barPinned.getOrNull(i).isNullOrBlank()) {
+                    vm.unpinShellEntry(raw)
+                }
+            }
+        }
         // Overlays: scrim + picker, under the bars.
         com.monthbird.app.ui.shell.ShellPanels(
             entries = shellEntries,

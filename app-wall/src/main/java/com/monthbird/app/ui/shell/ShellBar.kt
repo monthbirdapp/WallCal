@@ -620,8 +620,6 @@ private fun PinnedSlot(
                     remove = true,
                     contentDescription = entry.title + " " + "×",
                     modifier = Modifier.align(Alignment.TopEnd),
-                    offsetX = 5.dp,
-                    offsetY = (-5).dp,
                     onClick = onUnpin,
                 )
             }
@@ -859,8 +857,8 @@ private fun SlotBadge(
     remove: Boolean,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    offsetX: androidx.compose.ui.unit.Dp = 8.dp,
-    offsetY: androidx.compose.ui.unit.Dp = (-8).dp,
+    offsetX: androidx.compose.ui.unit.Dp = 3.dp,
+    offsetY: androidx.compose.ui.unit.Dp = (-3).dp,
     onClick: (() -> Unit)? = null,
 ) {
     // Success green echoes the tasks clay plate (#35C77A family); the error
@@ -889,10 +887,9 @@ private fun SlotBadge(
             val inset = stroke * 0.9f
             val cap = androidx.compose.ui.graphics.StrokeCap.Round
             if (remove) {
-                drawLine(glyphColor, androidx.compose.ui.geometry.Offset(inset, inset),
-                    androidx.compose.ui.geometry.Offset(s - inset, s - inset), stroke, cap)
-                drawLine(glyphColor, androidx.compose.ui.geometry.Offset(s - inset, inset),
-                    androidx.compose.ui.geometry.Offset(inset, s - inset), stroke, cap)
+                // 删除画减号，不是 ×（产品决定 2026-12-06）。
+                drawLine(glyphColor, androidx.compose.ui.geometry.Offset(inset, s / 2),
+                    androidx.compose.ui.geometry.Offset(s - inset, s / 2), stroke, cap)
             } else {
                 drawLine(glyphColor, androidx.compose.ui.geometry.Offset(s / 2, inset),
                     androidx.compose.ui.geometry.Offset(s / 2, s - inset), stroke, cap)

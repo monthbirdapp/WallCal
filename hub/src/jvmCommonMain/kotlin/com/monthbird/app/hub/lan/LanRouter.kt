@@ -20,6 +20,7 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     private val events = EventRoutes(ctx)
     private val occurrences = OccurrenceRoutes(ctx)
     private val controllers = ControllerRoutes(ctx)
+    private val usersRoutes = UserRoutes(ctx)
     private val settings = SettingsRoutes(ctx)
     private val screens = ScreenRoutes(ctx)
     private val relayAdmin = RelayAdminRoutes(
@@ -60,6 +61,22 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
             method == "GET" && path == "/live" -> hub.live(params)
             method == "GET" && path == "/occurrences" -> occurrences.page(params)
             method == "GET" && path == "/controllers" -> controllers.list()
+            // Users: the household's people. Writes are admin - a person
+            // added or removed changes who the household is, which is a bigger
+            // act than editing an event.
+            method == "GET" && path == "/users" -> usersRoutes.list()
+            method == "POST" && path == "/users" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.UserUpsertRequest.getDefaultInstance(),
+                ) { usersRoutes.upsert(it) }
+            method == "POST" && path == "/users/pin" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.UserPinRequest.getDefaultInstance(),
+                ) { usersRoutes.setPin(it) }
+            method == "POST" && path == "/users/delete" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.UserIdRequest.getDefaultInstance(),
+                ) { usersRoutes.delete(it) }
             method == "POST" && path == "/controllers/role" ->
                 denied(ControllerRole.ADMIN) ?: decode(
                     body, HubApi.RoleWrite.getDefaultInstance(),

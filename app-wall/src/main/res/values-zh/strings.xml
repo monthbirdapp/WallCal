@@ -803,4 +803,12 @@ NanoHTTPD - BSD 3-Clause
     <string name="first_run_admin_local">创建本地管理员（不用手机）</string>
     <string name="first_run_admin_local_body">随审批模型一起推出：管理员就住在这块面板上，不依赖手机。在此之前，绑定的手机就是管理员。</string>
     <string name="first_run_admin_skip">以后再说——设置 → 配对控制端 里能再打开</string>
+
+    <string name="first_run_local_admin_title">创建管理员</string>
+    <string name="first_run_local_admin_lead">名字和颜色就够了。PIN 可选——只为防小孩乱点，忘了也能找回来。</string>
+    <string name="first_run_local_admin_name">名称</string>
+    <string name="first_run_local_admin_pin">PIN（可选）</string>
+    <string name="first_run_local_admin_pin_hint">4-8 位数字。防止儿童改设置；绑了手机可在手机上重设，没绑也能通过帮助邮箱找回。</string>
+    <string name="first_run_local_admin_save">创建</string>
+    <string name="first_run_local_admin_pin_error">至少 4 位数字。</string>
 </resources>

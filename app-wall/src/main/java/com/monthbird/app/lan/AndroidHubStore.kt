@@ -13,6 +13,7 @@ import com.monthbird.app.hub.model.FeedSubscription
 import com.monthbird.app.hub.model.HubScreen
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.model.MemberProfile
+import com.monthbird.app.hub.model.UserNode
 import com.monthbird.app.pairing.ControllerRole
 import com.monthbird.app.pairing.PairedController
 import kotlinx.coroutines.flow.Flow
@@ -67,6 +68,13 @@ class AndroidHubStore(
         settings.removePairedController(fingerprint)
     override suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean =
         settings.setControllerRole(fingerprint, role)
+
+    // ---- users (SERVICE_MODEL 4.1) ------------------------------------------
+
+    override suspend fun users(): List<UserNode> = settings.users()
+    override suspend fun user(userId: String): UserNode? = settings.user(userId)
+    override suspend fun upsertUser(user: UserNode) = settings.upsertUser(user)
+    override suspend fun deleteUser(userId: String) = settings.deleteUser(userId)
 
     // ---- screens ------------------------------------------------------------
 

@@ -291,6 +291,49 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setServiceRelation(relation) }
     }
 
+    // ---- household users (SERVICE_MODEL 4.1/4.3) ----------------------------
+
+    val users: StateFlow<List<com.monthbird.app.hub.model.UserNode>> = settings.usersFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Creates a user with no devices: the local administrator. The PIN, when
+     * given, is sealed to this device's identity before it touches storage
+     * (SERVICE_MODEL 4.3: it is a child lock, not access control).
+     */
+    fun createLocalAdmin(name: String, colorIndex: Int, pin: String, onCreated: () -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val id = "u" + java.lang.Long.toHexString(System.currentTimeMillis())
+                settings.upsertUser(
+                    com.monthbird.app.hub.model.UserNode(
+                        id = id,
+                        name = name.trim().take(com.monthbird.app.hub.model.UserNode.MAX_NAME)
+                            .ifEmpty { "Admin" },
+                        colorIndex = colorIndex,
+                        isAdmin = true,
+                        pinBlob = pinBlobFor(pin),
+                        createdAt = System.currentTimeMillis(),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+            onCreated()
+        }
+    }
+
+    /** Seals a PIN to this device; empty input means "no PIN". */
+    private suspend fun pinBlobFor(pin: String): String {
+        val trimmed = pin.trim()
+        if (trimmed.isEmpty()) return ""
+        return runCatching {
+            val identity = settings.identity()
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                identity.seal(identity.publicIdentity(), trimmed.toByteArray(Charsets.UTF_8))
+            )
+        }.getOrDefault("")
+    }
+
     val screensaver: StateFlow<Boolean> = settings.screensaverFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 

@@ -80,6 +80,12 @@ interface HubStore {
     suspend fun removePairedController(fingerprint: String)
     suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean
 
+    // ---- users (SERVICE_MODEL 4.1: a user owns devices, not the reverse) ----
+    suspend fun users(): List<com.monthbird.app.hub.model.UserNode>
+    suspend fun user(userId: String): com.monthbird.app.hub.model.UserNode?
+    suspend fun upsertUser(user: com.monthbird.app.hub.model.UserNode)
+    suspend fun deleteUser(userId: String)
+
     // ---- screens ------------------------------------------------------------
     /**
      * Every screen this hub drives, including its own.

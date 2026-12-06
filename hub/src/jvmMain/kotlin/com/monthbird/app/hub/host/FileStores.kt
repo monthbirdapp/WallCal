@@ -10,6 +10,7 @@ import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.hub.settings.SettingsCatalog
 import com.monthbird.app.hub.model.CalendarGrant
 import com.monthbird.app.hub.model.CalendarNode
+import com.monthbird.app.hub.model.UserNode
 import com.monthbird.app.hub.model.FeedSubscription
 import com.monthbird.app.hub.model.HubScreen
 import com.monthbird.app.hub.model.LocalEvent
@@ -146,6 +147,30 @@ class FileHubStore(private val dir: File) : HubStore {
         val nodes = calendars().map { if (it.id == id) it.copy(deleted = true) else it }
         synchronized(lock) {
             state.put("calendars", CalendarNode.listToJson(nodes))
+            persist()
+        }
+    }
+
+    // ---- users (SERVICE_MODEL 4.1) ------------------------------------------
+
+    override suspend fun users(): List<UserNode> =
+        UserNode.listFromJson(state.optString("users", null))
+
+    override suspend fun user(userId: String): UserNode? =
+        users().firstOrNull { it.id == userId }
+
+    override suspend fun upsertUser(user: UserNode) {
+        val nodes = users().filterNot { it.id == user.id } + user
+        synchronized(lock) {
+            state.put("users", UserNode.listToJson(nodes))
+            persist()
+        }
+    }
+
+    override suspend fun deleteUser(userId: String) {
+        val nodes = users().filterNot { it.id == userId }
+        synchronized(lock) {
+            state.put("users", UserNode.listToJson(nodes))
             persist()
         }
     }

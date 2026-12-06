@@ -8,6 +8,7 @@ import com.monthbird.app.hub.model.CalendarKind
 import com.monthbird.app.hub.model.CalendarState
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.hub.model.MemberProfile
+import com.monthbird.app.hub.model.UserNode
 import com.monthbird.app.hub.model.FeedSubscription
 import com.monthbird.app.hub.model.HubScreen
 import com.monthbird.app.hub.model.isOnWall
@@ -110,6 +111,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_CALENDARS = stringPreferencesKey("calendars")
         private val KEY_CALENDAR_GRANTS = stringPreferencesKey("calendar_grants")
         private val KEY_MEMBER_PROFILES = stringPreferencesKey("member_profiles")
+        private val KEY_USERS = stringPreferencesKey("users")
         private val KEY_SCREENS = stringPreferencesKey("screens")
         private val KEY_DEVICE_NAME = stringPreferencesKey("device_name")
         private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
@@ -360,6 +362,34 @@ class SettingsStore private constructor(private val context: Context) {
         val updated = memberProfiles().filterNot { it.fingerprint == profile.fingerprint } + profile
         context.dataStore.edit {
             it[KEY_MEMBER_PROFILES] = MemberProfile.listToJson(updated)
+        }
+    }
+
+    // ---- users (SERVICE_MODEL 4.1) ------------------------------------------
+    // A user is a person, not a device: it can exist before any phone is
+    // paired, which is what a local administrator is.
+
+    /** Observed users, for UI that lists the household's people. */
+    val usersFlow: Flow<List<UserNode>> = context.dataStore.data.map { prefs ->
+        UserNode.listFromJson(prefs[KEY_USERS])
+    }
+
+    suspend fun users(): List<UserNode> =
+        UserNode.listFromJson(context.dataStore.data.first()[KEY_USERS])
+
+    suspend fun user(userId: String): UserNode? =
+        users().firstOrNull { it.id == userId }
+
+    suspend fun upsertUser(user: UserNode) {
+        val updated = users().filterNot { it.id == user.id } + user
+        context.dataStore.edit {
+            it[KEY_USERS] = UserNode.listToJson(updated)
+        }
+    }
+
+    suspend fun deleteUser(userId: String) {
+        context.dataStore.edit {
+            it[KEY_USERS] = UserNode.listToJson(users().filterNot { u -> u.id == userId })
         }
     }
 

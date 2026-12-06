@@ -806,4 +806,12 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="first_run_admin_local">Create a local administrator (no phone)</string>
     <string name="first_run_admin_local_body">Coming with the approval model: an administrator that lives on this panel and needs no phone. Until then, a paired phone is the administrator.</string>
     <string name="first_run_admin_skip">Later - Settings - Pair a controller reopens this</string>
+
+    <string name="first_run_local_admin_title">Create the administrator</string>
+    <string name="first_run_local_admin_lead">A name and a colour are enough. The PIN is optional - it only stops small hands from changing things, and it can be recovered if forgotten.</string>
+    <string name="first_run_local_admin_name">Name</string>
+    <string name="first_run_local_admin_pin">PIN (optional)</string>
+    <string name="first_run_local_admin_pin_hint">4-8 digits. Keeps children from changing settings; recoverable via a paired phone or the help inbox.</string>
+    <string name="first_run_local_admin_save">Create</string>
+    <string name="first_run_local_admin_pin_error">At least 4 digits.</string>
 </resources>

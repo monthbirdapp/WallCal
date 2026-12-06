@@ -2,6 +2,7 @@ package com.monthbird.app.ui
 
 import android.content.Intent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import com.monthbird.app.control.qrBitmap
 import com.monthbird.app.data.SettingsStore
 import com.monthbird.app.hub.relay.RelayBinder
 import com.monthbird.app.lan.AndroidHubStore
+import com.monthbird.app.hub.model.UserNode
 import com.monthbird.app.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -484,7 +487,10 @@ private fun JoinPanel(onBound: () -> Unit, onBack: () -> Unit) {
 @Composable
 private fun AdminStep(vm: MonthbirdViewModel, onDone: () -> Unit) {
     var showingQr by rememberSaveable { mutableStateOf(false) }
-    if (!showingQr) {
+    var showingLocal by rememberSaveable { mutableStateOf(false) }
+    if (showingLocal) {
+        LocalAdminStep(vm, onDone = onDone)
+    } else if (!showingQr) {
         StepScaffold(
             title = stringResource(R.string.first_run_admin_title),
             body = stringResource(R.string.first_run_admin_lead),
@@ -495,32 +501,13 @@ private fun AdminStep(vm: MonthbirdViewModel, onDone: () -> Unit) {
                     onClick = { showingQr = true },
                 )
                 Spacer(Modifier.height(Spacing.m))
-                // Visible but not lie-ing: the local admin user is the batch-3
-                // User node. A disabled card states that; hiding it would make
-                // the household model look like it requires a phone.
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp, MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(Spacing.l)) {
-                        Text(
-                            stringResource(R.string.first_run_admin_local),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(Spacing.s))
-                        Text(
-                            stringResource(R.string.first_run_admin_local_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                // No phone at hand: a local user with a name, a colour and an
+                // optional PIN (SERVICE_MODEL 4.3) is a full administrator.
+                RoleCard(
+                    title = stringResource(R.string.first_run_admin_local),
+                    body = stringResource(R.string.first_run_admin_local_body),
+                    onClick = { showingLocal = true },
+                )
             },
             actions = {
                 TextButton(onClick = onDone) {
@@ -623,6 +610,85 @@ private fun PairingQr(vm: MonthbirdViewModel, onDone: () -> Unit) {
             // bare "skip" sends the user hunting for a word they do not know.
             TextButton(onClick = onDone) {
                 Text(stringResource(R.string.first_run_pairing_skip))
+            }
+        },
+    )
+}
+
+/**
+ * The phone-free administrator (SERVICE_MODEL 4.3): a name, a colour, and an
+ * optional PIN. The PIN is a child lock, not access control - the hub seals
+ * it to its own identity, and a forgotten one is recoverable (phone-side
+ * reset now, sealed-blob-by-email fallback planned), so nothing here asks the
+ * user to accept an unrecoverable secret.
+ */
+@Composable
+private fun LocalAdminStep(vm: MonthbirdViewModel, onDone: () -> Unit) {
+    val context = LocalContext.current
+    var name by rememberSaveable { mutableStateOf("") }
+    var color by rememberSaveable { mutableIntStateOf(-1) }
+    var pin by rememberSaveable { mutableStateOf("") }
+    var pinError by rememberSaveable { mutableStateOf<String?>(null) }
+    StepScaffold(
+        title = stringResource(R.string.first_run_local_admin_title),
+        body = stringResource(R.string.first_run_local_admin_lead),
+        content = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.first_run_local_admin_name)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                repeat(UserNode.COLOR_COUNT) { i ->
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .border(
+                                2.dp,
+                                if (color == i) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                androidx.compose.foundation.shape.CircleShape,
+                            )
+                            .padding(4.dp)
+                            .background(feedColor(i), androidx.compose.foundation.shape.CircleShape)
+                            .clickable { color = i },
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = pin,
+                onValueChange = {
+                    pin = it.filter(Char::isDigit).take(8)
+                    pinError = null
+                },
+                singleLine = true,
+                label = { Text(stringResource(R.string.first_run_local_admin_pin)) },
+                supportingText = {
+                    Text(
+                        pinError ?: stringResource(R.string.first_run_local_admin_pin_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
+                isError = pinError != null,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        actions = {
+            NextButton(stringResource(R.string.first_run_local_admin_save)) {
+                if (pin.isNotEmpty() && pin.length < 4) {
+                    pinError = context.getString(R.string.first_run_local_admin_pin_error)
+                } else {
+                    vm.createLocalAdmin(
+                        name = name,
+                        colorIndex = if (color < 0) 0 else color,
+                        pin = pin,
+                    ) { onDone() }
+                }
+            }
+            TextButton(onClick = onDone) {
+                Text(stringResource(R.string.first_run_back))
             }
         },
     )

@@ -227,6 +227,8 @@ fun ShellBar(
                             tint = Color.Unspecified,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
+                                // 产品反馈 2026-12-06: 往右下角再探一点.
+                                .offset(x = 3.dp, y = 2.dp)
                                 .size(20.dp),
                         )
                         }

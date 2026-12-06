@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -133,12 +134,8 @@ fun ShellBar(
         Surface(
             tonalElevation = 2.dp,
             // Edit mode lives *in the bar itself* (产品决定 2026-12-06): the
-            // bar highlights, delete badges appear on the pinned slots, and
-            // the app list above it becomes the picker. There is no separate
-            // editor sheet any more.
-            border = if (editMode) androidx.compose.foundation.BorderStroke(
-                2.dp, MaterialTheme.colorScheme.primary,
-            ) else null,
+            // × badges on the pinned slots carry the state — no bar ring
+            // (the extra border read as a stray outline, 产品反馈 2026-12-06).
         ) {
             // Not an even tiling (产品决定): Home anchors the left edge,
             // everything else sits centred as one group.
@@ -283,7 +280,13 @@ fun ShellBar(
                                 onLongClick = { onEditModeChange(true) },
                             )
                         } else {
-                            EmptySlotBox(editMode = editMode)
+                            EmptySlotBox(
+                                editMode = editMode,
+                                // An empty slot is an invitation: tapping it
+                                // opens the picker (the same editor as
+                                // long-press on the bar), in either state.
+                                onClick = { onEditModeChange(true) },
+                            )
                         }
                     }
                 }
@@ -577,19 +580,23 @@ private fun PinnedSlot(
             // centre group across the screen and over the Home slot (found
             // on device — the bar looked like the sun slot had gone wide).
             .width(56.dp)
-            .fillMaxHeight()
-            .combinedClickable(
-                // Edit mode owns the slot: a tap there must not launch the
-                // page under the editor (产品决定 2026-12-06).
-                enabled = !editMode,
-                onClick = onOpen,
-                onLongClick = onLongClick,
-            ),
+            .fillMaxHeight(),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        // Same press language as every other slot: the ripple hugs the glyph
+        // in a 48dp rounded square (产品决定 2026-12-06), not the column.
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(MaterialTheme.shapes.small)
+                .combinedClickable(
+                    // Edit mode owns the slot: a tap there must not launch
+                    // the page under the editor (产品决定 2026-12-06).
+                    enabled = !editMode,
+                    onClick = onOpen,
+                    onLongClick = onLongClick,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             EntryIcon(
                 entry,
@@ -620,21 +627,28 @@ private fun PinnedSlot(
  * in the picker above and it lands here".
  */
 @Composable
-private fun EmptySlotBox(editMode: Boolean = false) {
+private fun EmptySlotBox(editMode: Boolean = false, onClick: () -> Unit = {}) {
     Box(
         Modifier
             // Fixed width for the same reason as PinnedSlot above.
             .width(56.dp)
             .fillMaxHeight()
+            // In edit mode the tap is a no-op (the picker is already up
+            // above); in the normal state it opens the picker.
+            .combinedClickable(enabled = !editMode, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Box(
             Modifier
                 .fillMaxSize()
+                // Square by 产品决定 2026-12-06 — the empty slot is a
+                // blueprint of a seat, not a rounded pill.
+                // Same visibility rule as the dividers: outlineVariant
+                // disappears on the cream bar, the invitation must not.
                 .border(
                     1.dp,
-                    MaterialTheme.colorScheme.outlineVariant,
-                    MaterialTheme.shapes.small,
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    RoundedCornerShape(0.dp),
                 ),
         ) {
             Icon(
@@ -652,11 +666,14 @@ private fun EmptySlotBox(editMode: Boolean = false) {
 /** Hairline between the bar's groups — the divider the eye groups around. */
 @Composable
 private fun VerticalDivider() {
+    // outlineVariant (= the CLAY divider token) is near-invisible on the
+    // cream bar; the divider must actually divide, so it takes a dimmed
+    // foreground tone instead.
     Box(
         Modifier
             .width(1.dp)
             .fillMaxHeight(0.5f)
-            .background(MaterialTheme.colorScheme.outlineVariant),
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
     )
 }
 

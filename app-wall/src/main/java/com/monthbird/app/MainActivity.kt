@@ -1007,11 +1007,22 @@ private fun WallRoleScreen(
         // so the bar stays undimmed and touchable while the picker is open.
         Spacer(Modifier.height(com.monthbird.app.ui.shell.shellBarHeight(navHeightDp)))
         }
+        // Pins that reference an ACTION id (pinned before the move to the
+        // status bar) — or any id the registry no longer resolves (a deleted
+        // parameterised table) — keep their positional slot but render empty,
+        // and the picker's "full" verdict must count the SAME sanitized
+        // list, or a ghost pin greys the whole list while the bar still
+        // shows a free slot (found on device 2026-12-06).
+        val barPinned = shellPinned.map { id ->
+            val entry = shellEntries.firstOrNull { it.def.id == id }
+            if (entry == null ||
+                entry.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) "" else id
+        }
         // Overlays: scrim + picker, under the bars.
         com.monthbird.app.ui.shell.ShellPanels(
             entries = shellEntries,
             recents = shellRecents,
-            pinned = shellPinned,
+            pinned = barPinned,
             navHeightDp = navHeightDp,
             statusInset = statusInset,
             panelOpen = shellPanelOpen,
@@ -1054,12 +1065,6 @@ private fun WallRoleScreen(
                 .onSizeChanged { statusInset = with(density) { it.height.toDp() } },
         )
         // The bar itself, top layer, back at the bottom of the screen.
-        // Pins that reference an ACTION id (pinned before the move to the
-        // status bar) keep their positional slot but render empty.
-        val barPinned = shellPinned.map { id ->
-            if (shellEntries.firstOrNull { it.def.id == id }?.def
-                ?.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) "" else id
-        }
         com.monthbird.app.ui.shell.ShellBar(
             entries = shellEntries,
             recents = shellRecents,

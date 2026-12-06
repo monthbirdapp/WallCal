@@ -789,6 +789,9 @@ private fun WallRoleScreen(
     }
 
     val openEntry: (com.monthbird.app.ui.shell.ResolvedEntry) -> Unit = { entry ->
+        // Any slot-driven open is also "tapping elsewhere" for an open app
+        // list: the panel never survives a navigation it did not trigger.
+        shellPanelOpen = false
         // Toggle (产品决定 2026-12-06): tapping a bar slot whose page is
         // already open leaves it again. Closing is not "opening", so it does
         // not record into recents either.

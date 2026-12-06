@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -141,7 +142,18 @@ fun ShellBar(
         ) {
             // Not an even tiling (产品决定): Home anchors the left edge,
             // everything else sits centred as one group.
-            Box(Modifier.fillMaxWidth().height(barHeight)) {
+            Box(
+                Modifier.fillMaxWidth().height(barHeight)
+                    // The scrim stops at the bar's top edge (层级), so a tap
+                    // on bare bar with the panel open would otherwise fall
+                    // through and leave the panel stuck open. The bar itself
+                    // closes it; slot clicks still take their own taps.
+                    .pointerInput(panelOpen) {
+                        if (panelOpen) {
+                            detectTapGestures(onTap = { onPanelOpenChange(false) })
+                        }
+                    },
+            ) {
                 // Home is the bar's anchor button, not a registry entry: it
                 // never appears in the app list and is never recorded. The
                 // glyph is bigger than the other slots and carries the fixed
@@ -152,7 +164,12 @@ fun ShellBar(
                         .widthIn(min = 64.dp)
                         .fillMaxHeight()
                         .combinedClickable(
-                            onClick = onHome,
+                            // Going home is also "tapping elsewhere": an open
+                            // panel must not survive the navigation.
+                            onClick = {
+                                if (panelOpen) onPanelOpenChange(false)
+                                onHome()
+                            },
                             // Long-press on Home edits the HOME MODE (产品决定
                             // 2026-12-06), not the bar: an overlay drops down
                             // with the view choices, a tap switches Home.
@@ -497,21 +514,32 @@ private fun ShellSlot(
         modifier
             .widthIn(min = 56.dp)
             .fillMaxHeight()
-            .combinedClickable(
-                enabled = enabled,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
             .padding(horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
-            contentDescription = label,
-            tint = if (untinted) androidx.compose.ui.graphics.Color.Unspecified else tint,
-            modifier = Modifier.size(if (untinted) 34.dp else 26.dp),
-        )
+        // The press feedback hugs the icon in a rounded square (产品决定
+        // 2026-12-06): the ripple must not flood the slot or touch the bar's
+        // top/bottom edges. 48dp keeps the hit-target floor while leaving a
+        // visible gap inside the bar.
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(MaterialTheme.shapes.small)
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
+                contentDescription = label,
+                tint = if (untinted) androidx.compose.ui.graphics.Color.Unspecified else tint,
+                modifier = Modifier.size(if (untinted) 34.dp else 26.dp),
+            )
+        }
     }
 }
 

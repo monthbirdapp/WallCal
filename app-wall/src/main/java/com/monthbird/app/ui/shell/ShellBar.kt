@@ -77,6 +77,15 @@ fun shellBarHeight(navHeightDp: Int): Dp {
     return maxOf(navHeightDp.toFloat(), minH).dp
 }
 
+/** The standalone mode badge (clay key 的符号化缩小版 + 同色相胶囊). */
+private fun badgeRes(homeMode: String, dark: Boolean): Int =
+    when (homeMode) {
+        "week" -> if (dark) drawable.badge_week_dark else drawable.badge_week
+        "timeline" -> if (dark) drawable.badge_timeline_dark else drawable.badge_timeline
+        "board" -> if (dark) drawable.badge_board_dark else drawable.badge_board
+        else -> if (dark) drawable.badge_month_dark else drawable.badge_month
+    }
+
 @Composable
 private fun physicalMinHeightDp(): Float {
     val densityDpi = androidx.compose.ui.platform.LocalContext.current
@@ -120,6 +129,9 @@ fun ShellBar(
     modifier: Modifier = Modifier,
 ) {
     val barHeight = shellBarHeight(navHeightDp)
+    val isNight = (LocalConfiguration.current.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
     val byId = remember(entries) { entries.associateBy { it.def.id } }
     val home = byId["page.calendar"]
     val recentId = ShellLogic.recentSlot(
@@ -204,14 +216,12 @@ fun ShellBar(
                         // The badge is clay art too (untinted — the PNG is
                         // the colour). board wears the applist art: 组件模式
                         // 的语义就是"可分出多个组件".
+                        // The dedicated mode badge: the clay key 的符号化
+                        // 缩小版 on its own same-hue pill (产品确认
+                        // 2026-12-06) — composited over the home art.
                         Icon(
                             painterResource(
-                                when (homeMode) {
-                                    "week" -> drawable.entry_week_list
-                                    "timeline" -> drawable.entry_week_timeline
-                                    "board" -> drawable.entry_applist
-                                    else -> drawable.entry_month
-                                }
+                                badgeRes(homeMode, isNight)
                             ),
                             contentDescription = null,
                             tint = Color.Unspecified,
@@ -344,6 +354,9 @@ fun ShellPanels(
         }
     }
     val barHeight = shellBarHeight(navHeightDp)
+    val isNight = (LocalConfiguration.current.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     if (panelOpen) {
         AppListPanel(
@@ -416,12 +429,14 @@ fun ShellPanels(
                     .width(232.dp),
             ) {
                 Column(Modifier.padding(vertical = 8.dp)) {
+                    // The picker wears the standalone badges, not the big
+                    // entry art (产品确认 2026-12-06) — the badge IS the
+                    // mode's symbol now.
                     val options = listOf(
-                        Triple("month", drawable.entry_month, R.string.entry_month),
-                        Triple("week", drawable.entry_week_list, R.string.entry_week),
-                        Triple("timeline", drawable.entry_week_timeline, R.string.entry_timeline),
-                        // 组件模式 wears the applist art: 分出多个组件.
-                        Triple("board", drawable.entry_applist, R.string.entry_board),
+                        Triple("month", badgeRes("month", isNight), R.string.entry_month),
+                        Triple("week", badgeRes("week", isNight), R.string.entry_week),
+                        Triple("timeline", badgeRes("timeline", isNight), R.string.entry_timeline),
+                        Triple("board", badgeRes("board", isNight), R.string.entry_board),
                     )
                     // The current selection is highlighted (产品决定): both
                     // glyph and label take the primary colour.
@@ -716,6 +731,9 @@ private fun AppListPanel(
     val byId = remember(entries) { entries.associateBy { it.def.id } }
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val maxPanel = screenHeight / 2
+    val isNight = (LocalConfiguration.current.uiMode and
+        android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+        android.content.res.Configuration.UI_MODE_NIGHT_YES
     Box(
         Modifier.fillMaxSize()
             .padding(top = statusInset, bottom = barHeight)

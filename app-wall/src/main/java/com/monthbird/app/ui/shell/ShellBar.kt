@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.monthbird.app.R
 import com.monthbird.app.ui.icons.WallIcons
@@ -106,6 +107,7 @@ fun ShellBar(
     // Home's fixed view (产品决定 2026-12-06), drawn as a small badge on the
     // home icon's bottom-right corner.
     homeMode: String = "month",
+    onHomeModeEdit: () -> Unit = {},
     // The wall draws the bar on the top layer as a Box sibling, anchored
     // BottomCenter; the layout slot inside the Column is just a Spacer.
     modifier: Modifier = Modifier,
@@ -149,7 +151,10 @@ fun ShellBar(
                         .fillMaxHeight()
                         .combinedClickable(
                             onClick = onHome,
-                            onLongClick = { onEditModeChange(true) },
+                            // Long-press on Home edits the HOME MODE (产品决定
+                            // 2026-12-06), not the bar: an overlay drops down
+                            // with the view choices, a tap switches Home.
+                            onLongClick = onHomeModeEdit,
                         )
                         .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -268,6 +273,12 @@ fun ShellPanels(
     onActionEditChange: (Boolean) -> Unit = {},
     actions: List<String> = emptyList(),
     onActionAdd: (String) -> Unit = {},
+    // Home-mode overlay (产品决定 2026-12-06): long-press Home, pick a view,
+    // Home switches immediately.
+    homeModeEdit: Boolean = false,
+    onHomeModeEditChange: (Boolean) -> Unit = {},
+    homeMode: String = "month",
+    onHomeModeSelect: (String) -> Unit = {},
 ) {
     // Refusals are a sentence over the bar for a moment, not a dialog: the
     // fix ("remove one first") is obvious and the wall must not nag.
@@ -329,6 +340,63 @@ fun ShellPanels(
             },
             onDismiss = { onEditModeChange(false) },
         )
+    }
+
+    if (homeModeEdit) {
+        androidx.activity.compose.BackHandler(onBack = { onHomeModeEditChange(false) })
+        Box(
+            Modifier.fillMaxSize()
+                .padding(top = statusInset, bottom = barHeight)
+                .background(Color.Black.copy(alpha = 0.35f))
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { onHomeModeEditChange(false) })
+                },
+        ) {
+            Surface(
+                tonalElevation = 4.dp,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    val options = listOf(
+                        Triple("month", WallIcons.Calendar, R.string.entry_month),
+                        Triple("week", WallIcons.Checklist, R.string.entry_week),
+                        Triple("timeline", WallIcons.TableGrid, R.string.entry_timeline),
+                    )
+                    // The current selection is highlighted (产品决定): both
+                    // glyph and label take the primary colour.
+                    options.forEach { (id, icon, label) ->
+                        val selected = homeMode == id
+                        val tint = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                        Row(
+                            Modifier
+                                .widthIn(min = 240.dp)
+                                .heightIn(min = 52.dp)
+                                .combinedClickable(onClick = { onHomeModeSelect(id) })
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                stringResource(label),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else null,
+                                color = tint,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 14.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (actionEdit) {

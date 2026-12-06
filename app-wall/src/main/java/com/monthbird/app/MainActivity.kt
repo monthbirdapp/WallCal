@@ -760,6 +760,7 @@ private fun WallRoleScreen(
     var statusInset by remember { mutableStateOf(0.dp) }
     var shellPanelOpen by rememberSaveable { mutableStateOf(false) }
     var shellActionEdit by rememberSaveable { mutableStateOf(false) }
+    var shellHomeModeEdit by rememberSaveable { mutableStateOf(false) }
     var shellEditMode by rememberSaveable { mutableStateOf(false) }
     fun runAction(entry: com.monthbird.app.ui.shell.ResolvedEntry) {
         // An action lifts the island out of the bar (产品决定 2026-12-06):
@@ -1010,6 +1011,13 @@ private fun WallRoleScreen(
             onActionEditChange = { shellActionEdit = it },
             actions = shellActions,
             onActionAdd = { id -> vm.addShellAction(id) },
+            homeModeEdit = shellHomeModeEdit,
+            onHomeModeEditChange = { shellHomeModeEdit = it },
+            homeMode = homeMode,
+            onHomeModeSelect = { mode ->
+                vm.setHomeMode(mode)
+                shellHomeModeEdit = false
+            },
         )
         // Status bar, top layer (层级): drawn after the panels so the scrim
         // runs below it; the calendar scrolls behind the glass. Its measured
@@ -1051,6 +1059,7 @@ private fun WallRoleScreen(
             onHome = { screen = "home" },
             trailingInfo = shellInfo,
             homeMode = homeMode,
+            onHomeModeEdit = { shellHomeModeEdit = true },
             onPin = { id -> vm.pinShellEntry(id) },
             onUnpin = { id -> vm.unpinShellEntry(id) },
             modifier = Modifier.align(Alignment.BottomCenter),

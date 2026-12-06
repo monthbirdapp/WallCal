@@ -523,6 +523,22 @@ internal fun MonthSwitcherBar(
             fontSize = (28 * scale).sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.width(d(10f)))
+        Surface(
+            onClick = onNext,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.size(d(42f)),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    WallIcons.ChevronRight,
+                    contentDescription = stringResource(R.string.next_cd),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(d(20f)),
+                )
+            }
+        }
         Spacer(Modifier.weight(1f))
         // [今天] 112×46; ghost (transparent + primary outline) once the wall
         // is already on today — visible but idle, per DESIGN §6.

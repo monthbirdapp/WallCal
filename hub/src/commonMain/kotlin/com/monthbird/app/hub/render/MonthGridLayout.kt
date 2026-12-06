@@ -59,6 +59,15 @@ object MonthGridLayout {
     const val CHIP_TEXT_DESIGN_PX = 16f
     const val CHIP_TIME_DESIGN_PX = 13f
 
+    /**
+     * The grid's design height (§2: 784 px on the 1080 canvas). Fixed-height
+     * scheme: the caller sizes the canvas at this height x the design scale
+     * regardless of how much room is left, and scrolls whatever does not fit
+     * under the weekday header — a month's rows keep the design's 156.8 /
+     * 130.7 px instead of being squeezed by the chrome around them.
+     */
+    const val GRID_HEIGHT_DESIGN_PX = 784f
+
     /** Day-number size relative to cell width (narrow-cell ceiling). */
     const val DAY_TEXT_OF_WIDTH = 0.30f
     /**
@@ -190,6 +199,16 @@ object MonthGridLayout {
         densityPx: Float,
         uiScale: Float,
         fontScale: Float,
+        /**
+         * The panel's design scale: screen width over the 1920 design canvas.
+         *
+         * Defaults to deriving it from [widthPx], which is correct for a
+         * full-screen renderer. A view that shares the screen with panes (the
+         * two-pane month's left column) must pass the *screen*-derived scale —
+         * sizing from its own width would shrink every glyph below the design
+         * (the mock is 1:1 on the whole canvas, not on a column).
+         */
+        designScale: Float = widthPx / DESIGN_WIDTH,
     ): Metrics? {
         if (widthPx <= 0 || heightPx <= 0) return null
         if (daysInMonth <= 0) return null
@@ -210,8 +229,8 @@ object MonthGridLayout {
         // gap reads as margin rather than as a missing week.
         val gridTop = if (sizedRows > usedRows) (height - contentH) / 2f else 0f
 
-        // Design-px scale: the whole picture scales with panel width (§9.1).
-        val designScale = width / DESIGN_WIDTH
+        // Design-px scale: the whole picture scales with the *screen* width
+        // (§9.1), not the pane width — a two-pane month must keep design size.
         val density = densityPx * uiScale
         val textScale = fontScale
         // The glyph wants to be the design's 30 px per scale; the dp floor is
@@ -236,16 +255,17 @@ object MonthGridLayout {
         val chipH = (CHIP_HEIGHT_DESIGN_PX * designScale)
             .coerceAtLeast(chipText * 1.3f)
         val chipGap = CHIP_GAP_DESIGN_PX * designScale
-        val chipTop = (CHIP_TOP_DESIGN_PX * designScale)
-            .coerceAtMost(cellH - chipH - chipGap)
-            .coerceAtLeast(dayText * 1.1f)
-
-        // The numeral's centre from the cell top: design 33 px, but never so
-        // low that its glyph collides with the first chip (centre + half the
-        // glyph must clear chipTop minus a small breath).
+        // The numeral's centre from the cell top: design 33 px, bounded by
+        // the cell itself.
         val numberCentre = (DAY_CENTRE_DESIGN_PX * designScale * textScale * uiScale)
-            .coerceAtMost(chipTop - dayText * 0.55f)
+            .coerceAtMost(cellH * 0.35f)
             .coerceAtLeast(cellH * 0.10f + dayText * 0.5f)
+        // First chip clears the number disc (Ø43) with a few px to spare —
+        // 反馈 2026-12-06: the disc's bottom edge sat *on* the first chip.
+        val discR = min(DISC_DESIGN_PX * 0.5f * designScale * textScale * uiScale, cellH * 0.42f)
+        val chipTop = (CHIP_TOP_DESIGN_PX * designScale)
+            .coerceAtLeast(numberCentre + discR + 4f * designScale)
+            .coerceAtMost(cellH - chipH - chipGap)
 
         return Metrics(
             cellW = cellW,
@@ -259,7 +279,7 @@ object MonthGridLayout {
             dayBaselineOffset = numberCentre,
             // The discs are the design's 43 px diameter, bounded by the cell:
             // on a short row a full-diameter disc paints over the neighbour.
-            selectedRadius = min(DISC_DESIGN_PX * 0.5f * designScale * textScale * uiScale, cellH * 0.42f),
+            selectedRadius = discR,
             todayRingRadius = min(DISC_DESIGN_PX * 0.5f * designScale * textScale * uiScale, cellH * 0.40f),
             dotRadius = (dayText * 0.075f).coerceAtLeast(2.4f),
             chipH = chipH,

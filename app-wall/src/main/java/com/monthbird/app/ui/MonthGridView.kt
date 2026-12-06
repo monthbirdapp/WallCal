@@ -123,20 +123,41 @@ class MonthGridView(context: Context) : View(context), RegionSource {
      * own tests, and every renderer — this View, the headless rasteriser, a
      * firmware — consumes the same numbers. This class keeps only what needs a
      * `Canvas`.
+     *
+     * Fixed-height scheme (设计 2026-12-06): the layout canvas is always the
+     * design grid height (784 px x screen scale) x uiScale, never the room
+     * actually left under the weekday header — a month keeps the design's
+     * 156.8 / 130.7 px rows instead of being squeezed by the chrome. Whatever
+     * does not fit scrolls (see [maxScroll]); the design scale comes from the
+     * *screen* width so a two-pane column cannot shrink the glyphs.
      */
     private fun metrics(): com.monthbird.app.hub.render.MonthGridLayout.Metrics? {
         val m = model ?: return null
         val density = resources.displayMetrics.density
+        val screenScale = resources.displayMetrics.widthPixels /
+            com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
+        val gridH = com.monthbird.app.hub.render.MonthGridLayout.GRID_HEIGHT_DESIGN_PX *
+            screenScale * m.uiScale
         return com.monthbird.app.hub.render.MonthGridLayout.measure(
             widthPx = width,
-            heightPx = height,
+            heightPx = gridH.toInt(),
             leadingBlanks = m.leadingBlanks,
             daysInMonth = m.month.lengthOfMonth(),
             densityPx = density,
             uiScale = m.uiScale,
             fontScale = m.fontScale,
+            designScale = screenScale,
         )
     }
+
+    /** How much of the fixed-height grid hides below the fold right now. */
+    private fun maxScroll(): Float {
+        val met = metrics() ?: return 0f
+        val contentH = met.usedRows * met.cellH
+        return (contentH - height).coerceAtLeast(0f)
+    }
+
+    private var scrollY = 0f
 
     /**
      * Day under a point, or null for blanks / outside the month.
@@ -152,7 +173,7 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         val met = metrics() ?: return null
         val daysInMonth = m.month.lengthOfMonth()
         val col = (x / met.cellW).toInt().coerceIn(0, COLS - 1)
-        val row = ((y - met.gridTop) / met.cellH).toInt()
+        val row = ((y + scrollY - met.gridTop) / met.cellH).toInt()
         if (row < 0 || row >= met.usedRows) return null
         val day = row * COLS + col - m.leadingBlanks + 1
         return if (day in 1..daysInMonth) day else null
@@ -353,6 +374,8 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         if (this.model == model) return
         if (model.month != lastPerfMonth) {
             lastPerfMonth = model.month
+            // A new month starts at its first row, never mid-scroll.
+            scrollY = 0f
             PerfTrace.start("month-draw")
         }
         this.model = model
@@ -372,6 +395,10 @@ class MonthGridView(context: Context) : View(context), RegionSource {
             com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame("mode")
         }
         val met = metrics() ?: return
+        // Fixed-height scheme: the layout is taller than the viewport may be;
+        // clamp and translate. Everything below draws in grid coordinates.
+        scrollY = scrollY.coerceIn(0f, maxScroll())
+        val contentH = met.usedRows * met.cellH
         val daysInMonth = m.month.lengthOfMonth()
         val usedRows = met.usedRows
         val density = resources.displayMetrics.density * m.uiScale
@@ -386,9 +413,13 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         val dotRadius = met.dotRadius
         val selRadius = met.selectedRadius
         ringPaint.strokeWidth = (textSize * 0.045f).coerceAtLeast(1.5f)
-        // DESIGN §9.1: the whole picture scales with panel width over the
-        // 1920 design canvas; every design-px constant below goes through s().
-        val designScale = width / com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
+        // DESIGN §9.1: the whole picture scales with the *screen* width over
+        // the 1920 design canvas (a two-pane column must not shrink it),
+        // times the UI-scale picker; every design-px constant below goes
+        // through it.
+        val screenScale = resources.displayMetrics.widthPixels /
+            com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
+        val designScale = screenScale * m.uiScale
         val prevMonthDays = m.month.minusMonths(1).lengthOfMonth()
 
         // Facsimile skin: the printed rules first, so every other mark draws on
@@ -397,6 +428,14 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         // table, not a set of boxed cells, which is what a desk calendar looks
         // like. One pass of (usedRows+1) + (COLS+1) drawLine calls; no new
         // bitmap, no shader, no second traversal of the days.
+        //
+        // The whole grid draws translated by the scroll offset: the weekday
+        // header is fixed chrome above this View, and only the rows slide
+        // under it (设计 2026-12-06, 固定行高 scheme).
+        val scrollActive = maxScroll() > 0f
+        val lastFullRow = if (scrollActive) ((scrollY + height) / cellH).toInt() - 1 else -1
+        canvas.save()
+        canvas.translate(0f, -scrollY)
         if (facsimile) {
             rulePaint.color = ruleColor
             rulePaint.strokeWidth = ruleWidth
@@ -416,7 +455,7 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 for (col in m.weekendCols) {
                     if (col in 0 until COLS) {
                         canvas.drawRect(
-                            col * cellW, 0f, (col + 1) * cellW, height.toFloat(), cellBgPaint,
+                            col * cellW, 0f, (col + 1) * cellW, contentH, cellBgPaint,
                         )
                     }
                 }
@@ -509,8 +548,15 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 // feed mix, title in onSurface. The chip count is what gives
                 // way on a short row, never the glyph size.
                 val events = m.events[day]
-                if (m.showTitles && !events.isNullOrEmpty()) {
-                    val capacity = met.chipCapacity()
+                // 设计 2026-12-06: a cell too narrow for a few characters of
+                // text (portrait phones, dense weeks) keeps the dots row —
+                // every chip would ellipsize to "…" anyway.
+                val wideEnoughForText = cellW >= met.chipTextPx * 8f
+                if (m.showTitles && wideEnoughForText && !events.isNullOrEmpty()) {
+                    // The pill's band: the row the "…" pill lives in gives up
+                    // its last chip slot so the two can never overlap.
+                    var capacity = met.chipCapacity()
+                    if (scrollActive && row == lastFullRow) capacity = (capacity - 1).coerceAtLeast(0)
                     val shownCount = min(events.size, capacity)
                     val total = m.counts[day] ?: events.size
                     val hidden = total - shownCount
@@ -621,6 +667,31 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 }
             }
         }
+        canvas.restore()
+        // Overflow affordance (设计 2026-12-06): when the fixed-height grid
+        // scrolls, the last fully visible row gives up its last chip band to
+        // a small "…" pill — the rows below stay reachable by scrolling, and
+        // the pill never sits *on* a chip (反馈 2026-12-06: 二者重叠).
+        if (scrollActive && lastFullRow in 0 until usedRows) {
+            val pillH = 22f * designScale
+            val pillCx = width / 2f
+            // Bottom of the last fully visible row, inside the band the
+            // row's surrendered chip left free.
+            val pillCy = gridTop + (lastFullRow + 1) * cellH - pillH / 2f - 4f * designScale
+            cellBgPaint.color = onSurfaceColor
+            cellBgPaint.alpha = 31
+            val pillW = 56f * designScale
+            canvas.drawRoundRect(pillCx - pillW / 2f, pillCy - pillH / 2f,
+                pillCx + pillW / 2f, pillCy + pillH / 2f,
+                pillH / 2f, pillH / 2f, cellBgPaint)
+            cellBgPaint.alpha = 255
+            titlePaint.textSize = 12f * designScale * m.fontScale
+            titlePaint.typeface = Typeface.DEFAULT
+            titlePaint.textAlign = Paint.Align.CENTER
+            titlePaint.color = onSurfaceColor
+            canvas.drawText("…", pillCx, pillCy + titlePaint.textSize / 3f, titlePaint)
+            titlePaint.textAlign = Paint.Align.LEFT
+        }
         if (freshModel) {
             PerfTrace.mark("grid-onDraw ${android.os.SystemClock.uptimeMillis() - drawT0}ms")
         }
@@ -630,6 +701,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private var downX = 0f
     private var downY = 0f
     private var dragged = false
+    /** Scroll position at finger-down, for the fixed-height vertical drag. */
+    private var scrollStart = 0f
+    private var verticalDrag = false
 
     /** Pressed-cell highlight; also the slide-off and cancel handling. */
     private val press = RegionPressTracker(this, this)
@@ -646,17 +720,36 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 downX = event.x
                 downY = event.y
                 dragged = false
+                verticalDrag = false
+                scrollStart = scrollY
                 // Light the cell immediately: on a wall the user's finger is
                 // often the only confirmation that the tap registered.
                 press.onDown(event)
             }
             android.view.MotionEvent.ACTION_MOVE -> {
-                if (kotlin.math.abs(event.x - downX) > touchSlop ||
-                    kotlin.math.abs(event.y - downY) > touchSlop
+                val dx = event.x - downX
+                val dy = event.y - downY
+                // Fixed-height scheme: vertical drag scrolls the rows under
+                // the fixed weekday header. Once it wins the gesture it stays
+                // won — a scroll must never end by selecting a day.
+                if (!verticalDrag && maxScroll() > 0f &&
+                    kotlin.math.abs(dy) > touchSlop && kotlin.math.abs(dy) > kotlin.math.abs(dx)
                 ) {
+                    verticalDrag = true
                     dragged = true
+                    press.onCancel()
                 }
-                press.onMove(event)
+                if (verticalDrag) {
+                    scrollY = (scrollStart - dy).coerceIn(0f, maxScroll())
+                    invalidate()
+                } else {
+                    if (kotlin.math.abs(dx) > touchSlop ||
+                        kotlin.math.abs(dy) > touchSlop
+                    ) {
+                        dragged = true
+                    }
+                    press.onMove(event)
+                }
             }
             android.view.MotionEvent.ACTION_UP -> {
                 val tapped = press.onUp(event, touchSlop.toFloat())
@@ -665,8 +758,12 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 val moved = kotlin.math.abs(event.x - downX) > touchSlop ||
                     kotlin.math.abs(event.y - downY) > touchSlop
                 if (tapped && !dragged && !moved) selectAt(event.x, event.y)
+                verticalDrag = false
             }
-            android.view.MotionEvent.ACTION_CANCEL -> press.onCancel()
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                press.onCancel()
+                verticalDrag = false
+            }
         }
         return true
     }

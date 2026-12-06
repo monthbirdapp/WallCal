@@ -508,6 +508,11 @@ internal fun MonthSwitcherBar(
 ) {
     val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
     val d = { v: Float -> (v * scale).dp }
+    // Touch target, not visual size: the Ø42 design circle is ~21 dp on a
+    // 960 dp-wide wall, and a tap a few px off its centre did nothing (反馈
+    // 2026-12-06). The click target is the design 56 or the platform 48 dp
+    // floor, whichever is larger; the visible circle stays Ø42.
+    val hit = { v: Float -> maxOf(v * scale, 48f).dp }
     val monthName = remember(month) {
         month.atDay(1).format(
             java.time.format.DateTimeFormatter.ofPattern("MMMM", Locale.getDefault())
@@ -519,21 +524,29 @@ internal fun MonthSwitcherBar(
             .height(d(92f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Ø42 surfaceContainer arrows; material3 pads the touch target to
-        // 48dp on its own, so the design hit area survives at 1:1 scale.
-        Surface(
-            onClick = onPrev,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.size(d(42f)),
+        // Ø42 surfaceContainer arrows inside a full-size click target (see
+        // [hit] above): the visible circle keeps the design size while the
+        // touch area absorbs off-centre taps.
+        Box(
+            Modifier
+                .size(hit(56f))
+                .clip(CircleShape)
+                .clickable(onClick = onPrev),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    WallIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.prev_cd),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(d(20f)),
-                )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.size(d(42f)),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        WallIcons.ChevronLeft,
+                        contentDescription = stringResource(R.string.prev_cd),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(d(20f)),
+                    )
+                }
             }
         }
         Spacer(Modifier.width(d(10f)))
@@ -551,19 +564,26 @@ internal fun MonthSwitcherBar(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(d(10f)))
-        Surface(
-            onClick = onNext,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.size(d(42f)),
+        Box(
+            Modifier
+                .size(hit(56f))
+                .clip(CircleShape)
+                .clickable(onClick = onNext),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    WallIcons.ChevronRight,
-                    contentDescription = stringResource(R.string.next_cd),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(d(20f)),
-                )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.size(d(42f)),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        WallIcons.ChevronRight,
+                        contentDescription = stringResource(R.string.next_cd),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(d(20f)),
+                    )
+                }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -591,19 +611,26 @@ internal fun MonthSwitcherBar(
     }
     if (agendaExpand != null) {
         Spacer(Modifier.width(d(10f)))
-        Surface(
-            onClick = agendaExpand,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.size(d(42f)),
+        Box(
+            Modifier
+                .size(hit(56f))
+                .clip(CircleShape)
+                .clickable(onClick = agendaExpand),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    WallIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.agenda_expand_cd),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(d(20f)),
-                )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.size(d(42f)),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        WallIcons.ChevronLeft,
+                        contentDescription = stringResource(R.string.agenda_expand_cd),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(d(20f)),
+                    )
+                }
             }
         }
     }

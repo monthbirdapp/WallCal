@@ -1684,6 +1684,74 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * 年视图的数据 (2026-12-06): the whole year expanded in one window.
+     *
+     * [occurrences] is deliberately month-anchored — that is what keeps a
+     * month flip cheap — so it can only ever light up the anchored month in
+     * the year grid; the other eleven looked eventless (found on device:
+     * "每年只有一月十二月才有事件"). The year expands its own window instead,
+     * once per year flip, off the main thread. Only the year view subscribes,
+     * so no other page pays for it.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val yearOccurrences: StateFlow<List<Occurrence>> =
+        combine(
+            settings.localEventsFlow, onWallIds, _checklists, memberProfiles,
+            refreshTick, feeds, month, viewMode, displayPrefs, repo.changes,
+        ) { args ->
+            val events = args[0] as List<LocalEvent>
+            val ids = args[1] as Set<String>
+            val lists = args[2] as List<com.monthbird.app.checklist.Checklist>
+            val members = args[3] as List<com.monthbird.app.hub.model.MemberProfile>
+            val visibleUrls = (args[5] as List<String>).toSet()
+            val year = (args[6] as YearMonth).year
+            val mode = args[7] as ViewMode
+            val zone = (args[8] as com.monthbird.app.data.DisplayPrefs).zone
+            // repo.changes (index 9) triggers re-reads without moving the key.
+            val names = members.associate { it.fingerprint to it.displayName }
+            val tasks = com.monthbird.app.checklist.ChecklistOccurrences
+                .occurrencesBetween(
+                    lists,
+                    LocalDate.of(year, 1, 1),
+                    LocalDate.of(year + 1, 1, 1),
+                    zone,
+                )
+                .map { occ ->
+                    val fp = lists.firstOrNull { "checklist:${it.id}" == occ.uid }?.assignee
+                    val name = fp?.let { names[it] }?.takeIf { it.isNotBlank() }
+                    if (name == null) occ else occ.copy(taskAssigneeName = name)
+                }
+            val local = LocalEvents.occurrencesBetween(
+                events.filter { it.calendarId in ids },
+                LocalDate.of(year, 1, 1),
+                LocalDate.of(year + 1, 1, 1),
+                zone,
+            )
+            val own = if (local.isEmpty()) tasks else local + tasks
+            Triple(year, zone, visibleUrls) to Pair(mode == ViewMode.YEAR, own)
+        }.flatMapLatest { (key, activeAndOwn) ->
+            val (active, own) = activeAndOwn
+            flow {
+                if (!active) {
+                    emit(emptyList())
+                    return@flow
+                }
+                val (year, zone, visibleUrls) = key
+                val subs = repo.feedsWithEvents()
+                    .filter { it.subscription.url in visibleUrls }
+                val start = LocalDate.of(year, 1, 1).minusDays(10)
+                val end = LocalDate.of(year + 1, 1, 1).plusDays(10)
+                val ics = subs.flatMap { sub ->
+                    com.monthbird.app.ics.OccurrenceExpander.expand(
+                        sub.events, start, end, zone, sub.subscription.colorIndex,
+                    )
+                }
+                emit(if (own.isEmpty()) ics else mergeOccurrences(ics, own))
+            }
+        }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     init {
         // Restore where the wall was left. A wall is a piece of furniture: it is
         // rebooted by a power cut, not by a person, so "the wall comes back on
@@ -1732,6 +1800,11 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     fun prevMonth() = moveMonth(-1)
 
     fun nextMonth() = moveMonth(1)
+
+    /** 年视图翻页 (2026-12-06): a year is twelve of the same month axis. */
+    fun prevYear() = moveMonth(-12)
+
+    fun nextYear() = moveMonth(12)
 
     /**
      * Swiping months keeps the day the user was looking at — jumping to the

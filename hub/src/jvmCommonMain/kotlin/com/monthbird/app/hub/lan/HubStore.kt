@@ -32,7 +32,14 @@ enum class ViewMode {
      * typed, each line carries its own tick, and a list with a due day *is* a
      * task. Which list is shown is `checklist_id`.
      */
-    CHECKLIST;
+    CHECKLIST,
+
+    /**
+     * The whole year at once: twelve mini months on one wall, event days
+     * bright with feed dots, the rest dim. Still a projection of the same
+     * event set — the year is a time axis like the month and the week.
+     */
+    YEAR;
 
     companion object {
         fun from(raw: String?): ViewMode =

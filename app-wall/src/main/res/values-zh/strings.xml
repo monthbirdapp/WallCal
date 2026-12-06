@@ -204,6 +204,7 @@
     <string name="checklist_remind_pick">提醒时间</string>
     <string name="view_checklist">清单</string>
     <string name="view_month">月</string>
+    <string name="view_year">年</string>
     <string name="view_week">周</string>
     <string name="view_timeline">时间轴</string>
     <string name="timeline_empty">本周没有定时日程</string>
@@ -869,6 +870,7 @@ NanoHTTPD - BSD 3-Clause
     <string name="entry_month">月视图</string>
     <string name="entry_week">周视图</string>
     <string name="entry_timeline">周时间轴</string>
+    <string name="entry_year">年视图</string>
     <string name="entry_calendar">日历</string>
     <string name="entry_checklist">清单</string>
     <string name="entry_table">表格</string>

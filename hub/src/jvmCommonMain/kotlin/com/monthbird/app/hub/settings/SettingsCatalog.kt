@@ -332,7 +332,7 @@ object SettingsCatalog {
         // week / timeline / board. Home decouples from the app list's
         // calendar pages — they share the event set and selected date, not
         // the view choice.
-    Def("home_mode", ENUM, "month", attribution = Attribution.SCREEN, allowed = setOf("month", "week", "timeline", "board")),
+    Def("home_mode", ENUM, "month", attribution = Attribution.SCREEN, allowed = setOf("month", "week", "timeline", "board", "year")),
         // The month view's right-hand agenda card (反馈 2026-12-06): a layout
         // memory, not a behaviour switch — collapsed shows the expand icon by
         // the 今天 pill until the household expands it again.

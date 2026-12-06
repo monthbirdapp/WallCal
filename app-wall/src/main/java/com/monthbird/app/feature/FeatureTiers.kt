@@ -10,6 +10,7 @@ object FeatureTiers {
     val FREE: Set<String> = setOf(
         "month_view",
         "week_view",
+        "year_view",
         "timeline_view",
         "view_switch",
         "swipe_nav",
@@ -70,6 +71,8 @@ object FeatureTiers {
         "voice_input",
         "alarm_alert",
         "mirror_sync",
+        "hub_relay",
+        "shell_nav",
     )
 
     val PRO: Set<String> = setOf(

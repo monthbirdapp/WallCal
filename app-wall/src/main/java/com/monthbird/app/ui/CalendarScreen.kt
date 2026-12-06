@@ -274,6 +274,67 @@ fun CalendarScreen(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 prefs = prefs,
             )
+        } else if (viewMode == ViewMode.YEAR) {
+            // 年视图 (反馈 2026-12-06): the switcher bar like the month's, the
+            // year in place of the month name, no right sidebar. Twelve mini
+            // months, 4x3 in landscape, event days bright with feed dots.
+            MonthSwitcherBar(
+                month = month,
+                selectedIsToday = selected == today,
+                onPrev = vm::prevYear,
+                onNext = vm::nextYear,
+                onToday = vm::goToday,
+                titleOverride = month.year.toString(),
+            )
+            val year = month.year
+            val firstDay = prefs.firstDayOfWeek
+            // The year expands its own window (vm.yearOccurrences): the shared
+            // `occurrences` list is month-anchored and left eleven months
+            // dotless (反馈 2026-12-06, 每年只有一月十二月才有事件).
+            val yearOccurrences by vm.yearOccurrences.collectAsState()
+            val yearCards = remember(yearOccurrences, year, firstDay) {
+                val inYear = yearOccurrences.filter { it.day.year == year }
+                val byMonth = inYear.groupBy { it.day.monthValue }
+                (1..12).map { m ->
+                    val ym = YearMonth.of(year, m)
+                    val leading = (ym.atDay(1).dayOfWeek.value - firstDay.value + 7) % 7
+                    val byDay = byMonth[m].orEmpty().groupBy { it.day.dayOfMonth }
+                    YearGridView.MonthCard(
+                        month = ym,
+                        leading = leading,
+                        dots = byDay.mapValues { (_, occs) ->
+                            IntArray(minOf(3, occs.size)) { i -> occs[i].feedIndex }
+                        },
+                    )
+                }
+            }
+            val yearGridPalette = com.monthbird.app.ui.theme.gridPaletteOf(
+                com.monthbird.app.ui.theme.LocalAppPalette.current
+            )
+            val yearFontScale = com.monthbird.app.ui.theme.LocalFontScale.current
+            val yearUiScale = com.monthbird.app.ui.theme.LocalUiScale.current
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                factory = { context -> YearGridView(context) },
+                update = { view ->
+                    view.setPalette(yearGridPalette)
+                    view.listener = object : YearGridView.Listener {
+                        override fun onSwipeYear(direction: Int) {
+                            if (direction > 0) vm.nextYear() else vm.prevYear()
+                        }
+                    }
+                    view.setModel(
+                        YearGridView.Model(
+                            year = year,
+                            cards = yearCards,
+                            today = today,
+                            firstDayOfWeek = firstDay,
+                            fontScale = yearFontScale,
+                            uiScale = yearUiScale,
+                        )
+                    )
+                },
+            )
         } else if (viewMode == ViewMode.WEEK) {
             WeekView(
                 weekStart = week,
@@ -437,7 +498,8 @@ fun CalendarScreen(
         // pill owns the function now, and a second entry point trained people
         // to ignore both.
         if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
-            viewMode != ViewMode.MONTH && selected != today
+            viewMode != ViewMode.MONTH && viewMode != ViewMode.YEAR &&
+            selected != today
         ) {
             androidx.compose.material3.Surface(
                 onClick = vm::goToday,
@@ -507,6 +569,11 @@ internal fun MonthSwitcherBar(
     /** Non-null while the agenda card is collapsed: an expand icon shows to
      *  the right of the 今天 pill (反馈 2026-12-06). */
     agendaExpand: (() -> Unit)? = null,
+    /**
+     * 年视图 (反馈 2026-12-06): the year replaces the month name + year pair
+     * — one big number, same arrows and 今天 pill.
+     */
+    titleOverride: String? = null,
 ) {
     val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
     val d = { v: Float -> (v * scale).dp }
@@ -552,19 +619,29 @@ internal fun MonthSwitcherBar(
             }
         }
         Spacer(Modifier.width(d(10f)))
-        Text(
-            monthName,
-            fontSize = (44 * scale).sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-        Spacer(Modifier.width(d(8f)))
-        Text(
-            month.year.toString(),
-            fontSize = (28 * scale).sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (titleOverride != null) {
+            Text(
+                titleOverride,
+                fontSize = (44 * scale).sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        } else {
+            Text(
+                monthName,
+                fontSize = (44 * scale).sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(d(8f)))
+            Text(
+                month.year.toString(),
+                fontSize = (28 * scale).sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.width(d(10f)))
         Box(
             Modifier

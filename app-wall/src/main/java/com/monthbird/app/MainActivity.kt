@@ -738,6 +738,7 @@ private fun WallRoleScreen(
             monthTitle = context.getString(R.string.entry_month),
             weekTitle = context.getString(R.string.entry_week),
             timelineTitle = context.getString(R.string.entry_timeline),
+            yearTitle = context.getString(R.string.entry_year),
             checklistTitle = context.getString(R.string.entry_checklist),
             tableTitle = context.getString(R.string.entry_table),
             weatherTitle = context.getString(R.string.entry_weather),
@@ -854,7 +855,8 @@ private fun WallRoleScreen(
                 // 月视图 / 周视图 / 时间轴 are independent pages (产品决定
                 // 2026-12-06); they share the event set with Home, so the
                 // month you page to stays paged when you go back.
-                target == "mode:month" || target == "mode:week" || target == "mode:timeline" -> {
+                target == "mode:month" || target == "mode:week" || target == "mode:timeline" ||
+                    target == "mode:year" -> {
                     vm.setViewMode(
                         com.monthbird.app.hub.lan.ViewMode.valueOf(
                             target.removePrefix("mode:").uppercase(),

@@ -212,6 +212,7 @@
     <string name="checklist_remind_pick">Remind at</string>
     <string name="view_checklist">Checklist</string>
     <string name="view_month">Month</string>
+    <string name="view_year">Year</string>
     <string name="view_week">Week</string>
     <string name="view_timeline">Timeline</string>
     <string name="timeline_empty">No timed events this week</string>
@@ -872,6 +873,7 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="entry_month">Month view</string>
     <string name="entry_week">Week view</string>
     <string name="entry_timeline">Week timeline</string>
+    <string name="entry_year">Year view</string>
     <string name="entry_calendar">Calendar</string>
     <string name="entry_checklist">Lists</string>
     <string name="entry_table">Tables</string>

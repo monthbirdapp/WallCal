@@ -54,6 +54,7 @@ object EntryRegistry {
         monthTitle: String,
         weekTitle: String,
         timelineTitle: String,
+        yearTitle: String,
         checklistTitle: String,
         tableTitle: String,
         weatherTitle: String,
@@ -96,6 +97,14 @@ object EntryRegistry {
                 title = timelineTitle,
                 icon = WallIcons.TableGrid,
                 target = "mode:timeline",
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry("page.year", EntryKind.PAGE, EntryTier.ADVANCED, feature = "year_view"),
+                title = yearTitle,
+                icon = WallIcons.Calendar,
+                target = "mode:year",
             )
         )
         checklists.forEach { (id, title) ->

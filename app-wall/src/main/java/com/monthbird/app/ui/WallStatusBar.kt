@@ -156,8 +156,11 @@ fun WallStatusBar(
             "${weekStart.monthValue}/${weekStart.dayOfMonth} – ${end.monthValue}/${end.dayOfMonth}"
         }
     }
-    val onPrev = { if (viewMode == ViewMode.MONTH) vm.prevMonth() else vm.prevWeek() }
-    val onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() }
+    // 年视图 (2026-12-06) has its own switcher bar, like the month: the status
+    // bar keeps only the clock, and the arrows stay week-only.
+    val switcherInContent = viewMode == ViewMode.MONTH || viewMode == ViewMode.YEAR
+    val onPrev = { if (switcherInContent) vm.prevMonth() else vm.prevWeek() }
+    val onNext = { if (switcherInContent) vm.nextMonth() else vm.nextWeek() }
 
     // Immersive (产品决定 2026-12-06): the bar is a translucent glass layer
     // the calendar scrolls behind, not a solid strip pushing content down.
@@ -189,8 +192,9 @@ fun WallStatusBar(
             ) {
                 if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
                     // DESIGN §9.2: the month switcher moved into the content
-                    // area; the status band no longer repeats it.
-                    viewMode != ViewMode.MONTH
+                    // area; the status band no longer repeats it. The year's
+                    // own switcher bar likewise (2026-12-06).
+                    viewMode != ViewMode.MONTH && viewMode != ViewMode.YEAR
                 ) {
                     NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
                     NavArrow(onNext, R.string.next_cd, painterResource(drawable.linear_nav_chevron_right))
@@ -238,7 +242,7 @@ fun WallStatusBar(
                 // pager moved into the content switcher bar (DESIGN §6/§9.2),
                 // so MONTH shows neither arrows nor title here.
                 val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
-                    viewMode != ViewMode.MONTH
+                    viewMode != ViewMode.MONTH && viewMode != ViewMode.YEAR
                 if (dateMode) {
                     NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
                 }
@@ -462,6 +466,7 @@ private fun ModeDropdown(
         ViewMode.WEEK -> R.string.view_week
         ViewMode.TIMELINE -> R.string.view_timeline
         ViewMode.TABLE -> R.string.view_table
+        ViewMode.YEAR -> R.string.view_year
         else -> R.string.view_checklist
     }
     Row(
@@ -554,6 +559,7 @@ fun ModeMenu(
                     ViewMode.MONTH to R.string.view_month,
                     ViewMode.WEEK to R.string.view_week,
                     ViewMode.TIMELINE to R.string.view_timeline,
+                    ViewMode.YEAR to R.string.view_year,
                     ViewMode.TABLE to R.string.view_table,
                     ViewMode.CHECKLIST to R.string.view_checklist,
                 ).forEach { (mode, res) ->

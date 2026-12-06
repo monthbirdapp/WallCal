@@ -2301,6 +2301,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
     private fun wireViewMode(mode: String): HubApi.ViewMode = when (mode.lowercase()) {
         "week" -> HubApi.ViewMode.VIEW_MODE_WEEK
         "timeline" -> HubApi.ViewMode.VIEW_MODE_TIMELINE
+        "year" -> HubApi.ViewMode.VIEW_MODE_YEAR
         else -> HubApi.ViewMode.VIEW_MODE_MONTH
     }
 

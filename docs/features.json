@@ -81,6 +81,47 @@
    ]
   },
   {
+   "id": "year_view",
+   "surface": "wall",
+   "scope": "free",
+   "status": "live",
+   "title": {
+    "zh": "年视图",
+    "en": "Year view"
+   },
+   "desc": {
+    "zh": "十二个迷你月铺满一屏，横屏 4 列 3 行。有事的日子正常亮度并按前几个来源画彩色点，没事的日子灰色。",
+    "en": "Twelve mini months on one wall, 4x3 in landscape. Days with events are full-brightness with their first feeds as dots; quiet days are dim."
+   },
+   "code": [
+    "ui/YearGridView.kt"
+   ],
+   "protocol": [
+    "view_mode"
+   ],
+   "strings": [
+    "view_year"
+   ],
+   "acceptance": [
+    "Twelve mini months in a 4-column, 3-row landscape grid; every card is drawn at the six-row height so months align.",
+    "A day with events shows its numeral at full brightness and up to three feed-colour dots below it, never a count badge; a day without events is dim.",
+    "Today keeps the month view's accent disc when the year on screen contains it.",
+    "The content switcher bar pages years with its arrows and the today pill; the today pill is a ghost when the wall is already on the current year.",
+    "A horizontal fling pages one year; the 3-row grid scrolls vertically when the viewport is shorter than its fixed height."
+   ],
+   "platforms": {
+    "wall": {
+     "min_api": 23,
+     "input": [
+      "touch"
+     ]
+    }
+   },
+   "tests": [
+    "manual: open year view on a seeded year; fling pages the year; scroll the grid"
+   ]
+  },
+  {
    "id": "timeline_view",
    "surface": "wall",
    "scope": "free",
@@ -3173,6 +3214,9 @@
   },
   {
    "id": "shell_nav",
+   "code": [],
+   "protocol": [],
+   "strings": [],
    "surface": "wall",
    "scope": "free",
    "status": "live",

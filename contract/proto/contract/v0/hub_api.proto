@@ -465,6 +465,13 @@ enum ViewMode {
    * scheduled. Which list is shown is `DesiredDisplay.checklist_id`.
    */
   VIEW_MODE_CHECKLIST = 5;
+  /**
+   * The whole year on one screen: 12 mini months in a 4x3 landscape grid,
+   * event days at full brightness with their first feeds as dots, the rest
+   * dim. A projection of the same events — month paging and swipes change
+   * the year, not the month.
+   */
+  VIEW_MODE_YEAR = 6;
 }
 
 enum ScreensaverMode {

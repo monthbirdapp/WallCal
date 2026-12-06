@@ -57,7 +57,7 @@ import com.monthbird.app.ui.theme.Spacing
  */
 @Composable
 internal fun ScreensSection(st: DeviceStatus, vm: ControlViewModel) {
-    if (!canAdminFor(st)) return
+    if (!canAdmin(st)) return
     var editing by remember { mutableStateOf<WallScreen?>(null) }
     var forgetting by remember { mutableStateOf<WallScreen?>(null) }
 
@@ -258,7 +258,7 @@ private fun ScreenSettingsDialog(
  */
 @Composable
 internal fun ExtrasSection(st: DeviceStatus, vm: ControlViewModel) {
-    if (!canAdminFor(st)) return
+    if (!canAdmin(st)) return
     val x = st.extras
     SettingsSection(title = stringResource(R.string.extra_section), icon = WallIcons.Sliders) {
         SettingLabel(stringResource(R.string.skin))
@@ -371,7 +371,7 @@ internal fun ExtrasSection(st: DeviceStatus, vm: ControlViewModel) {
  */
 @Composable
 internal fun VoiceAssistantSection(st: DeviceStatus, vm: ControlViewModel) {
-    if (!canAdminFor(st)) return
+    if (!canAdmin(st)) return
     val x = st.extras
     SettingsSection(title = stringResource(R.string.voice_title), icon = WallIcons.Mic) {
         SettingSwitchRow(
@@ -474,7 +474,7 @@ internal fun VoiceAssistantSection(st: DeviceStatus, vm: ControlViewModel) {
  */
 @Composable
 internal fun AlarmSection(st: DeviceStatus, vm: ControlViewModel) {
-    if (!canAdminFor(st)) return
+    if (!canAdmin(st)) return
     val x = st.extras
     SettingsSection(title = stringResource(R.string.alarm_section), icon = WallIcons.Bell) {
         SettingSwitchRow(
@@ -566,6 +566,3 @@ private fun WriteOnlyField(label: String, hint: String, onSave: (String) -> Unit
 @Composable
 private fun clockLabel(hour: Int): String = "%02d:00".format(hour)
 
-/** Admin check local to this file; the control screen keeps its own private copy. */
-internal fun canAdminFor(st: DeviceStatus): Boolean =
-    st.role == "owner" || st.role == "admin"

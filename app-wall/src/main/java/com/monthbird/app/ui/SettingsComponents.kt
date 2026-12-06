@@ -180,6 +180,8 @@ fun <T> SettingChipRow(
     options: List<ChipOption<T>>,
     selected: T,
     onSelect: (T) -> Unit,
+    /** Read-only roles see the current value; only the tap is stopped. */
+    enabled: Boolean = true,
 ) {
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         options.forEach { option ->
@@ -197,7 +199,7 @@ fun <T> SettingChipRow(
                         if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                         else androidx.compose.ui.graphics.Color.Transparent
                     )
-                    .clickable { onSelect(option.value) }
+                    .clickable(enabled = enabled) { onSelect(option.value) }
                     .padding(horizontal = Spacing.m, vertical = Spacing.xs),
             )
             Spacer(Modifier.width(Spacing.xs))
@@ -219,6 +221,7 @@ fun <T> WrappingChipRow(
     options: List<ChipOption<T>>,
     selected: T,
     onSelect: (T) -> Unit,
+    enabled: Boolean = true,
 ) {
     androidx.compose.foundation.layout.FlowRow(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Spacing.xs),
@@ -238,7 +241,7 @@ fun <T> WrappingChipRow(
                         if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                         else androidx.compose.ui.graphics.Color.Transparent
                     )
-                    .clickable { onSelect(option.value) }
+                    .clickable(enabled = enabled) { onSelect(option.value) }
                     .padding(horizontal = Spacing.m, vertical = Spacing.xs),
             )
         }

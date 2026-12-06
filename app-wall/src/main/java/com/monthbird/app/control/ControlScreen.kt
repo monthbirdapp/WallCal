@@ -1002,7 +1002,9 @@ private fun ProfileEditDialog(
     )
 }
 
-private fun canAdmin(st: DeviceStatus): Boolean =
+/** The one copy; ControlExtrasSections uses it too (was a duplicated
+ *  canAdminFor, which drifted is how it would have happened). */
+internal fun canAdmin(st: DeviceStatus): Boolean =
     st.role == "owner" || st.role == "admin"
 
 private fun canEdit(st: DeviceStatus): Boolean =
@@ -1347,17 +1349,17 @@ private fun DeviceSection(st: DeviceStatus, vm: ControlViewModel) {
 
 @Composable
 private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
-    if (!canAdmin(st)) {
-        SettingsSection(title = stringResource(R.string.screensaver_title), icon = WallIcons.Photos) {
-            SectionHint(stringResource(R.string.role_read_only_admin))
-        }
-        return
-    }
+    // One section, gated by enabled rather than branched into a read-only
+    // shell: a viewer sees the values they cannot change (FEATURE_INVENTORY
+    // §4.2 — the two branches were one component wearing two hats).
+    val admin = canAdmin(st)
     SettingsSection(title = stringResource(R.string.screensaver_title), icon = WallIcons.Photos) {
+        if (!admin) SectionHint(stringResource(R.string.role_read_only_admin))
         SettingSwitchRow(
             title = stringResource(R.string.screensaver_desc),
             checked = st.screensaver,
             onChange = { vm.setScreensaver(it) },
+            enabled = admin,
         )
         if (st.screensaver) {
             SectionHint(androidx.compose.ui.res.pluralStringResource(
@@ -1368,6 +1370,7 @@ private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
                 options = listOf(1, 3, 5, 10, 15).map { ChipOption(it, minutesLabel(it)) },
                 selected = st.screensaverIdleMin,
                 onSelect = { vm.setScreensaverIdle(it) },
+                enabled = admin,
             )
             SettingLabel(stringResource(R.string.ss_interval))
             SettingChipRow(
@@ -1376,6 +1379,7 @@ private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
                 },
                 selected = st.screensaverIntervalS,
                 onSelect = { vm.setScreensaverInterval(it) },
+                enabled = admin,
             )
             SettingLabel(stringResource(R.string.ss_mode))
             SettingChipRow(
@@ -1385,6 +1389,7 @@ private fun ScreensaverSection(st: DeviceStatus, vm: ControlViewModel) {
                 ),
                 selected = st.screensaverMode,
                 onSelect = { vm.setScreensaverMode(it) },
+                enabled = admin,
             )
         }
     }
@@ -1396,13 +1401,11 @@ private val EDGE_KEYS = listOf("edge_left", "edge_top", "edge_right", "edge_bott
 @Composable
 private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
     st.display?.let { d ->
-        if (!canAdmin(st)) {
-            SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
-                SectionHint(stringResource(R.string.role_read_only_admin))
-            }
-            return@let
-        }
+        // Single section, controls enabled-gated (FEATURE_INVENTORY §4.2):
+        // a viewer sees current values with a hint, not an empty shell.
+        val admin = canAdmin(st)
         SettingsSection(title = stringResource(R.string.display_language), icon = WallIcons.Sliders) {
+            if (!admin) SectionHint(stringResource(R.string.role_read_only_admin))
             if (d.panelW > 0 && d.panelH > 0) {
                 // Same ratio-locked mode list the wall shows, built from the
                 // panel size it reports — the phone can resize the wall too.
@@ -1410,7 +1413,7 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                     panelWidthDp = d.panelW,
                     panelHeightDp = d.panelH,
                     uiScale = d.uiScale,
-                    onChange = { vm.setDisplay("ui_scale" to it) },
+                    onChange = { if (admin) vm.setDisplay("ui_scale" to it) },
                 )
             }
             SettingLabel(stringResource(R.string.edge_insets))
@@ -1440,6 +1443,7 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                 ),
                 selected = d.clock24,
                 onSelect = { vm.setDisplay("clock_24" to it) },
+                enabled = admin,
             )
             SettingLabel(stringResource(R.string.week_starts_on))
             SettingChipRow(
@@ -1450,6 +1454,7 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                 ),
                 selected = d.weekStart,
                 onSelect = { vm.setDisplay("week_start" to it) },
+                enabled = admin,
             )
             SettingLabel(stringResource(R.string.temperature))
             SettingChipRow(
@@ -1459,6 +1464,7 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                 ),
                 selected = d.tempUnit,
                 onSelect = { vm.setDisplay("temp_unit" to it) },
+                enabled = admin,
             )
             SettingLabel(stringResource(R.string.font_size))
             SettingChipRow(
@@ -1470,6 +1476,7 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                 ),
                 selected = d.fontScale,
                 onSelect = { vm.setDisplay("font_scale" to it) },
+                enabled = admin,
             )
             SettingLabel(stringResource(R.string.language))
             SettingChipRow(
@@ -1480,6 +1487,7 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                 ),
                 selected = d.language,
                 onSelect = { vm.setDisplay("language" to it) },
+                enabled = admin,
             )
             var tz by remember(d.timezone) { mutableStateOf(d.timezone) }
             SettingLabel(stringResource(R.string.timezone_label))
@@ -1491,7 +1499,10 @@ private fun DisplaySection(st: DeviceStatus, vm: ControlViewModel) {
                     singleLine = true,
                     label = { Text(stringResource(R.string.timezone_hint)) },
                 )
-                TextButton(onClick = { vm.setDisplay("timezone" to tz.trim()) }) {
+                TextButton(
+                    onClick = { vm.setDisplay("timezone" to tz.trim()) },
+                    enabled = admin,
+                ) {
                     Text(stringResource(R.string.save))
                 }
             }
@@ -1712,12 +1723,7 @@ private fun AddFeedDialog(
 
 @Composable
 private fun PhotoSection(st: DeviceStatus, vm: ControlViewModel) {
-    if (!canAdmin(st)) {
-        SettingsSection(title = stringResource(R.string.photo_push_title), icon = WallIcons.Photos) {
-            SectionHint(stringResource(R.string.role_read_only_admin))
-        }
-        return
-    }
+    val admin = canAdmin(st)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let(vm::uploadPhoto)
     }
@@ -1729,8 +1735,12 @@ private fun PhotoSection(st: DeviceStatus, vm: ControlViewModel) {
         com.monthbird.app.data.Capabilities.hasImagePicker(context)
     }
     SettingsSection(title = stringResource(R.string.photo_push_title), icon = WallIcons.Photos) {
+        if (!admin) SectionHint(stringResource(R.string.role_read_only_admin))
         SectionHint(pluralStringResource(R.plurals.photo_count, st.screensaverPhotos, st.screensaverPhotos))
-        TextButton(onClick = { picker.launch("image/*") }, enabled = canPick) {
+        TextButton(
+            onClick = { picker.launch("image/*") },
+            enabled = canPick && admin,
+        ) {
             Text(stringResource(R.string.send_photo))
         }
         if (!canPick) SectionHint(stringResource(R.string.capability_no_image_picker))

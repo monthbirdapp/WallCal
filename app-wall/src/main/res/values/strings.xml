@@ -175,6 +175,8 @@
 
     <!-- Calendar screen -->
     <string name="today">Today</string>
+    <string name="agenda_collapse_cd">Collapse agenda</string>
+    <string name="agenda_expand_cd">Expand agenda</string>
     <string name="view_mode_cd">View mode</string>
     <string name="checklist_empty">Tap a row to edit, tap the circle to tick</string>
     <string name="checklist_none">No lists yet</string>

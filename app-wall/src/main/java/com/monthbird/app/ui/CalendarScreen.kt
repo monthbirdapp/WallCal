@@ -146,7 +146,16 @@ fun CalendarScreen(
     val tight = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
     val today = LocalDate.now(prefs.zone)
     Box(modifier) {
-    Column(Modifier.fillMaxSize().padding(if (tight) Spacing.xs else Spacing.m)) {
+    // No bottom gutter: the grid and the agenda card run flush into the shell
+    // bar (反馈 2026-12-06) — the bar's own top divider closes the page.
+    Column(
+        Modifier.fillMaxSize().padding(
+            start = if (tight) Spacing.xs else Spacing.m,
+            end = if (tight) Spacing.xs else Spacing.m,
+            top = if (tight) Spacing.xs else Spacing.m,
+            bottom = 0.dp,
+        )
+    ) {
         val latestNote = messages.firstOrNull()
         if (latestNote != null && latestNote.second != dismissedNoteAt) {
             NoteStrip(
@@ -329,29 +338,44 @@ fun CalendarScreen(
         } else if (twoPane) {
             // Wide panel, Home bound to a real view: month LEFT, the selected
             // day's agenda RIGHT (产品反馈 2026-12-06 — 横屏是左右布局，不是
-            // 上下压；也不带天气/留言这类 board 组件). This is the classic
-            // two-pane month, without the board's widget chrome.
+            // 上下压；也不带天气/留言这类 board 组件). The card can collapse
+            // (反馈 2026-12-06): the collapse icon sits at its top-left, the
+            // expand icon takes the 今天 pill's right, and the state is a
+            // catalog setting so it survives a reboot.
+            val agendaCollapsed by vm.agendaCollapsed.collectAsState()
+            // MONTH_VIEW_DESIGN §8 mock: the agenda card takes ~445/1920 of
+            // the screen — wider stole a grid column's worth of month.
+            val agendaWidth = (445f * widthDp / 1920f).dp.coerceAtLeast(260.dp)
             Row(Modifier.weight(1f)) {
-                Column(Modifier.weight(1.6f)) {
-                    // DESIGN §6: the month switcher lives in the content area.
+                Column(Modifier.weight(1f)) {
                     MonthSwitcherBar(
                         month = month,
                         selectedIsToday = selected == today,
                         onPrev = vm::prevMonth,
                         onNext = vm::nextMonth,
                         onToday = vm::goToday,
+                        agendaExpand = if (agendaCollapsed) {
+                            { vm.setAgendaCollapsed(false) }
+                        } else null,
                     )
                     WeekdaysHeader(prefs.firstDayOfWeek)
                     // Wide panel: each cell has the width for real titles —
                     // dots-only wasted it (产品反馈 2026-12-06).
                     MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
                 }
-                DayList(
-                    selected, occurrences.filter { it.day == selected },
-                    Modifier.weight(1f),
-                    onEventClick = onOpenDetail,
-                    prefs = prefs,
-                )
+                if (!agendaCollapsed) {
+                    // A visible gutter between the grid and the card (反馈
+                    // 2026-12-06) — the card's border reads as its own object
+                    // rather than a pane edge.
+                    Spacer(Modifier.width(Spacing.m))
+                    DayList(
+                        selected, occurrences.filter { it.day == selected },
+                        Modifier.width(agendaWidth).fillMaxHeight(),
+                        onEventClick = onOpenDetail,
+                        prefs = prefs,
+                        onCollapse = { vm.setAgendaCollapsed(true) },
+                    )
+                }
             }
         } else {
             // DESIGN §6: switcher bar above the single-column month too.
@@ -478,6 +502,9 @@ internal fun MonthSwitcherBar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
+    /** Non-null while the agenda card is collapsed: an expand icon shows to
+     *  the right of the 今天 pill (反馈 2026-12-06). */
+    agendaExpand: (() -> Unit)? = null,
 ) {
     val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
     val d = { v: Float -> (v * scale).dp }
@@ -553,16 +580,34 @@ internal fun MonthSwitcherBar(
             border = if (ghost) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
             modifier = Modifier.size(width = d(112f), height = d(46f)),
         ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                stringResource(R.string.today),
+                fontSize = (20 * scale).sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+    if (agendaExpand != null) {
+        Spacer(Modifier.width(d(10f)))
+        Surface(
+            onClick = agendaExpand,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.size(d(42f)),
+        ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.today),
-                    fontSize = (20 * scale).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                Icon(
+                    WallIcons.ChevronLeft,
+                    contentDescription = stringResource(R.string.agenda_expand_cd),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(d(20f)),
                 )
             }
         }
     }
+}
 }
 
 @Composable
@@ -808,6 +853,8 @@ private fun DayList(
     modifier: Modifier,
     onEventClick: (Occurrence) -> Unit,
     prefs: com.monthbird.app.data.DisplayPrefs,
+    /** Non-null: a collapse icon shows at the card's top-left (反馈 2026-12-06). */
+    onCollapse: (() -> Unit)? = null,
 ) {
     val remindMark = stringResource(R.string.checklist_remind_mark)
     androidx.compose.material3.Surface(
@@ -819,57 +866,64 @@ private fun DayList(
         ),
     ) {
         Column(Modifier.fillMaxSize().padding(Spacing.m)) {
-            // Micro weekday over a localized date — an ISO "2026-10-17" header
-            // reads like a debug dump, not a product.
+            // MONTH_VIEW_DESIGN §8 header: micro weekday, distance at the far
+            // right, the date itself large and in the accent colour.
             val locale = Locale.getDefault()
-            Text(
-                day.dayOfWeek.getDisplayName(TextStyle.FULL, locale).uppercase(locale),
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    day.format(
-                        java.time.format.DateTimeFormatter
-                            .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-                            .withLocale(locale)
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                if (occurrences.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.events_count, occurrences.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            // How far this day is from today. A wall that only ever says
-            // "December 20" makes the reader count on the grid; the distance is
-            // the thing people actually want, and it reads the same whether the
-            // day is ahead or behind.
             val distance = com.monthbird.app.calendar.DayDistance.read(
                 from = LocalDate.now(prefs.zone),
                 to = day,
             )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (onCollapse != null) {
+                    // 收起按钮在卡片左上角 (反馈 2026-12-06)；展开入口在
+                    // 今天胶囊右侧。
+                    IconButton(
+                        onClick = onCollapse,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            WallIcons.ChevronRight,
+                            contentDescription = stringResource(R.string.agenda_collapse_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(Spacing.xs))
+                }
+                Text(
+                    day.dayOfWeek.getDisplayName(TextStyle.FULL, locale),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = when (distance.direction) {
+                        com.monthbird.app.calendar.DayDistance.Direction.TODAY ->
+                            stringResource(R.string.selected_today)
+                        com.monthbird.app.calendar.DayDistance.Direction.FUTURE ->
+                            pluralStringResource(
+                                R.plurals.selected_in_days, distance.days.toInt(), distance.days.toInt(),
+                            )
+                        com.monthbird.app.calendar.DayDistance.Direction.PAST ->
+                            pluralStringResource(
+                                R.plurals.selected_days_ago, distance.days.toInt(), distance.days.toInt(),
+                            )
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
-                text = when (distance.direction) {
-                    com.monthbird.app.calendar.DayDistance.Direction.TODAY ->
-                        stringResource(R.string.selected_today)
-                    com.monthbird.app.calendar.DayDistance.Direction.FUTURE ->
-                        pluralStringResource(
-                            R.plurals.selected_in_days, distance.days.toInt(), distance.days.toInt(),
-                        )
-                    com.monthbird.app.calendar.DayDistance.Direction.PAST ->
-                        pluralStringResource(
-                            R.plurals.selected_days_ago, distance.days.toInt(), distance.days.toInt(),
-                        )
-                },
-                style = MaterialTheme.typography.labelMedium,
+                day.format(
+                    java.time.format.DateTimeFormatter
+                        .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                        .withLocale(locale)
+                ),
+                fontSize = maxOf(24 * com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920, 18).sp,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(Spacing.s))
             if (occurrences.isEmpty()) {
@@ -903,12 +957,21 @@ private fun DayList(
                 val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
                 val rows = remember(occurrences, prefs) {
                     occurrences.take(MAX_AGENDA_ROWS).map { occ ->
+                        // 时间轨行 (MONTH_VIEW_DESIGN §8): time / title / 成员
+                        // 各占其位；时间从 label 拆出，成员与进度做第二行。
+                        val time = OccurrenceText.time(occ, prefs)
+                        val sub = listOf(occ.taskProgress, occ.taskAssigneeName)
+                            .filter { it.isNotEmpty() }
+                            .joinToString(" · ")
                         AgendaListView.Row(
                             label = OccurrenceText.label(occ, prefs, remindMark),
                             feedIndex = occ.feedIndex,
                             reminder = occ.reminderMinutes.isNotEmpty(),
                             task = occ.isTask,
                             occurrence = occ,
+                            time = time,
+                            title = occ.title,
+                            sub = sub,
                         )
                     }
                 }
@@ -931,6 +994,12 @@ private fun DayList(
                             )
                         )
                     },
+                )
+                // §8 footer: the day's total, quiet, at the card's bottom.
+                Text(
+                    stringResource(R.string.events_count, occurrences.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

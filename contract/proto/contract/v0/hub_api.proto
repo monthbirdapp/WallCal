@@ -408,6 +408,8 @@ message ReportedState {
   int32 nav_height = 51;
   string current_user = 52;
   string home_mode = 53;
+  // The month view's right agenda card collapse state (a layout memory).
+  bool agenda_collapsed = 54;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -850,6 +852,7 @@ message DesiredSettings {
   // recorded completer of tasks, and switching it is not a login.
   optional string current_user = 45;
   optional string home_mode = 46;
+  optional bool agenda_collapsed = 47;
 }
 
 // Same shape as DisplayState, same optional semantics.

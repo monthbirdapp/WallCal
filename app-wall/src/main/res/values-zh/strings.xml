@@ -167,6 +167,8 @@
 
     <!-- Calendar screen -->
     <string name="today">今天</string>
+    <string name="agenda_collapse_cd">收起日程</string>
+    <string name="agenda_expand_cd">展开日程</string>
     <string name="view_mode_cd">切换视图</string>
     <string name="checklist_empty">点击条目编辑，点圆圈勾选</string>
     <string name="checklist_none">还没有清单</string>

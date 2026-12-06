@@ -43,6 +43,12 @@ class AgendaListView(context: Context) : View(context), RegionSource {
          */
         val task: Boolean = false,
         val occurrence: Occurrence,
+        // 时间轨样式 (MONTH_VIEW_DESIGN §8): the time gets its own column in
+        // the feed colour, the title its own line, progress/assignee a muted
+        // second line. Empty → the row falls back to the one-line [label].
+        val time: String = "",
+        val title: String = "",
+        val sub: String = "",
     )
 
     data class Model(
@@ -62,9 +68,6 @@ class AgendaListView(context: Context) : View(context), RegionSource {
     private var baseColor = 0xFF1C1B1F.toInt()
     private var mutedColor = 0xFF6B675E.toInt()
     private var accentColor = 0xFF3E5A4B.toInt()
-
-    private val touchSlop =
-        android.view.ViewConfiguration.get(context).scaledTouchSlop
 
     private val cellBgPaint = Paint()
     /**
@@ -102,6 +105,8 @@ class AgendaListView(context: Context) : View(context), RegionSource {
 
     fun setModel(model: Model) {
         if (this.model == model) return
+        // A different day (or a changed list) starts at the top.
+        scrollY = 0f
         this.model = model
         invalidate()
     }
@@ -111,41 +116,79 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         if (width <= 0 || height <= 0) return null
         val density = resources.displayMetrics.density * m.uiScale
         val textSize = (14f * density * m.fontScale).coerceAtLeast(12f * density)
-        // The floor is applied *after* the font multiplier: a 0.85× setting
-        // used to produce a 37 dp row, below the touch target. Enlarging text
-        // must not shrink the finger area.
+        // 时间轨行 (MONTH_VIEW_DESIGN §8): a time column, a colour rail, and a
+        // two-line block (title + member/progress) — the mock's generous pitch.
+        // The floor is the touch target; a 0.85× font setting used to slip
+        // under it.
         val minRowH = com.monthbird.app.ui.theme.Touch.minTargetPx(
             resources.displayMetrics.density, m.uiScale,
         )
-        // Row height: the comfortable 44 dp, floored by the touch target —
-        // *unless* that floor would leave no row at all.
-        //
-        // A short panel gives this list ~190 px. At 240 dpi the 48 dp floor is
-        // 144 px, so `height / rowH` was 1, `needsMore` was true, and the
-        // "one row is reserved for +N" rule left zero rows: the wall drew a
-        // header and "+3" with the three events invisible. A list that refuses
-        // to draw anything is worse than a slightly tight row, so the floor
-        // yields to "at least two rows fit" when the slot is too short for it.
-        val floorRowH = (44f * density).coerceAtLeast(minRowH)
-        val fitsTwo = height / 2f
-        val rowH = if (floorRowH * 2f > height) maxOf(fitsTwo, 32f * density) else floorRowH
+        val rowH = (56f * density * m.fontScale).coerceAtLeast(minRowH)
+        // The list SCROLLS (反馈 2026-12-06): fit is the viewport row count,
+        // not a cap on content.
         val fit = (height / rowH).toInt().coerceAtLeast(1)
         return Triple(textSize, rowH, fit)
     }
 
-    // ---- region geometry (touch + press highlight) --------------------------
-
-    private fun visibleRows(): Int {
-        val m = model ?: return 0
-        val (_, rowH, fit) = metrics() ?: return 0
-        val needsMore = m.total > fit || m.rows.size > fit
-        return min(m.rows.size, if (needsMore) fit - 1 else fit).coerceAtLeast(0)
+    /** How much of the row content hides below the fold right now. */
+    private fun maxScroll(): Float {
+        val m = model ?: return 0f
+        val (_, rowH, _) = metrics() ?: return 0f
+        return (m.rows.size * rowH - height).coerceAtLeast(0f)
     }
+
+    private var scrollY = 0f
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            com.monthbird.app.perf.PerfBaseline.interactionStart("detail")
+            downY = event.y
+            scrollStart = scrollY
+            dragged = false
+            if (press.onDown(event)) return true
+        }
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                val dy = event.y - downY
+                // 反馈 2026-12-06: the agenda scrolls; once the drag wins the
+                // gesture it never ends in a row tap.
+                if (!dragged && maxScroll() > 0f &&
+                    kotlin.math.abs(dy) > touchSlop
+                ) {
+                    dragged = true
+                    scrollY = (scrollStart - dy).coerceIn(0f, maxScroll())
+                    press.onCancel()
+                    invalidate()
+                } else if (dragged) {
+                    scrollY = (scrollStart - dy).coerceIn(0f, maxScroll())
+                    invalidate()
+                } else {
+                    press.onMove(event)
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!dragged && press.onUp(event, touchSlop.toFloat())) {
+                    val index = regionAt(0f, event.y)
+                    val row = index?.let { model?.rows?.getOrNull(it) }
+                    if (row != null) listener?.onEventClick(row.occurrence)
+                    performClick()
+                }
+                dragged = false
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                press.onCancel()
+                dragged = false
+            }
+        }
+        return true
+    }
+
+    // ---- region geometry (touch + press highlight) --------------------------
 
     override fun regionAt(x: Float, y: Float): Int? {
         val (_, rowH, _) = metrics() ?: return null
-        val index = (y / rowH).toInt()
-        return if (index in 0 until visibleRows()) index else null
+        val index = ((y + scrollY) / rowH).toInt()
+        return if (index in 0 until (model?.rows?.size ?: 0)) index else null
     }
 
     override fun regionBounds(id: Int): Rect? {
@@ -153,37 +196,15 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         return Rect(0, (id * rowH).toInt(), width, ((id + 1) * rowH).toInt())
     }
 
-    override fun isRegionClickable(id: Int): Boolean = id in 0 until visibleRows()
+    override fun isRegionClickable(id: Int): Boolean = id in 0 until (model?.rows?.size ?: 0)
 
     private val press = RegionPressTracker(this, this)
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            com.monthbird.app.perf.PerfBaseline.interactionStart("detail")
-            if (press.onDown(event)) {
-                // A row is a target: swallow the down so the scroll detector
-                // does not also try to interpret it, but keep feeding MOVE so
-                // slide-off clears the highlight.
-                return true
-            }
-        }
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> press.onMove(event)
-            MotionEvent.ACTION_UP -> {
-                if (press.onUp(event, touchSlop.toFloat())) {
-                    visibleRowAt(event.y)?.let { listener?.onEventClick(it.occurrence) }
-                    performClick()
-                }
-            }
-            MotionEvent.ACTION_CANCEL -> press.onCancel()
-        }
-        return true
-    }
-
-    private fun visibleRowAt(y: Float): Row? {
-        val index = regionAt(0f, y) ?: return null
-        return model?.rows?.getOrNull(index)
-    }
+    private val touchSlop =
+        android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private var downY = 0f
+    private var scrollStart = 0f
+    private var dragged = false
 
     override fun onDetachedFromWindow() {
         press.onCancel()
@@ -197,17 +218,26 @@ class AgendaListView(context: Context) : View(context), RegionSource {
 
     override fun onDraw(canvas: Canvas) {
         val m = model ?: return
-        val (textSize, rowH, fit) = metrics() ?: return
+        val (textSize, rowH, _) = metrics() ?: return
         val density = resources.displayMetrics.density * m.uiScale
+        scrollY = scrollY.coerceIn(0f, maxScroll())
+        // 反馈 2026-12-06: rows slide under the card header — clip at this
+        // View's own top edge (the AndroidView host does not clip).
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.save()
+        canvas.translate(0f, -scrollY)
         textPaint.textSize = textSize
         textPaint.color = baseColor
 
-        val dotRadius = (2.6f * density).coerceAtLeast(2f)
         val left = 4f * density
         val right = width - 4f * density
-        // Reserve the last slot for the overflow hint when needed.
-        val needsMore = m.total > fit || m.rows.size > fit
-        val visible = min(m.rows.size, if (needsMore) fit - 1 else fit).coerceAtLeast(0)
+        // 时间轨几何 (§8): time column, colour rail, two-line text block.
+        val timePaint = textPaint
+        val timeCol = textSize * 3.4f
+        val railX = left + timeCol + 4f * density
+        val railW = 4f * density
+        val textX = railX + railW + 8f * density
+        val subSize = textSize * 0.85f
 
         // An empty day is a normal state, not a failed render — but a blank band
         // looks like one. Say so, with the same phrase the wall's Compose list
@@ -218,56 +248,74 @@ class AgendaListView(context: Context) : View(context), RegionSource {
             val baseline = rowH / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(
                 resources.getString(com.monthbird.app.R.string.no_events),
-                left + dotRadius * 2f + 6f * density,
+                left,
                 baseline,
                 textPaint,
             )
+            canvas.restore()
             return
         }
 
-        for (i in 0 until visible) {
-            val row = m.rows[i]
-            val centerY = i * rowH + rowH / 2f
+        for ((i, row) in m.rows.withIndex()) {
+            val rowTop = i * rowH
+            val centerY = rowTop + rowH / 2f
             // Pressed-row wash: same rectangle the tracker invalidates, so a
             // slide-off only repaints this band rather than the whole list.
             if (press.isPressed(i)) {
                 cellBgPaint.color = pressBg
-                canvas.drawRect(0f, i * rowH, width.toFloat(), (i + 1) * rowH, cellBgPaint)
+                canvas.drawRect(0f, rowTop, width.toFloat(), rowTop + rowH, cellBgPaint)
             }
-            val baseline = centerY - (textPaint.descent() + textPaint.ascent()) / 2f
-            dotPaint.color =
+            val feed =
                 if (dotColors.isEmpty()) accentColor
                 else dotColors[row.feedIndex.mod(dotColors.size)]
-            if (row.task) {
-                // Square for a task, dot for an event — see Row.task.
-                canvas.drawRect(
-                    left, centerY - dotRadius,
-                    left + dotRadius * 2f, centerY + dotRadius,
-                    dotPaint,
-                )
-            } else {
-                canvas.drawCircle(left + dotRadius, centerY, dotRadius, dotPaint)
-            }
-
-            val textX = left + dotRadius * 2f + 6f * density
+            // The colour rail: one rounded bar per row, the mock's thick
+            // stroke in the entry's feed colour.
+            dotPaint.color = feed
+            val railH = rowH * 0.6f
+            canvas.drawRoundRect(
+                railX, rowTop + (rowH - railH) / 2f,
+                railX + railW, rowTop + (rowH + railH) / 2f,
+                railW / 2f, railW / 2f,
+                dotPaint,
+            )
             var textRight = right
             if (row.reminder) {
                 // A small accent ring is the classic-View stand-in for the bell:
                 // visible at a glance, no icon font, no extra layout pass.
                 val ringR = textSize * 0.28f
                 ringPaint.strokeWidth = (1.4f * density).coerceAtLeast(1f)
+                ringPaint.color = accentColor
                 canvas.drawCircle(right - ringR, centerY, ringR, ringPaint)
                 textRight = right - ringR * 3f
             }
-            drawEllipsized(canvas, row.label, textX, baseline, textRight - textX)
+            if (row.title.isNotEmpty()) {
+                // Time column in the feed colour; two-line block to its right.
+                timePaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                timePaint.color = feed
+                val timeBaseline = rowTop + rowH / 2f -
+                    (timePaint.descent() + timePaint.ascent()) / 2f
+                canvas.drawText(row.time, left, timeBaseline, timePaint)
+                val titleBaseline = rowTop + textSize * 1.25f
+                textPaint.typeface = if (facsimile) serifRegular else android.graphics.Typeface.DEFAULT
+                textPaint.color = baseColor
+                drawEllipsized(canvas, row.title, textX, titleBaseline, textRight - textX)
+                if (row.sub.isNotEmpty()) {
+                    textPaint.textSize = subSize
+                    textPaint.color = mutedColor
+                    drawEllipsized(
+                        canvas, row.sub, textX, rowTop + textSize * 1.25f + subSize * 1.2f,
+                        textRight - textX,
+                    )
+                    textPaint.textSize = textSize
+                }
+            } else {
+                // One-line fallback (callers that only supply label).
+                textPaint.color = baseColor
+                val baseline = centerY - (textPaint.descent() + textPaint.ascent()) / 2f
+                drawEllipsized(canvas, row.label, textX, baseline, textRight - textX)
+            }
         }
-
-        if (needsMore) {
-            val hidden = (m.total - visible).coerceAtLeast(0)
-            val label = m.more ?: "+$hidden"
-            textPaint.color = mutedColor
-            canvas.drawText(label, left, visible * rowH + textSize + 4f * density, textPaint)
-        }
+        canvas.restore()
     }
 
     /** Draw one line, ellipsized at [maxWidth] without allocating substrings. */

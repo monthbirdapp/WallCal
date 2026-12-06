@@ -394,6 +394,15 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("home_mode", mode) }
     }
 
+    /** The month view's right agenda card (反馈 2026-12-06): collapse state. */
+    val agendaCollapsed: StateFlow<Boolean> =
+        settings.settingsFlow.map { it["agenda_collapsed"] == "true" }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, false)
+
+    fun setAgendaCollapsed(collapsed: Boolean) {
+        viewModelScope.launch { settings.setSetting("agenda_collapsed", collapsed.toString()) }
+    }
+
     /** The nav bar's height in dp; the physical floor is the UI's job. */
     val navHeight: StateFlow<Int> = settings.settingsFlow
         .map { it["nav_height"]?.toIntOrNull() ?: 56 }

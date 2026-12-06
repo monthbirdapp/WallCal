@@ -28,6 +28,10 @@ fun EntryIcon(
         Icon(
             painterResource(res),
             contentDescription = contentDescription,
+            // Unspecified: Icon's default tint is LocalContentColor, which
+            // turns the clay art into a solid silhouette — the PNG IS the
+            // colour (found on device as three black squares in the bar).
+            tint = Color.Unspecified,
             modifier = Modifier.size(size),
         )
     } else {

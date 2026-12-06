@@ -272,6 +272,15 @@ class MonthGridView(context: Context) : View(context), RegionSource {
 
     /** Printed facsimile skin: serif numerals and hairline rules between cells. */
     private var facsimile = false
+    /**
+     * CLAY-style cells: selected/today are rounded blocks on the cell, not
+     * circles around the numeral. The today block carries a 1dp hairline when
+     * [todayStroke] differs from the fill (cream on cream is invisible
+     * without it); on dark the stroke equals the fill and is skipped.
+     */
+    private var blockCells = false
+    private var todayStroke = 0
+    private var cellRadiusPx = 0f
     private var ruleColor = 0xFFB7B1A5.toInt()
     private var serifBold: Typeface = Typeface.DEFAULT_BOLD
     private var serifPlain: Typeface = Typeface.DEFAULT
@@ -298,6 +307,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         mutedColor = p.muted
         ruleColor = p.outline
         facsimile = p.facsimile
+        blockCells = p.blockCells
+        todayStroke = p.todayStroke
+        cellRadiusPx = 12f * resources.displayMetrics.density
         // The facsimile skin's whole point is printed-looking numerals, and the
         // difference between DEFAULT and SERIF at a grid cell's size is the
         // difference between "a screen with brown text" and "a calendar".
@@ -393,18 +405,47 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 // Day number sits near the top of the cell so event lines can
                 // stack underneath (a bare number leaves the grid empty).
                 val numberCy = gridTop + row * cellH + cellH * 0.10f + textSize * 0.5f
+                // Block geometry is the same rect for every state — a state
+                // change swaps fill/stroke/text colour, never geometry, so
+                // onDraw stays one pass with no branch paths (CLAY_SPEC §3).
+                val blockL = col * cellW + 5f * density
+                val blockT = gridTop + row * cellH + 2f * density
+                val blockR = (col + 1) * cellW - 5f * density
+                val blockB = gridTop + (row + 1) * cellH - 2f * density
                 when {
                     isSelected -> {
-                        cellBgPaint.color = selectedBg
-                        canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
+                        if (blockCells) {
+                            cellBgPaint.color = selectedBg
+                            canvas.drawRoundRect(blockL, blockT, blockR, blockB, cellRadiusPx, cellRadiusPx, cellBgPaint)
+                            if (isToday) {
+                                // selected + today: a small page-coloured dot at
+                                // the block's lower right says both at once.
+                                val dotR = 3f * density
+                                cellBgPaint.color = todayBg
+                                canvas.drawCircle(blockR - dotR * 1.6f, blockB - dotR * 1.6f, dotR, cellBgPaint)
+                            }
+                        } else {
+                            cellBgPaint.color = selectedBg
+                            canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
+                        }
                         textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
                         textPaint.color = onBg
                     }
                     isToday -> {
-                        ringPaint.color = accentColor
-                        canvas.drawCircle(cx, numberCy, ringRadius, ringPaint)
+                        if (blockCells) {
+                            cellBgPaint.color = todayBg
+                            canvas.drawRoundRect(blockL, blockT, blockR, blockB, cellRadiusPx, cellRadiusPx, cellBgPaint)
+                            if (todayStroke != todayBg) {
+                                ringPaint.color = todayStroke
+                                ringPaint.strokeWidth = density
+                                canvas.drawRoundRect(blockL, blockT, blockR, blockB, cellRadiusPx, cellRadiusPx, ringPaint)
+                            }
+                        } else {
+                            ringPaint.color = accentColor
+                            canvas.drawCircle(cx, numberCy, ringRadius, ringPaint)
+                        }
                         textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
-                        textPaint.color = accentColor
+                        textPaint.color = baseColor
                     }
                     else -> {
                         textPaint.typeface = if (facsimile) serifPlain else Typeface.DEFAULT

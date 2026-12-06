@@ -792,14 +792,17 @@ private fun WallRoleScreen(
         // Toggle (产品决定 2026-12-06): tapping a bar slot whose page is
         // already open leaves it again. Closing is not "opening", so it does
         // not record into recents either.
+        // 'board' is a Home layout, not a ViewMode: it renders MONTH through
+        // forceBoard wherever the string might leak into this comparison
+        // (found on device — a stored calendar:board crashed valueOf).
+        val parseMode: (String) -> com.monthbird.app.hub.lan.ViewMode = {
+            com.monthbird.app.hub.lan.ViewMode.valueOf(
+                (if (it.equals("board", true)) "month" else it).uppercase(),
+            )
+        }
         val displayed = when {
-            screen.startsWith("calendar:") -> com.monthbird.app.hub.lan.ViewMode.valueOf(
-                screen.removePrefix("calendar:").uppercase(),
-            )
-            // board is not a ViewMode; Home renders MONTH through forceBoard.
-            screen == "home" -> com.monthbird.app.hub.lan.ViewMode.valueOf(
-                (if (homeMode == "board") "month" else homeMode).uppercase(),
-            )
+            screen.startsWith("calendar:") -> parseMode(screen.removePrefix("calendar:"))
+            screen == "home" -> parseMode(homeMode)
             else -> viewMode
         }
         val targetMode = when {

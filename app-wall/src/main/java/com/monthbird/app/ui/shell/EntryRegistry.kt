@@ -222,9 +222,11 @@ object EntryRegistry {
 
     /** Entry-id -> clay art. Kept here so the registry owns its own mapping. */
     private fun clayResFor(id: String): Int? = when {
-        id == "page.calendar" -> drawable.entry_calendar
-        id.startsWith("checklist.") -> drawable.entry_tasks
-        id.startsWith("table.") -> drawable.entry_table
+        id == "page.month" -> drawable.entry_month
+        id == "page.week" -> drawable.entry_week_list
+        id == "page.timeline" -> drawable.entry_week_timeline
+        id == "page.checklist" || id.startsWith("page.checklist:") -> drawable.entry_tasks
+        id == "page.table" || id.startsWith("page.table:") -> drawable.entry_table
         id == "page.weather" -> drawable.entry_weather
         id == "page.settings" -> drawable.entry_settings
         else -> null

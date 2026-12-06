@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.border
 import com.monthbird.app.R
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.monthbird.app.skin.clay.R.drawable
 import com.monthbird.app.hub.lan.ViewMode
@@ -795,6 +796,7 @@ private fun ActionSlots(
                     Icon(
                         painterResource(entry.iconRes),
                         contentDescription = entry.title,
+                        tint = Color.Unspecified,
                         modifier = Modifier
                             .size(40.dp)
                             .combinedClickable(

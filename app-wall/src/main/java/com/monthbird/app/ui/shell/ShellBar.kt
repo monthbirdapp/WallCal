@@ -220,6 +220,7 @@ fun ShellBar(
                         VerticalDivider()
                         ShellSlot(
                             icon = recentEntryPainter(recent),
+                            untinted = recent.iconRes != null,
                             label = recent.title,
                             onClick = { onOpen(recent) },
                             onLongClick = { onEditModeChange(true) },
@@ -465,6 +466,8 @@ private fun recentEntryPainter(entry: ResolvedEntry): androidx.compose.ui.graphi
 @Composable
 private fun ShellSlot(
     icon: androidx.compose.ui.graphics.painter.Painter?,
+    /** Clay art carries its own colour; the line vectors need the tint. */
+    untinted: Boolean = false,
     label: String,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -498,7 +501,7 @@ private fun ShellSlot(
         Icon(
             icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
             contentDescription = label,
-            tint = tint,
+            tint = if (untinted) androidx.compose.ui.graphics.Color.Unspecified else tint,
             modifier = Modifier.size(26.dp),
         )
     }

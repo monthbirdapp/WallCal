@@ -377,6 +377,21 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Which view the Home screen fixes on (产品决定 2026-12-06). Home and
+     * the app list's calendar pages share the event set and selected date,
+     * but the view choice belongs to each: Home always renders this, the
+     * pages always render [viewMode].
+     */
+    val homeMode: StateFlow<String> =
+        settings.settingsFlow.map { it["home_mode"]?.trim()?.lowercase() ?: "month" }
+            .map { if (it !in setOf("month", "week", "timeline")) "month" else it }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, "month")
+
+    fun setHomeMode(mode: String) {
+        viewModelScope.launch { settings.setSetting("home_mode", mode) }
+    }
+
     /** The nav bar's height in dp; the physical floor is the UI's job. */
     val navHeight: StateFlow<Int> = settings.settingsFlow
         .map { it["nav_height"]?.toIntOrNull() ?: 56 }

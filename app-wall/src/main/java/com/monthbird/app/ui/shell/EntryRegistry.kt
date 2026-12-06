@@ -48,7 +48,9 @@ object EntryRegistry {
      * the entry disabled with its reason, it never hides it (§2.2).
      */
     fun build(
-        calendarTitle: String,
+        monthTitle: String,
+        weekTitle: String,
+        timelineTitle: String,
         checklistTitle: String,
         tableTitle: String,
         weatherTitle: String,
@@ -64,12 +66,33 @@ object EntryRegistry {
         tables: List<Pair<String, String>>,
         hasSpeaker: Boolean,
     ): List<ResolvedEntry> = buildList {
+        // Views are independent pages, not modes of one page (产品决定
+        // 2026-12-06): 月视图 / 周视图 / 时间轴 each open from the app list
+        // as its own entry; the status bar no longer switches views at all.
+        // They share the same event set and selected date, so they stay in
+        // sync with whatever the Home screen shows.
         add(
             ResolvedEntry(
-                Entry("page.calendar", EntryKind.PAGE, EntryTier.CORE, feature = "month_view"),
-                title = calendarTitle,
+                Entry("page.month", EntryKind.PAGE, EntryTier.CORE, feature = "month_view"),
+                title = monthTitle,
                 icon = WallIcons.Calendar,
-                target = "home",
+                target = "mode:month",
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry("page.week", EntryKind.PAGE, EntryTier.CORE, feature = "week_view"),
+                title = weekTitle,
+                icon = WallIcons.Checklist,
+                target = "mode:week",
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry("page.timeline", EntryKind.PAGE, EntryTier.ADVANCED, feature = "timeline_view"),
+                title = timelineTitle,
+                icon = WallIcons.TableGrid,
+                target = "mode:timeline",
             )
         )
         checklists.forEach { (id, title) ->

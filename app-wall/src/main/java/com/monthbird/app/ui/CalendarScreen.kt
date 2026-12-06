@@ -84,12 +84,19 @@ fun CalendarScreen(
     modifier: Modifier = Modifier.fillMaxSize(),
     onOpenSettings: () -> Unit = {},
     onOpenDetail: (Occurrence) -> Unit = {},
+    /**
+     * Which view to draw, overriding [MonthbirdViewModel.viewMode]. Home
+     * renders its own fixed view (home_mode), a calendar page renders the
+     * view it was opened for; both bind to the same event set and selected
+     * date, so they stay in sync (产品决定 2026-12-06).
+     */
+    modeOverride: com.monthbird.app.hub.lan.ViewMode? = null,
 ) {
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
     val occurrences by vm.occurrences.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
-    val viewMode by vm.viewMode.collectAsState()
+    val viewMode = modeOverride ?: vm.viewMode.collectAsState().value
     val prefs by vm.displayPrefs.collectAsState()
     val feeds by vm.feeds.collectAsState()
     val followsParent by vm.followsParent.collectAsState()

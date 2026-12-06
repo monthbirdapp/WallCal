@@ -839,6 +839,9 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="app_list_title">All entries</string>
     <string name="app_list_recent">Recent</string>
     <string name="entry_badge_experimental">Experiment</string>
+    <string name="entry_month">Month view</string>
+    <string name="entry_week">Week view</string>
+    <string name="entry_timeline">Week timeline</string>
     <string name="entry_calendar">Calendar</string>
     <string name="entry_checklist">Lists</string>
     <string name="entry_table">Tables</string>
@@ -852,6 +855,8 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="action_briefing">Briefing now</string>
     <string name="action_briefing_no_speaker">This panel has no speaker</string>
     <string name="nav_height_title">Navigation bar height</string>
+    <string name="home_mode_title">Home view</string>
+    <string name="home_mode_desc">The view Home always shows; calendar pages opened from the app list keep their own view, sharing the same events and selected date.</string>
     <string name="nav_height_desc">Taller is easier to hit from across the room.</string>
     <string name="current_user_none">Nobody</string>
     <string name="current_user_switch">Who is using the wall?</string>

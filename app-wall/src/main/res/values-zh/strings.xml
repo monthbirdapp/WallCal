@@ -836,6 +836,9 @@ NanoHTTPD - BSD 3-Clause
     <string name="app_list_title">全部入口</string>
     <string name="app_list_recent">最近</string>
     <string name="entry_badge_experimental">实验</string>
+    <string name="entry_month">月视图</string>
+    <string name="entry_week">周视图</string>
+    <string name="entry_timeline">周时间轴</string>
     <string name="entry_calendar">日历</string>
     <string name="entry_checklist">清单</string>
     <string name="entry_table">表格</string>
@@ -849,6 +852,8 @@ NanoHTTPD - BSD 3-Clause
     <string name="action_briefing">立即播报</string>
     <string name="action_briefing_no_speaker">这台面板没有扬声器</string>
     <string name="nav_height_title">导航栏高度</string>
+    <string name="home_mode_title">首页视图</string>
+    <string name="home_mode_desc">首页固定显示的视图；从应用列表打开的日历页面各自记自己的视图，但共享同一份日程和选中日期。</string>
     <string name="nav_height_desc">调高一些，隔着房间也容易按到。</string>
     <string name="current_user_none">未选择</string>
     <string name="current_user_switch">现在是谁在用这块屏？</string>

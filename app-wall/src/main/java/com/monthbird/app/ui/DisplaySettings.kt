@@ -127,6 +127,26 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        // Home's fixed view (产品决定 2026-12-06): Home always shows this;
+        // the app list's calendar pages keep their own view, both share the
+        // event set and selected date.
+        val homeMode by vm.homeMode.collectAsState()
+        SettingLabel(stringResource(R.string.home_mode_title))
+        SettingChipRow(
+            options = listOf(
+                ChipOption("month", stringResource(R.string.entry_month)),
+                ChipOption("week", stringResource(R.string.entry_week)),
+                ChipOption("timeline", stringResource(R.string.entry_timeline)),
+            ),
+            selected = homeMode,
+            onSelect = { vm.setHomeMode(it) },
+        )
+        Text(
+            stringResource(R.string.home_mode_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         SettingLabel(stringResource(R.string.motion_mode))
         SettingChipRow(
             options = listOf(

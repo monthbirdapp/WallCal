@@ -407,6 +407,7 @@ message ReportedState {
   // same chrome the wall draws.
   int32 nav_height = 51;
   string current_user = 52;
+  string home_mode = 53;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -848,6 +849,7 @@ message DesiredSettings {
   // convenience only: it picks the default author of new entries and the
   // recorded completer of tasks, and switching it is not a login.
   optional string current_user = 45;
+  optional string home_mode = 46;
 }
 
 // Same shape as DisplayState, same optional semantics.

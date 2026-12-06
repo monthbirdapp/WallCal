@@ -77,11 +77,12 @@ fun WallStatusBar(
     vm: MonthbirdViewModel,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Owned by the screen: the menu is drawn over the calendar, not inside the bar. */
-    modeMenuOpen: Boolean = false,
-    onToggleModeMenu: () -> Unit = {},
-    /** Reports the trigger's on-screen position so the menu opens under it. */
-    onMenuAnchor: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    // The view this bar talks to: Home's fixed view on home, the opened
+    // view on a calendar page (产品决定 2026-12-06). The bar no longer
+    // switches views — the app list owns that.
+    displayMode: ViewMode,
+    // Non-null while an action has lifted the island out of the bar.
+    islandMessage: String? = null,
     // Status-bar action slots (产品决定 2026-12-06): the immediate triggers
     // (screensaver / sleep / refresh / briefing) live here, positions fixed,
     // editable by long-press like the nav bar's pinned slots.
@@ -91,7 +92,7 @@ fun WallStatusBar(
     onEditActions: () -> Unit = {},
 ) {
     val prefs by vm.displayPrefs.collectAsState()
-    val viewMode by vm.viewMode.collectAsState()
+    val viewMode = displayMode
     val refreshing by vm.refreshing.collectAsState()
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
@@ -182,8 +183,6 @@ fun WallStatusBar(
                 Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu, onMenuAnchor)
-                Spacer(Modifier.weight(1f))
                 if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST) {
                     NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
                     NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
@@ -221,9 +220,10 @@ fun WallStatusBar(
                     now = now, prefs = prefs, compact = compact,
                     fontScale = fontScale, inline = short,
                 )
+                // No view switcher here (产品决定 2026-12-06): views are
+                // independent pages opened from the app list; the bar only
+                // pages the view it is showing.
                 Spacer(Modifier.weight(1f))
-                ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu, onMenuAnchor)
-                Spacer(Modifier.width(Spacing.s))
 
                 // A table has no dates: paging a week or a month makes no
                 // sense on content the household typed in.
@@ -251,6 +251,7 @@ fun WallStatusBar(
                 now = now,
                 temp = currentWeather?.temperature,
                 compact = compact,
+                message = islandMessage,
             )
 
             // Right half: sync/weather state, connectivity, quick-control
@@ -308,39 +309,62 @@ private fun DynamicIsland(
     temp: Int?,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    /** An action's name: the island enlarges and detaches below the bar. */
+    message: String? = null,
 ) {
     val time = remember(now) {
         now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
     }
+    // Detached state (产品决定 2026-12-06): the capsule drops below the bar,
+    // grows, and names what just ran; time + weather wait underneath.
     androidx.compose.material3.Surface(
-        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        color = if (message != null) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
+        contentColor = if (message != null) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.inverseOnSurface,
         shape = RoundedCornerShape(percent = 50),
-        shadowElevation = 4.dp,
-        modifier = modifier.padding(top = 2.dp),
+        shadowElevation = if (message != null) 8.dp else 4.dp,
+        modifier = modifier
+            .padding(top = 2.dp)
+            .androidx_offset(message),
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+            Modifier.padding(
+                horizontal = if (message != null) 20.dp else 14.dp,
+                vertical = if (message != null) 10.dp else 4.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                time,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (!compact) {
-                temp?.let {
-                    Text(
-                        "%d°".format(it),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
-                    )
+            if (message != null) {
+                Text(
+                    message,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            } else {
+                Text(
+                    time,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!compact) {
+                    temp?.let {
+                        Text(
+                            "%d°".format(it),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+/** Drops the capsule below the bar while an action is announced. */
+private fun Modifier.androidx_offset(message: String?): Modifier =
+    if (message != null) this.offset(y = 30.dp) else this
 
 
 /** Small muted date over a solid clock, the wall's editorial time block. */

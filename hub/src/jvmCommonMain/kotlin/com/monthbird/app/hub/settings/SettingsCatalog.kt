@@ -321,6 +321,11 @@ object SettingsCatalog {
         // but it must still travel the protocol so every client sees the same
         // "who".
         Def("current_user", STR, "", check = { it.length <= 64 }),
+    // Which view the Home screen fixes on (产品决定 2026-12-06): month /
+    // week / timeline. Home decouples from the app list's calendar pages —
+    // they share the event set and selected date, not the view choice.
+    // "widget" (the component board) joins once it is a real view.
+    Def("home_mode", ENUM, "month", allowed = setOf("month", "week", "timeline")),
 
         // ---- automatic location ---------------------------------------------
         // Two switches, not one, because they answer different questions and a

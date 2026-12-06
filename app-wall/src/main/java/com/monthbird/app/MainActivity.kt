@@ -698,6 +698,17 @@ private fun WallRoleScreen(
     val shellRecents by vm.shellRecents.collectAsState()
     val shellPinned by vm.shellPinned.collectAsState()
     val shellActions by vm.shellActions.collectAsState()
+    // Home's fixed view (产品决定 2026-12-06): month / week / timeline.
+    val homeMode by vm.homeMode.collectAsState()
+    // What the island is announcing right now (an action's name); cleared
+    // after a beat so the capsule snaps back to time + weather.
+    var islandMessage by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(islandMessage) {
+        if (islandMessage != null) {
+            kotlinx.coroutines.delay(2_500)
+            islandMessage = null
+        }
+    }
     // Bottom-right display slot: date + temperature (产品决定 2026-12-06).
     val prefsState by vm.displayPrefs.collectAsState()
     val shellWeather = remember(context) {
@@ -722,7 +733,9 @@ private fun WallRoleScreen(
     val hasSpeaker = remember { com.monthbird.app.data.Capabilities.hasSpeaker(context) }
     val shellEntries = remember(checklists, tables, hasSpeaker) {
         com.monthbird.app.ui.shell.EntryRegistry.build(
-            calendarTitle = context.getString(R.string.entry_calendar),
+            monthTitle = context.getString(R.string.entry_month),
+            weekTitle = context.getString(R.string.entry_week),
+            timelineTitle = context.getString(R.string.entry_timeline),
             checklistTitle = context.getString(R.string.entry_checklist),
             tableTitle = context.getString(R.string.entry_table),
             weatherTitle = context.getString(R.string.entry_weather),
@@ -749,6 +762,9 @@ private fun WallRoleScreen(
     var shellActionEdit by rememberSaveable { mutableStateOf(false) }
     var shellEditMode by rememberSaveable { mutableStateOf(false) }
     fun runAction(entry: com.monthbird.app.ui.shell.ResolvedEntry) {
+        // An action lifts the island out of the bar (产品决定 2026-12-06):
+        // it enlarges, drops below the bar and names what just ran.
+        islandMessage = entry.title
         when (entry.def.id) {
             com.monthbird.app.ui.shell.EntryRegistry.ACTION_SCREENSAVER ->
                 screensaverShowing = true
@@ -773,15 +789,31 @@ private fun WallRoleScreen(
         // Toggle (产品决定 2026-12-06): tapping a bar slot whose page is
         // already open leaves it again. Closing is not "opening", so it does
         // not record into recents either.
-        val alreadyThere = when {
-            entry.target.startsWith("mode:table") ->
-                screen == "home" && viewMode == com.monthbird.app.hub.lan.ViewMode.TABLE
-            entry.target.startsWith("mode:checklist") ->
-                screen == "home" && viewMode == com.monthbird.app.hub.lan.ViewMode.CHECKLIST
-            else -> screen == entry.target
+        val displayed = when {
+            screen.startsWith("calendar:") -> com.monthbird.app.hub.lan.ViewMode.valueOf(
+                screen.removePrefix("calendar:").uppercase(),
+            )
+            screen == "home" -> com.monthbird.app.hub.lan.ViewMode.valueOf(
+                homeMode.uppercase(),
+            )
+            else -> viewMode
+        }
+        val targetMode = when {
+            entry.target.startsWith("mode:table") -> com.monthbird.app.hub.lan.ViewMode.TABLE
+            entry.target.startsWith("mode:checklist") -> com.monthbird.app.hub.lan.ViewMode.CHECKLIST
+            entry.target.startsWith("mode:") -> com.monthbird.app.hub.lan.ViewMode.valueOf(
+                entry.target.removePrefix("mode:").uppercase(),
+            )
+            else -> null
+        }
+        // Toggle (产品决定 2026-12-06): tapping the entry of the view already
+        // on screen — including Home's own fixed view — just leaves it.
+        val alreadyThere = when (targetMode) {
+            null -> screen == entry.target
+            else -> screen == "home" && displayed == targetMode ||
+                screen == "calendar:" + targetMode.name.lowercase()
         }
         if (alreadyThere) {
-            vm.setViewMode(com.monthbird.app.hub.lan.ViewMode.MONTH)
             screen = "home"
         } else {
         if (entry.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) {
@@ -809,6 +841,17 @@ private fun WallRoleScreen(
                     vm.setViewMode(com.monthbird.app.hub.lan.ViewMode.CHECKLIST)
                     screen = "home"
                 }
+                // 月视图 / 周视图 / 时间轴 are independent pages (产品决定
+                // 2026-12-06); they share the event set with Home, so the
+                // month you page to stays paged when you go back.
+                target == "mode:month" || target == "mode:week" || target == "mode:timeline" -> {
+                    vm.setViewMode(
+                        com.monthbird.app.hub.lan.ViewMode.valueOf(
+                            target.removePrefix("mode:").uppercase(),
+                        )
+                    )
+                    screen = target.replaceFirst("mode:", "calendar:")
+                }
                 else -> screen = target
             }
         }
@@ -823,6 +866,15 @@ private fun WallRoleScreen(
     // height as its top pad — the glass shows the page background through,
     // but no page text runs under the bar's own controls.
     val contentTopPad = statusInset
+    // The view the status bar's arrows and title talk to: Home's fixed view
+    // on home, the opened view on a calendar page (产品决定 2026-12-06).
+    val displayedMode = when {
+        screen.startsWith("calendar:") -> com.monthbird.app.hub.lan.ViewMode.valueOf(
+            screen.removePrefix("calendar:").uppercase(),
+        )
+        screen == "home" -> com.monthbird.app.hub.lan.ViewMode.valueOf(homeMode.uppercase())
+        else -> viewMode
+    }
     androidx.compose.foundation.layout.Column(
         Modifier
             .fillMaxSize()
@@ -873,9 +925,11 @@ private fun WallRoleScreen(
                 }
             }
     ) {
-        if (screen == "home") {
-            // Kiosk: BACK must not drop the wall out to the launcher.
-            androidx.activity.compose.BackHandler { }
+        if (screen == "home" || screen.startsWith("calendar:")) {
+            if (screen == "home") {
+                // Kiosk: BACK must not drop the wall out to the launcher.
+                androidx.activity.compose.BackHandler { }
+            }
             // The calendar and the menu share a Box so the menu is a true
             // overlay. As a sibling of CalendarScreen in the Column it was a
             // non-weighted child asking for fillMaxSize, which is measured
@@ -889,17 +943,11 @@ private fun WallRoleScreen(
                     // setup card is the onboarding, no dead-end index page.
                     onOpenSettings = { screen = "settings:calendar" },
                     onOpenDetail = onOpenDetail,
+                    // Home renders its own fixed view (产品决定 2026-12-06);
+                    // a calendar page renders the view it was opened for.
+                    // Both bind to the same event set and selected date.
+                    modeOverride = displayedMode,
                 )
-                // Over the calendar, in this window: a popup menu's second
-                // window cost ~30% janky frames on the reference panel.
-                if (modeMenuOpen) {
-                    com.monthbird.app.ui.ModeMenu(
-                        vm = vm,
-                        viewMode = viewMode,
-                        anchor = modeMenuAnchor,
-                        onDismiss = { modeMenuOpen = false },
-                    )
-                }
                 // What the wall just heard, in the corner and dismissible.
                 // Also covers the moment after a bare wake phrase, when there is
                 // nothing recognised yet: the strip then says "go ahead", which
@@ -969,9 +1017,8 @@ private fun WallRoleScreen(
         com.monthbird.app.ui.WallStatusBar(
             vm,
             onOpenSettings = { screen = "settings" },
-            modeMenuOpen = modeMenuOpen,
-            onToggleModeMenu = { modeMenuOpen = !modeMenuOpen },
-            onMenuAnchor = { modeMenuAnchor = it },
+            displayMode = displayedMode,
+            islandMessage = islandMessage,
             actions = shellActions,
             actionEntries = shellEntries.filter {
                 it.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION
@@ -1003,6 +1050,7 @@ private fun WallRoleScreen(
             onOpen = openEntry,
             onHome = { screen = "home" },
             trailingInfo = shellInfo,
+            homeMode = homeMode,
             onPin = { id -> vm.pinShellEntry(id) },
             onUnpin = { id -> vm.unpinShellEntry(id) },
             modifier = Modifier.align(Alignment.BottomCenter),

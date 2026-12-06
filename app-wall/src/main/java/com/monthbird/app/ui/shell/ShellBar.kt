@@ -103,6 +103,9 @@ fun ShellBar(
     // Display-only corner slot (产品决定 2026-12-06): today's date and the
     // weather sit at the bar's right edge. Not a button, never recorded.
     trailingInfo: String? = null,
+    // Home's fixed view (产品决定 2026-12-06), drawn as a small badge on the
+    // home icon's bottom-right corner.
+    homeMode: String = "month",
     // The wall draws the bar on the top layer as a Box sibling, anchored
     // BottomCenter; the layout slot inside the Column is just a Spacer.
     modifier: Modifier = Modifier,
@@ -135,15 +138,43 @@ fun ShellBar(
             // Not an even tiling (产品决定): Home anchors the left edge,
             // everything else sits centred as one group.
             Box(Modifier.fillMaxWidth().height(barHeight)) {
-                val home = byId["page.calendar"]
-                if (home != null) {
-                    ShellSlot(
-                        icon = WallIcons.Home,
-                        label = stringResource(R.string.shell_home),
-                        onClick = onHome,
-                        onLongClick = { onEditModeChange(true) },
-                        modifier = Modifier.align(Alignment.CenterStart),
-                    )
+                // Home is the bar's anchor button, not a registry entry: it
+                // never appears in the app list and is never recorded. The
+                // glyph is bigger than the other slots and carries the fixed
+                // home view as a small badge at its bottom-right (产品决定
+                // 2026-12-06), so the household can see what Home opens.
+                Column(
+                    Modifier
+                        .widthIn(min = 64.dp)
+                        .fillMaxHeight()
+                        .combinedClickable(
+                            onClick = onHome,
+                            onLongClick = { onEditModeChange(true) },
+                        )
+                        .padding(horizontal = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box {
+                        Icon(
+                            WallIcons.Home,
+                            contentDescription = stringResource(R.string.shell_home),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(32.dp),
+                        )
+                        Icon(
+                            when (homeMode) {
+                                "week" -> WallIcons.Checklist
+                                "timeline" -> WallIcons.TableGrid
+                                else -> WallIcons.Calendar
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(15.dp),
+                        )
+                    }
                 }
                 // Centre: apps, then (once something has been opened) the
                 // recent slot, then the screensaver, then the household's

@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
@@ -493,6 +494,12 @@ data class GridPalette(
     val facsimile: Boolean = false,
     /** Rounded-block selected/today cells instead of circles. */
     val blockCells: Boolean = false,
+    /** Weekend column tint (DESIGN §4); the surface behind Sat/Sun columns. */
+    val surface: Int = 0xFFFFFFFF.toInt(),
+    /** Chip title text (DESIGN §5); the time prefix is feed-mixed onto it. */
+    val onSurface: Int = 0xFF1C1B1F.toInt(),
+    /** Event chip tint over the page: 10% light, 18% dark (DESIGN §5/§8). */
+    val chipAlpha: Float = 0.10f,
 )
 
 fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
@@ -509,4 +516,10 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
     todayStroke = p.gridTodayStroke.takeOrElse { p.gridToday }.toArgb(),
     blockCells = p.gridBlockCells,
     facsimile = p.facsimile,
+    surface = p.surface.toArgb(),
+    onSurface = p.onSurface.toArgb(),
+    // DESIGN §8: same geometry and alpha on dark, only the token changes —
+    // and the chip tint goes 10% -> 18% because dark backgrounds need more
+    // of the feed hue to read as tinted at all.
+    chipAlpha = if (p.background.luminance() < 0.5f) 0.18f else 0.10f,
 )

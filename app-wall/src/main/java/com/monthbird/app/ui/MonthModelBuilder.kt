@@ -60,10 +60,18 @@ object MonthModelBuilder {
         }
         val events: Map<Int, List<MonthGridView.DayEvent>> = dayIndex.mapValues { (_, occs) ->
             occs.take(3).map {
+                // The chip draws the time prefix in its own colour (DESIGN
+                // §5), so the label is split at the prefix boundary: `time`
+                // keeps the reminder mark ("09:00 提醒") so the distinction
+                // survives the split.
+                val prefix = OccurrenceText.prefix(it, prefs, remindMark)
+                val label = OccurrenceText.label(it, prefs, remindMark)
+                val time = prefix.trim()
                 MonthGridView.DayEvent(
-                    title = OccurrenceText.label(it, prefs, remindMark),
+                    title = if (time.isEmpty()) label else label.drop(prefix.length),
                     feedIndex = it.feedIndex,
                     task = it.isTask,
+                    time = time,
                 )
             }
         }
@@ -78,8 +86,21 @@ object MonthModelBuilder {
             fontScale = fontScale,
             uiScale = uiScale,
             showTitles = showTitles,
+            weekendCols = weekendCols(firstDay),
         )
     }
+
+    /**
+     * Columns (0..6) that hold Saturday and Sunday under [firstDay].
+     *
+     * The weekend tint is per-column (DESIGN §4), and which columns those are
+     * depends on the user's first-day-of-week: Monday-start puts them at 5/6,
+     * Sunday-start at 0/6. Derived here so every host agrees.
+     */
+    fun weekendCols(firstDay: java.time.DayOfWeek): Set<Int> = setOf(
+        java.time.DayOfWeek.SATURDAY,
+        java.time.DayOfWeek.SUNDAY,
+    ).map { (it.value - firstDay.value + 7) % 7 }.toSet()
 
     /**
      * The cheap half: assembles a snapshot from per-day maps that are already
@@ -101,6 +122,7 @@ object MonthModelBuilder {
         fontScale: Float = 1f,
         uiScale: Float = 1f,
         showTitles: Boolean = true,
+        weekendCols: Set<Int> = setOf(5, 6),
     ): MonthGridView.Model = MonthGridView.Model(
         month = month,
         leadingBlanks = leading,
@@ -112,6 +134,7 @@ object MonthModelBuilder {
         fontScale = fontScale,
         uiScale = uiScale,
         showTitles = showTitles,
+        weekendCols = weekendCols,
     )
 
     /**
@@ -167,6 +190,7 @@ object MonthModelBuilder {
             md.update(day.toString().toByteArray(Charsets.UTF_8))
             list.forEach {
                 md.update(it.title.toByteArray(Charsets.UTF_8))
+                md.update(it.time.toByteArray(Charsets.UTF_8))
                 md.update(it.feedIndex.toByte())
             }
         }

@@ -47,6 +47,8 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         val feedIndex: Int,
         /** A scheduled checklist; its dot is a square, same as the agenda. */
         val task: Boolean = false,
+        /** "09:00" (or "09:00 提醒") drawn in the chip's time colour; empty for all-day. */
+        val time: String = "",
     )
 
     /** Everything the grid draws, delivered as one immutable snapshot. */
@@ -73,6 +75,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         /** Draw event titles (two-pane). Single-column grids show dot rows:
          *  a 114dp-wide cell fits about six characters, which is noise. */
         val showTitles: Boolean = true,
+        /** Columns (0..6) tinted as weekend (DESIGN §4); depends on the
+         *  user's first-day-of-week, so it arrives with the model. */
+        val weekendCols: Set<Int> = setOf(5, 6),
     )
 
     companion object {
@@ -245,17 +250,35 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         textAlign = Paint.Align.CENTER
         color = 0xFF1C1B1F.toInt()
     }
+
+    /** ARGB mix: fraction [f] of [a]'s channels over [b], alpha kept from [a]. */
+    private fun mix(a: Int, b: Int, f: Float): Int {
+        val ar = (a shr 16) and 0xFF
+        val ag = (a shr 8) and 0xFF
+        val ab = a and 0xFF
+        val br = (b shr 16) and 0xFF
+        val bg = (b shr 8) and 0xFF
+        val bb = b and 0xFF
+        fun ch(ca: Int, cb: Int) = (cb + (ca - cb) * f).toInt().coerceIn(0, 255)
+        return (a and 0xFF000000.toInt()) or
+            (ch(ar, br) shl 16) or
+            (ch(ag, bg) shl 8) or
+            ch(ab, bb)
+    }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val titlePaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
     }
     private val cellBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** Event-chip fill (feed colour at [chipAlphaF]) — separate paint so the
+     *  per-chip alpha never fights the press wash sharing [cellBgPaint]. */
+    private val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
 
-    // Resolved per draw, from the theme-ish defaults (light only; dark comes
-    // from a follow-up Model flag when the View-based path goes default).
+    // Resolved per draw, from the design tokens (same spec the Compose skin
+    // uses).
     private var selectedBg = 0xFFE8DEFF.toInt()
     /**
      * Pressed-cell wash. A low-alpha version of the accent reads as "held"
@@ -269,14 +292,16 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private var accentColor = 0xFF3E5A4B.toInt()
     private var dotColors = intArrayOf()
     private var mutedColor = 0xFF6B675E.toInt()
+    private var weekendSurface = 0xFFFFFFFF.toInt()
+    private var onSurfaceColor = 0xFF1C1B1F.toInt()
+    /** DESIGN §5/§8: chip tint over the page — 10% light, 18% dark. */
+    private var chipAlphaF = 0.10f
 
     /** Printed facsimile skin: serif numerals and hairline rules between cells. */
     private var facsimile = false
     /**
-     * CLAY-style cells: selected/today are rounded blocks on the cell, not
-     * circles around the numeral. The today block carries a 1dp hairline when
-     * [todayStroke] differs from the fill (cream on cream is invisible
-     * without it); on dark the stroke equals the fill and is skipped.
+     * CLAY-style cells: kept for palette compatibility; the DESIGN v1.1
+     * month states (§4) replaced the block drawing itself.
      */
     private var blockCells = false
     private var todayStroke = 0
@@ -308,6 +333,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         ruleColor = p.outline
         facsimile = p.facsimile
         blockCells = p.blockCells
+        weekendSurface = p.surface
+        onSurfaceColor = p.onSurface
+        chipAlphaF = p.chipAlpha
         todayStroke = p.todayStroke
         cellRadiusPx = 12f * resources.displayMetrics.density
         // The facsimile skin's whole point is printed-looking numerals, and the
@@ -357,8 +385,11 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         textPaint.textSize = textSize
         val dotRadius = met.dotRadius
         val selRadius = met.selectedRadius
-        val ringRadius = met.todayRingRadius
         ringPaint.strokeWidth = (textSize * 0.045f).coerceAtLeast(1.5f)
+        // DESIGN §9.1: the whole picture scales with panel width over the
+        // 1920 design canvas; every design-px constant below goes through s().
+        val designScale = width / com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
+        val prevMonthDays = m.month.minusMonths(1).lengthOfMonth()
 
         // Facsimile skin: the printed rules first, so every other mark draws on
         // top of them. Two hairlines per cell (left and top) plus one closing
@@ -377,15 +408,56 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 val x = c * cellW
                 canvas.drawLine(x, gridTop, x, gridTop + usedRows * cellH, rulePaint)
             }
+        } else {
+            // DESIGN §4: weekend columns carry a full-height surface tint, no
+            // rounding, drawn once before any cell content. Two rects.
+            if (m.weekendCols.isNotEmpty() && weekendSurface != 0) {
+                cellBgPaint.color = weekendSurface
+                for (col in m.weekendCols) {
+                    if (col in 0 until COLS) {
+                        canvas.drawRect(
+                            col * cellW, 0f, (col + 1) * cellW, height.toFloat(), cellBgPaint,
+                        )
+                    }
+                }
+            }
+            // DESIGN §9.3: 1px horizontal row lines only, never vertical.
+            rulePaint.color = ruleColor
+            rulePaint.strokeWidth = ruleWidth
+            for (r in 1 until usedRows) {
+                val y = gridTop + r * cellH
+                canvas.drawLine(0f, y, COLS * cellW, y, rulePaint)
+            }
         }
 
         for (row in 0 until usedRows) {
             for (col in 0 until COLS) {
                 val index = row * COLS + col
                 val day = index - m.leadingBlanks + 1
-                if (day < 1 || day > daysInMonth) continue
+                val cellT = gridTop + row * cellH
+                val cellB = cellT + cellH
+                val cellL = col * cellW
+                val cellR = cellL + cellW
+                val inMonth = day in 1..daysInMonth
+                // The numeral's position: DESIGN §4 puts its centre 32/33 px
+                // from the cell's top-left; the facsimile keeps its centred,
+                // printed-table habit.
+                val numberCx = if (facsimile) cellL + cellW / 2f else cellL + 32f * designScale
+                val numberCy = cellT + met.dayBaselineOffset
 
-                val cx = col * cellW + cellW / 2f
+                if (!inMonth) {
+                    // DESIGN §4: cross-month cells draw their dim numeral and
+                    // nothing else — no events, no tap target (regionAt
+                    // already refuses them).
+                    val dimDay = if (day < 1) day + prevMonthDays else day - daysInMonth
+                    if (dimDay in 1..31) {
+                        textPaint.typeface = Typeface.DEFAULT
+                        textPaint.color = mutedColor
+                        canvas.drawText(DAY_TEXT[dimDay], numberCx, numberCy + textSize / 3f, textPaint)
+                    }
+                    continue
+                }
+
                 val isSelected = day == m.selectedDay
                 val isToday = day == m.today
                 // Pressed-cell wash, drawn under everything else. It is the
@@ -398,124 +470,114 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                     // clashed with the circle language around the number.
                     cellBgPaint.color = pressBg
                     canvas.drawRoundRect(
-                        col * cellW + 1f,
-                        gridTop + row * cellH + 1f,
-                        (col + 1) * cellW - 1f,
-                        gridTop + (row + 1) * cellH - 1f,
+                        cellL + 1f, cellT + 1f, cellR - 1f, cellB - 1f,
                         cellRadiusPx, cellRadiusPx,
                         cellBgPaint,
                     )
                 }
-                // Day number sits near the top of the cell so event lines can
-                // stack underneath (a bare number leaves the grid empty).
-                val numberCy = gridTop + row * cellH + cellH * 0.10f + textSize * 0.5f
-                // Block geometry is the same rect for every state — a state
-                // change swaps fill/stroke/text colour, never geometry, so
-                // onDraw stays one pass with no branch paths (CLAY_SPEC §3).
-                val blockL = col * cellW + 5f * density
-                val blockT = gridTop + row * cellH + 2f * density
-                val blockR = (col + 1) * cellW - 5f * density
-                val blockB = gridTop + (row + 1) * cellH - 2f * density
-                when {
-                    isSelected -> {
-                        // 产品反馈 2026-12-06 (revised): selection colours the
-                        // date circle only — a whole-cell wash overlapped the
-                        // event colours underneath. Today composes its ring on
-                        // the same circle: one shape, two states.
-                        cellBgPaint.color = selectedBg
-                        canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
-                        if (isToday) {
-                            ringPaint.color = if (todayStroke != todayBg) todayStroke else accentColor
-                            ringPaint.strokeWidth = density
-                            canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
-                        }
-                        textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
-                        textPaint.color = onBg
-                    }
-                    isToday -> {
-                        // 产品反馈 2026-12-06: today is the small circle around
-                        // the date — never a cell-wide block — and the ring is
-                        // the accent colour at full strength: a cream-on-cream
-                        // hairline was invisible at arm's length.
-                        cellBgPaint.color = todayBg
-                        canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
-                        ringPaint.color = accentColor
-                        ringPaint.strokeWidth = 1.5f * density
-                        canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
-                        textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
-                        textPaint.color = baseColor
-                    }
-                    else -> {
-                        textPaint.typeface = if (facsimile) serifPlain else Typeface.DEFAULT
-                        textPaint.color = baseColor
-                    }
+                // DESIGN §4 states: today = solid primary disc (Ø43) with an
+                // onPrimary numeral; selected = whole-cell 2px primary stroke,
+                // radius 14, never a fill (a wash under the event colours was
+                // rejected in 产品反馈 2026-12-06). Both compose: disc = time,
+                // stroke = focus.
+                if (isToday) {
+                    cellBgPaint.color = accentColor
+                    canvas.drawCircle(numberCx, numberCy, selRadius, cellBgPaint)
                 }
-                canvas.drawText(DAY_TEXT[day], cx, numberCy + textSize / 3f, textPaint)
+                if (isSelected) {
+                    ringPaint.color = accentColor
+                    ringPaint.strokeWidth = (2f * designScale).coerceAtLeast(1.5f)
+                    canvas.drawRoundRect(
+                        cellL + 1f, cellT + 1f, cellR - 1f, cellB - 1f,
+                        14f * designScale, 14f * designScale,
+                        ringPaint,
+                    )
+                }
+                textPaint.typeface = when {
+                    facsimile -> if (isSelected || isToday) serifBold else serifPlain
+                    isSelected || isToday -> Typeface.DEFAULT_BOLD
+                    else -> Typeface.DEFAULT
+                }
+                textPaint.color = when {
+                    isToday -> onBg // onPrimary: the numeral sits on the disc
+                    else -> baseColor
+                }
+                canvas.drawText(DAY_TEXT[day], numberCx, numberCy + textSize / 3f, textPaint)
 
-                // Event lines: title with a leading source-colour dot. Size is
-                // 0.62 of the day number per DESIGN §5; the line count is what
-                // gives way when the cell is short, never the glyph size.
+                // Event chips (DESIGN §5): fixed-height rounded capsules with
+                // a feed-tinted ground and a solid feed bar, time prefix in a
+                // feed mix, title in onSurface. The chip count is what gives
+                // way on a short row, never the glyph size.
                 val events = m.events[day]
                 if (m.showTitles && !events.isNullOrEmpty()) {
-                    val lineSize = met.lineTextPx
-                    val lineH = lineSize * com.monthbird.app.hub.render.MonthGridLayout.LINE_SPACING
-                    val left = col * cellW + cellW * 0.05f
-                    val dotR = (lineSize * 0.22f).coerceAtLeast(1.8f)
-                    // 产品反馈 2026-12-06: the old 0.84*cellW ellipsized
-                    // "15:04 标题" even when the cell had room to the right.
-                    // The line may use the cell minus the dot lead-in and a
-                    // 6dp edge inset — the time prefix survives first.
-                    val available = cellW - cellW * 0.05f - dotR * 3.2f - 3f * density
-                    titlePaint.textSize = lineSize
-                    titlePaint.color = baseColor
-                    val firstLineY = numberCy + textSize * 0.62f + lineH
-                    // Baselines that fit below the day number (inclusive of
-                    // the first one), capped at three per DESIGN §5.
-                    val linesFit = com.monthbird.app.hub.render.MonthGridLayout
-                        .linesThatFit(met, row)
-                    // Overflow goes to a small "+N" badge at the cell's top
-                    // right, so all fitted lines stay available for titles.
-                    val shownCount = min(events.size, linesFit)
+                    val capacity = met.chipCapacity()
+                    val shownCount = min(events.size, capacity)
                     val total = m.counts[day] ?: events.size
                     val hidden = total - shownCount
                     if (hidden > 0) {
-                        // 产品反馈 2026-12-06: the badge sat above the number's
-                        // baseline near the cell's raw edge — outside the
-                        // block on selected days and colliding with the grid
-                        // line. It now shares the number's baseline and keeps
-                        // a 6dp inset from the cell edge.
+                        // DESIGN §3: "+N" as 12px type in the cell's bottom
+                        // right corner, spending no chip row.
+                        titlePaint.textSize = (12f * designScale * m.fontScale)
+                            .coerceAtLeast(9f * density)
+                        titlePaint.typeface = Typeface.DEFAULT
                         titlePaint.textAlign = Paint.Align.RIGHT
                         titlePaint.color = mutedColor
-                        canvas.drawText(
-                            "+$hidden",
-                            (col + 1f) * cellW - 6f * density,
-                            numberCy + textSize / 3f,
-                            titlePaint,
-                        )
+                        canvas.drawText("+$hidden", cellR - 12f * designScale, cellB - 6f * designScale, titlePaint)
                         titlePaint.textAlign = Paint.Align.LEFT
-                        titlePaint.color = baseColor
                     }
-                    var ty = firstLineY
+                    val chipH = met.chipH
+                    val chipGap = met.chipGap
+                    val chipL = cellL + 12f * designScale
+                    val chipR = cellR - 12f * designScale
+                    val chipRadius = 9f * designScale
+                    var chipT = cellT + met.chipTop
                     events.take(shownCount).forEach { ev ->
-                        dotPaint.color = dotColors[ev.feedIndex.mod(dotColors.size.coerceAtLeast(1))]
-                        if (ev.task) {
-                            canvas.drawRect(
-                                left, ty - lineSize * 0.36f - dotR,
-                                left + dotR * 2f, ty - lineSize * 0.36f + dotR,
-                                dotPaint,
-                            )
+                        val feed = dotColors[ev.feedIndex.mod(dotColors.size.coerceAtLeast(1))]
+                        chipPaint.color = feed
+                        chipPaint.alpha = (chipAlphaF * 255).toInt()
+                        canvas.drawRoundRect(chipL, chipT, chipR, chipT + chipH, chipRadius, chipRadius, chipPaint)
+                        chipPaint.alpha = 255
+                        // Left colour bar: 4x13 solid feed, 5 px in.
+                        dotPaint.color = feed
+                        val barH = 13f * designScale
+                        canvas.drawRoundRect(
+                            chipL + 5f * designScale,
+                            chipT + (chipH - barH) / 2f,
+                            chipL + 9f * designScale,
+                            chipT + (chipH + barH) / 2f,
+                            1.5f * designScale, 1.5f * designScale,
+                            dotPaint,
+                        )
+                        // Text baseline centred in the chip.
+                        val textX = chipL + 16f * designScale
+                        val baseline = chipT + chipH / 2f + met.chipTextPx / 3f
+                        val timeW: Float
+                        if (ev.time.isNotEmpty()) {
+                            // Time prefix in the feed mix (§5: 78% feed over
+                            // onSurface), bold; the title follows on the line.
+                            titlePaint.textSize = met.chipTimePx
+                            titlePaint.typeface = Typeface.DEFAULT_BOLD
+                            titlePaint.color = mix(feed, onSurfaceColor, 0.78f)
+                            canvas.drawText(ev.time, textX, baseline, titlePaint)
+                            timeW = titlePaint.measureText(ev.time)
                         } else {
-                            canvas.drawCircle(left + dotR, ty - lineSize * 0.36f, dotR, dotPaint)
+                            timeW = 0f
                         }
+                        titlePaint.textSize = met.chipTextPx
+                        titlePaint.typeface = Typeface.DEFAULT
+                        titlePaint.color = onSurfaceColor
+                        val titleX = textX + timeW + if (timeW > 0f) 4f * designScale else 0f
+                        val avail = chipR - titleX - 4f * designScale
                         // Middle-ellipsize: the distinguishing tail (a time,
                         // an index) survives a tight cell; END-ellipsize
                         // turned every line into the same "Dec event..."
                         // (产品反馈 2026-12-06).
                         val shown = android.text.TextUtils.ellipsize(
-                            ev.title, titlePaint, available, android.text.TextUtils.TruncateAt.MIDDLE
+                            ev.title, titlePaint, avail.coerceAtLeast(0f),
+                            android.text.TextUtils.TruncateAt.MIDDLE,
                         )
-                        canvas.drawText(shown, 0, shown.length, left + dotR * 3.2f, ty, titlePaint)
-                        ty += lineH
+                        canvas.drawText(shown, 0, shown.length, titleX, baseline, titlePaint)
+                        chipT += chipH + chipGap
                     }
                 } else {
                     // A single dot row still marks busy-but-untitled days.
@@ -524,7 +586,7 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                     if (!dots.isNullOrEmpty() && dotColors.isNotEmpty()) {
                         val count = min(dots.size, 3)
                         val spacing = dotRadius * 3.2f
-                        val startX = cx - (count - 1) * spacing / 2f
+                        val startX = numberCx - (count - 1) * spacing / 2f
                         val dotY = numberCy + textSize * 0.78f
                         for (i in 0 until count) {
                             dotPaint.color = dotColors[dots[i].mod(dotColors.size)]
@@ -543,6 +605,7 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                         if (!m.showTitles && total > 3 && badgeRoom > 9f * density) {
                             val badgeSize = (textSize * 0.30f).coerceAtLeast(9f * density)
                             titlePaint.textSize = badgeSize
+                            titlePaint.typeface = Typeface.DEFAULT
                             titlePaint.textAlign = Paint.Align.LEFT
                             titlePaint.color = mutedColor
                             canvas.drawText(

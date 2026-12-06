@@ -403,6 +403,9 @@ message ReportedState {
   string weather_city = 48;
   double weather_lat = 49;
   double weather_lon = 50;
+  // The shell nav bar's height in dp, reported so controllers render the
+  // same chrome the wall draws.
+  int32 nav_height = 51;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -836,6 +839,10 @@ message DesiredSettings {
   optional string weather_city = 41;
   optional double weather_lat = 42;
   optional double weather_lon = 43;
+  // The shell navigation bar's height in dp (SHELL_NAV §1.1). The household
+  // adjusts it; the *floor* is not a dp constant but a physical quantity
+  // (7mm of finger), enforced where the bar draws, not here.
+  optional int32 nav_height = 44;
 }
 
 // Same shape as DisplayState, same optional semantics.

@@ -291,6 +291,60 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setServiceRelation(relation) }
     }
 
+    // ---- shell navigation (SHELL_NAV §1/§3) ----------------------------------
+    // One usage record behind both the recent slot and the panel's left column.
+    // The lists are loaded once and maintained by their own mutators: a miss
+    // would only cost a stale slot, but never happens because every path that
+    // changes the store updates the flow in the same call.
+
+    private val _shellRecents = MutableStateFlow<List<String>>(emptyList())
+    val shellRecents: StateFlow<List<String>> = _shellRecents.asStateFlow()
+
+    private val _shellPinned = MutableStateFlow<List<String>>(emptyList())
+    val shellPinned: StateFlow<List<String>> = _shellPinned.asStateFlow()
+
+    /** Loads both lists; called once when the shell composes. */
+    fun refreshShell() {
+        viewModelScope.launch {
+            _shellRecents.value = runCatching { settings.shellRecents() }.getOrDefault(emptyList())
+            _shellPinned.value = runCatching { settings.shellPinned() }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Records an entry opening; fires [onRecorded] after the store commits. */
+    fun recordShellUse(id: String, onRecorded: () -> Unit = {}) {
+        viewModelScope.launch {
+            settings.recordShellUse(id)
+            _shellRecents.value = settings.shellRecents()
+            onRecorded()
+        }
+    }
+
+    /** False means the slots were full: the caller must refuse, not replace. */
+    fun pinShellEntry(id: String, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = settings.addShellPinned(id)
+            if (ok) _shellPinned.value = settings.shellPinned()
+            onResult(ok)
+        }
+    }
+
+    fun unpinShellEntry(id: String) {
+        viewModelScope.launch {
+            settings.removeShellPinned(id)
+            _shellPinned.value = settings.shellPinned()
+        }
+    }
+
+    /** The nav bar's height in dp; the physical floor is the UI's job. */
+    val navHeight: StateFlow<Int> = settings.settingsFlow
+        .map { it["nav_height"]?.toIntOrNull() ?: 56 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 56)
+
+    fun setNavHeight(value: Int) {
+        viewModelScope.launch { settings.setSetting("nav_height", value.toString()) }
+    }
+
     // ---- household users (SERVICE_MODEL 4.1/4.3) ----------------------------
 
     val users: StateFlow<List<com.monthbird.app.hub.model.UserNode>> = settings.usersFlow

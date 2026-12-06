@@ -1,0 +1,163 @@
+package com.monthbird.app.ui.shell
+
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.monthbird.app.ui.icons.WallIcons
+
+/**
+ * An entry resolved against the wall's live state: titles, icons, and where a
+ * PAGE lands. [target] is the shell's own screen string ("home",
+ * "settings", "mode:<viewMode>") so the shell can route without knowing the
+ * entries; ACTION entries carry an empty target and are dispatched by id.
+ */
+data class ResolvedEntry(
+    val def: Entry,
+    val title: String,
+    val icon: ImageVector?,
+    val target: String = "",
+)
+
+/**
+ * The concrete registry (SHELL_NAV §2). Order here is the fixed sort every
+ * consumer shows: calendar, checklists ×N, tables ×N, weather, settings, then
+ * actions. New tables append at the end of the table run (§2.2), so a new
+ * subscription or sheet never shifts a neighbour.
+ */
+object EntryRegistry {
+
+    const val ACTION_SCREENSAVER = "action.screensaver"
+    const val ACTION_SLEEP = "action.sleep"
+    const val ACTION_REFRESH = "action.refresh"
+    const val ACTION_BRIEFING = "action.briefing"
+
+    /** ids of the PAGE entries whose target is a calendar view mode. */
+    const val PREFIX_CHECKLIST = "page.checklist"
+    const val PREFIX_TABLE = "page.table"
+
+    /**
+     * [checklists] / [tables] are the household's own lists, in menu order.
+     * [hasSpeaker] only gates the briefing action — capability gating shows
+     * the entry disabled with its reason, it never hides it (§2.2).
+     */
+    fun build(
+        calendarTitle: String,
+        checklistTitle: String,
+        tableTitle: String,
+        weatherTitle: String,
+        settingsTitle: String,
+        screensaverTitle: String,
+        sleepTitle: String,
+        refreshTitle: String,
+        briefingTitle: String,
+        briefingNoSpeaker: String,
+        checklists: List<Pair<String, String>>,
+        tables: List<Pair<String, String>>,
+        hasSpeaker: Boolean,
+    ): List<ResolvedEntry> = buildList {
+        add(
+            ResolvedEntry(
+                Entry("page.calendar", EntryKind.PAGE, EntryTier.CORE, feature = "month_view"),
+                title = calendarTitle,
+                icon = WallIcons.Calendar,
+                target = "home",
+            )
+        )
+        checklists.forEach { (id, title) ->
+            add(
+                ResolvedEntry(
+                    Entry(
+                        "$PREFIX_CHECKLIST:$id", EntryKind.PAGE, EntryTier.ADVANCED,
+                        feature = "checklists",
+                    ),
+                    title = title,
+                    icon = WallIcons.Checklist,
+                    target = "mode:checklist:$id",
+                )
+            )
+        }
+        if (checklists.isEmpty()) {
+            add(
+                ResolvedEntry(
+                    Entry(PREFIX_CHECKLIST, EntryKind.PAGE, EntryTier.ADVANCED,
+                        feature = "checklists"),
+                    title = checklistTitle,
+                    icon = WallIcons.Checklist,
+                    target = "mode:checklist",
+                )
+            )
+        }
+        tables.forEach { (id, title) ->
+            add(
+                ResolvedEntry(
+                    Entry(
+                        "$PREFIX_TABLE:$id", EntryKind.PAGE, EntryTier.ADVANCED,
+                        feature = "table_grid",
+                    ),
+                    title = title,
+                    icon = WallIcons.TableGrid,
+                    target = "mode:table:$id",
+                )
+            )
+        }
+        if (tables.isEmpty()) {
+            add(
+                ResolvedEntry(
+                    Entry(PREFIX_TABLE, EntryKind.PAGE, EntryTier.ADVANCED, feature = "table_grid"),
+                    title = tableTitle,
+                    icon = WallIcons.TableGrid,
+                    target = "mode:table",
+                )
+            )
+        }
+        add(
+            ResolvedEntry(
+                Entry("page.weather", EntryKind.PAGE, EntryTier.ADVANCED, feature = "weather"),
+                title = weatherTitle,
+                icon = WallIcons.Weather,
+                target = "settings:weather",
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry("page.settings", EntryKind.PAGE, EntryTier.CORE, feature = "wizard"),
+                title = settingsTitle,
+                icon = WallIcons.Sliders,
+                target = "settings",
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry(ACTION_SCREENSAVER, EntryKind.ACTION, EntryTier.ADVANCED,
+                    feature = "screensaver"),
+                title = screensaverTitle,
+                icon = WallIcons.Photos,
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry(ACTION_SLEEP, EntryKind.ACTION, EntryTier.ADVANCED, feature = "sleep"),
+                title = sleepTitle,
+                icon = WallIcons.Close,
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry(ACTION_REFRESH, EntryKind.ACTION, EntryTier.ADVANCED, feature = "auto_refresh"),
+                title = refreshTitle,
+                icon = WallIcons.Wifi,
+            )
+        )
+        add(
+            ResolvedEntry(
+                // Visible-but-disabled without a speaker (§2.2, SHELL_NAV §7.8).
+                Entry(
+                    ACTION_BRIEFING, EntryKind.ACTION, EntryTier.EXPERIMENTAL,
+                    feature = "voice_briefing",
+                    available = hasSpeaker,
+                    reasonRes = com.monthbird.app.R.string.action_briefing_no_speaker,
+                ),
+                title = briefingTitle,
+                icon = WallIcons.Mic,
+            )
+        )
+    }
+}

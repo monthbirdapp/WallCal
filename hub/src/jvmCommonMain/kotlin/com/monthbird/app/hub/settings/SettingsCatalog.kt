@@ -308,6 +308,14 @@ object SettingsCatalog {
         // no accelerometer, or one mounted sideways, `auto` is wrong.
         Def("rotation", ENUM, "auto", allowed = ROTATIONS),
 
+        // ---- shell navigation bar (SHELL_NAV §1.1) ---------------------------
+        // The household's chosen chrome height, in dp. The range starts at the
+        // a11y floor; the *physical* floor (7mm of finger, which on a dense
+        // panel is more than 48dp) is enforced where the bar draws, because the
+        // catalog stores what a controller wrote and the panel knows its own
+        // density.
+        Def("nav_height", INT, "56", range = 48..120),
+
         // ---- automatic location ---------------------------------------------
         // Two switches, not one, because they answer different questions and a
         // household may want one without the other: "set my clock from the

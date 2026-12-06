@@ -180,6 +180,38 @@ object WallIcons {
         moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f)
     }
 
+    /** Shell Home: a house — the fixed first slot on the wall's nav bar. */
+    val Home: ImageVector = icon("home") {
+        moveTo(3.5f, 11f); lineTo(12f, 3.5f); lineTo(20.5f, 11f)
+        moveTo(6f, 9.5f); lineTo(6f, 20f); lineTo(18f, 20f); lineTo(18f, 9.5f)
+    }
+
+    /** Shell apps: a 2×2 grid of tiles — the app-list panel slot. */
+    val Apps: ImageVector = icon("apps") {
+        moveTo(4f, 4f); lineTo(10f, 4f); lineTo(10f, 10f); lineTo(4f, 10f); close()
+        moveTo(14f, 4f); lineTo(20f, 4f); lineTo(20f, 10f); lineTo(14f, 10f); close()
+        moveTo(4f, 14f); lineTo(10f, 14f); lineTo(10f, 20f); lineTo(4f, 20f); close()
+        moveTo(14f, 14f); lineTo(20f, 14f); lineTo(20f, 20f); lineTo(14f, 20f); close()
+    }
+
+    /** Checklist: lines with tick marks, not a speech bubble. */
+    val Checklist: ImageVector = icon("checklist") {
+        moveTo(4f, 6.5f); lineTo(6.2f, 8.7f); lineTo(10f, 5f)
+        moveTo(13f, 7f); lineTo(20f, 7f)
+        moveTo(4f, 15.5f); lineTo(6.2f, 17.7f); lineTo(10f, 14f)
+        moveTo(13f, 16f); lineTo(20f, 16f)
+    }
+
+    /** Table grid: ruled rows and one column line — a timetable. */
+    val TableGrid: ImageVector = icon("table-grid") {
+        moveTo(3.5f, 5.5f); lineTo(20.5f, 5.5f)
+        moveTo(3.5f, 12f); lineTo(20.5f, 12f)
+        moveTo(3.5f, 18.5f); lineTo(20.5f, 18.5f)
+        moveTo(3.5f, 5.5f); lineTo(3.5f, 18.5f)
+        moveTo(20.5f, 5.5f); lineTo(20.5f, 18.5f)
+        moveTo(12f, 5.5f); lineTo(12f, 18.5f)
+    }
+
     private fun icon(name: String, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = "WallIcons.$name",

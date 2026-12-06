@@ -114,6 +114,11 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_USERS = stringPreferencesKey("users")
         private val KEY_PENDING_JOINS = stringPreferencesKey("pending_joins")
         private val KEY_APPROVAL_AUTO = stringPreferencesKey("approval_auto")
+        private val KEY_SHELL_RECENTS = stringPreferencesKey("shell_recents")
+        private val KEY_SHELL_PINNED = stringPreferencesKey("shell_pinned")
+
+        /** The recents list is a lane, not a history: short and deduped. */
+        private const val RECENTS_CAP = 8
         private val KEY_SCREENS = stringPreferencesKey("screens")
         private val KEY_DEVICE_NAME = stringPreferencesKey("device_name")
         private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
@@ -432,6 +437,46 @@ class SettingsStore private constructor(private val context: Context) {
         }
     }
 
+    // ---- shell navigation (SHELL_NAV §1/§3) -----------------------------------
+    // One usage record feeds both the recent slot and the panel's left column
+    // (同源共用, §5). Pinned slots are the user's own picks, capped, refused
+    // when full — see ShellLogic.
+
+    suspend fun shellRecents(): List<String> =
+        stringListFromJson(context.dataStore.data.first()[KEY_SHELL_RECENTS])
+
+    /** Puts [id] at the head, deduped, capped: recents are a short list. */
+    suspend fun recordShellUse(id: String) {
+        context.dataStore.edit {
+            val updated = (listOf(id) + stringListFromJsonSync(it[KEY_SHELL_RECENTS]))
+                .distinct()
+                .take(RECENTS_CAP)
+            it[KEY_SHELL_RECENTS] = stringListToJsonSync(updated)
+        }
+    }
+
+    suspend fun shellPinned(): List<String> =
+        stringListFromJson(context.dataStore.data.first()[KEY_SHELL_PINNED])
+
+    /** False when the slots are full — the caller refuses, never replaces. */
+    suspend fun addShellPinned(id: String): Boolean {
+        val pinned = shellPinned()
+        if (id in pinned) return true
+        if (pinned.size >= com.monthbird.app.ui.shell.ShellLogic.PINNED_MAX) return false
+        context.dataStore.edit {
+            it[KEY_SHELL_PINNED] = stringListToJsonSync(pinned + id)
+        }
+        return true
+    }
+
+    suspend fun removeShellPinned(id: String) {
+        context.dataStore.edit {
+            it[KEY_SHELL_PINNED] = stringListToJsonSync(
+                stringListFromJsonSync(it[KEY_SHELL_PINNED]) - id
+            )
+        }
+    }
+
     private suspend fun stringListToJson(items: List<String>): String {
         val arr = org.json.JSONArray()
         items.forEach { arr.put(it) }
@@ -439,6 +484,22 @@ class SettingsStore private constructor(private val context: Context) {
     }
 
     private suspend fun stringListFromJson(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Non-suspend twin of [stringListToJson] for use inside `edit { }`. */
+    private fun stringListToJsonSync(items: List<String>): String {
+        val arr = org.json.JSONArray()
+        items.forEach { arr.put(it) }
+        return arr.toString()
+    }
+
+    /** Non-suspend twin of [stringListFromJson] for use inside `edit { }`. */
+    private fun stringListFromJsonSync(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val arr = org.json.JSONArray(raw)

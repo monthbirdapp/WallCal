@@ -827,4 +827,27 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="join_waiting">Waiting for approval on the wall - short code %1$s</string>
     <string name="join_rejected">The wall declined this device.</string>
     <string name="join_timeout">No answer from the wall. Ask an administrator to approve the device.</string>
+
+    <!-- Batch 4: shell nav + entry registry (SHELL_NAV) -->
+    <string name="shell_home">Home</string>
+    <string name="shell_apps">Apps</string>
+    <string name="shell_recent_empty">Nothing recent</string>
+    <string name="shell_slot_empty">Empty slot</string>
+    <string name="shell_pin_full">Pinned slots are full. Remove one first.</string>
+    <string name="shell_edit_done">Done</string>
+    <string name="shell_edit_title">Pinned slots</string>
+    <string name="app_list_title">All entries</string>
+    <string name="app_list_recent">Recent</string>
+    <string name="entry_badge_experimental">Experiment</string>
+    <string name="entry_calendar">Calendar</string>
+    <string name="entry_checklist">Lists</string>
+    <string name="entry_weather">Weather</string>
+    <string name="entry_settings">Settings</string>
+    <string name="action_screensaver">Screensaver now</string>
+    <string name="action_sleep">Sleep now</string>
+    <string name="action_refresh">Refresh all</string>
+    <string name="action_briefing">Briefing now</string>
+    <string name="action_briefing_no_speaker">This panel has no speaker</string>
+    <string name="nav_height_title">Navigation bar height</string>
+    <string name="nav_height_desc">Taller is easier to hit from across the room.</string>
 </resources>

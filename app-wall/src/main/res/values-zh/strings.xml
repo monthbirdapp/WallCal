@@ -824,4 +824,27 @@ NanoHTTPD - BSD 3-Clause
     <string name="join_waiting">等待墙那边批准——短码 %1$s</string>
     <string name="join_rejected">这台设备被墙拒绝了。</string>
     <string name="join_timeout">墙没有回应。请让管理员在墙的设置里批准这台设备。</string>
+
+    <!-- 批 4：壳导航 + 入口注册表（SHELL_NAV） -->
+    <string name="shell_home">主页</string>
+    <string name="shell_apps">应用</string>
+    <string name="shell_recent_empty">暂无最近</string>
+    <string name="shell_slot_empty">空槽位</string>
+    <string name="shell_pin_full">固定槽已满，请先取消一个。</string>
+    <string name="shell_edit_done">完成</string>
+    <string name="shell_edit_title">固定槽</string>
+    <string name="app_list_title">全部入口</string>
+    <string name="app_list_recent">最近</string>
+    <string name="entry_badge_experimental">实验</string>
+    <string name="entry_calendar">日历</string>
+    <string name="entry_checklist">清单</string>
+    <string name="entry_weather">天气</string>
+    <string name="entry_settings">设置</string>
+    <string name="action_screensaver">立即屏保</string>
+    <string name="action_sleep">立即睡眠</string>
+    <string name="action_refresh">全部刷新</string>
+    <string name="action_briefing">立即播报</string>
+    <string name="action_briefing_no_speaker">这台面板没有扬声器</string>
+    <string name="nav_height_title">导航栏高度</string>
+    <string name="nav_height_desc">调高一些，隔着房间也容易按到。</string>
 </resources>

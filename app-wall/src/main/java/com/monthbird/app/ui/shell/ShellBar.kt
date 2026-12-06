@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -604,18 +605,20 @@ private fun PinnedSlot(
                 tint = MaterialTheme.colorScheme.onSurface,
                 contentDescription = entry.title,
             )
-        }
-        if (editMode) {
-            Icon(
-                painterResource(drawable.linear_act_close),
-                contentDescription = entry.title + " " + "×",
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(20.dp)
-                    .clickable(onClick = onUnpin),
-            )
+            // Edit mode: the × sits ON the icon's corner, straddling half of
+            // it (产品决定 2026-12-06) — same chip as the picker's +, so the
+            // linear glyph doesn't float orphaned beside the clay art.
+            if (editMode) {
+                SlotBadge(
+                    iconRes = drawable.linear_act_close,
+                    tint = MaterialTheme.colorScheme.error,
+                    contentDescription = entry.title + " " + "×",
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    offsetX = 6.dp,
+                    offsetY = (-4).dp,
+                    onClick = onUnpin,
+                )
+            }
         }
     }
 }
@@ -787,26 +790,43 @@ private fun EntryCell(
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = 72.dp)
                 .clickable(enabled = enabled, onClick = onClick)
                 .padding(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-        EntryIcon(
-            entry,
-            size = 22.dp,
-            tint = if (enabled) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            entry.title,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-            maxLines = 1,
-        )
+            // Grid icons read at wall distance: one notch up from the old
+            // 22dp (产品决定 2026-12-06 — appList 里 Icon 可以大一倍).
+            Box {
+                EntryIcon(
+                    entry,
+                    size = 44.dp,
+                    tint = if (enabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                )
+                // Edit state: the + pins this entry into the next empty
+                // slot; it sits ON the icon's corner, straddling half of it
+                // (产品决定 2026-12-06), inside a small chip so a linear
+                // glyph stays legible on the clay art.
+                if (editMode) {
+                    SlotBadge(
+                        iconRes = drawable.linear_act_add,
+                        tint = if (entry.def.available && !full) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        contentDescription = stringResource(R.string.shell_edit_pin_cd),
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                entry.title,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                maxLines = 1,
+            )
             when {
                 entry.def.tier == EntryTier.EXPERIMENTAL && enabled -> ExperimentalBadge()
                 !enabled && entry.def.reasonRes != null -> Text(
@@ -817,19 +837,46 @@ private fun EntryCell(
                 )
             }
         }
-        // Edit state: every function wears its plus at the top-right corner
-        // (产品决定); a tap pins it into the next empty slot on the bar.
-        if (editMode) {
-            Icon(
-                painterResource(drawable.linear_act_add),
-                contentDescription = stringResource(R.string.shell_edit_pin_cd),
-                tint = if (entry.def.available && !full) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(18.dp),
+    }
+}
+
+/**
+ * A small chip (surface disc + hairline) holding a linear glyph, parked on
+ * an icon's top-end corner: the linear × / + would otherwise look orphaned
+ * next to the clay art. The disc lets it straddle half off the icon and
+ * still read.
+ */
+@Composable
+private fun SlotBadge(
+    iconRes: Int,
+    tint: androidx.compose.ui.graphics.Color,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    offsetX: androidx.compose.ui.unit.Dp = 8.dp,
+    offsetY: androidx.compose.ui.unit.Dp = (-8).dp,
+    onClick: (() -> Unit)? = null,
+) {
+    Box(
+        modifier
+            .offset(x = offsetX, y = offsetY)
+            .size(20.dp)
+            .background(MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                androidx.compose.foundation.shape.CircleShape,
             )
-        }
+            .then(
+                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(12.dp),
+        )
     }
 }
 

@@ -757,6 +757,10 @@ private fun WallRoleScreen(
         }
     }
 
+    // The wall is one Box so the shell's overlays can be siblings of the
+    // Column instead of children of it: an overlay inside the Column measured
+    // full-screen and shoved the bar across the panel (found on device).
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     androidx.compose.foundation.layout.Column(
         Modifier
             .fillMaxSize()
@@ -884,6 +888,21 @@ private fun WallRoleScreen(
         // inside ShellBar; the edge gesture above closes them before it
         // navigates.
         com.monthbird.app.ui.shell.ShellBar(
+            entries = shellEntries,
+            recents = shellRecents,
+            pinned = shellPinned,
+            navHeightDp = navHeightDp,
+            panelOpen = shellPanelOpen,
+            onPanelOpenChange = { shellPanelOpen = it },
+            editMode = shellEditMode,
+            onEditModeChange = { shellEditMode = it },
+            onOpen = openEntry,
+            onPin = { id -> vm.pinShellEntry(id) },
+            onUnpin = { id -> vm.unpinShellEntry(id) },
+        )
+        }
+        // Overlays as siblings, above the Column, anchored to the bar.
+        com.monthbird.app.ui.shell.ShellPanels(
             entries = shellEntries,
             recents = shellRecents,
             pinned = shellPinned,

@@ -333,6 +333,14 @@ fun CalendarScreen(
             // two-pane month, without the board's widget chrome.
             Row(Modifier.weight(1f)) {
                 Column(Modifier.weight(1.6f)) {
+                    // DESIGN §6: the month switcher lives in the content area.
+                    MonthSwitcherBar(
+                        month = month,
+                        selectedIsToday = selected == today,
+                        onPrev = vm::prevMonth,
+                        onNext = vm::nextMonth,
+                        onToday = vm::goToday,
+                    )
                     WeekdaysHeader(prefs.firstDayOfWeek)
                     // Wide panel: each cell has the width for real titles —
                     // dots-only wasted it (产品反馈 2026-12-06).
@@ -346,6 +354,14 @@ fun CalendarScreen(
                 )
             }
         } else {
+            // DESIGN §6: switcher bar above the single-column month too.
+            MonthSwitcherBar(
+                month = month,
+                selectedIsToday = selected == today,
+                onPrev = vm::prevMonth,
+                onNext = vm::nextMonth,
+                onToday = vm::goToday,
+            )
             WeekdaysHeader(prefs.firstDayOfWeek)
             MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
             Spacer(Modifier.height(Spacing.s))
@@ -390,7 +406,13 @@ fun CalendarScreen(
         // the corner, which is also the moment its meaning is obvious.
         //
         // A table gets no button: it has no dates to return to.
-        if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST && selected != today) {
+        // "Today" as a floating button, only when the wall is showing some
+        // other day. MONTH dropped it (DESIGN §6): the switcher bar's [今天]
+        // pill owns the function now, and a second entry point trained people
+        // to ignore both.
+        if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
+            viewMode != ViewMode.MONTH && selected != today
+        ) {
             androidx.compose.material3.Surface(
                 onClick = vm::goToday,
                 shape = RoundedCornerShape(50),
@@ -441,6 +463,92 @@ internal fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
     }
 }
 
+/**
+ * 月份切换条 (DESIGN §6): `‹ 十二月 2026 ›` left-aligned, `[今天]` right.
+ *
+ * The pager moved here from the status bar (§9.2: the 72px status band is a
+ * placeholder and must not repeat the switcher). Every size is design px on
+ * the 1920×1080 canvas, scaled by panel width over 1920 so another density
+ * renders the same picture proportionally (§9.1) — no reflow.
+ */
+@Composable
+internal fun MonthSwitcherBar(
+    month: YearMonth,
+    selectedIsToday: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToday: () -> Unit,
+) {
+    val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
+    val d = { v: Float -> (v * scale).dp }
+    val monthName = remember(month) {
+        month.atDay(1).format(
+            java.time.format.DateTimeFormatter.ofPattern("MMMM", Locale.getDefault())
+        )
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(d(92f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Ø42 surfaceContainer arrows; material3 pads the touch target to
+        // 48dp on its own, so the design hit area survives at 1:1 scale.
+        Surface(
+            onClick = onPrev,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.size(d(42f)),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    WallIcons.ChevronLeft,
+                    contentDescription = stringResource(R.string.prev_cd),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(d(20f)),
+                )
+            }
+        }
+        Spacer(Modifier.width(d(10f)))
+        Text(
+            monthName,
+            fontSize = (44 * scale).sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(d(8f)))
+        Text(
+            month.year.toString(),
+            fontSize = (28 * scale).sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+        // [今天] 112×46; ghost (transparent + primary outline) once the wall
+        // is already on today — visible but idle, per DESIGN §6.
+        val ghost = selectedIsToday
+        Surface(
+            onClick = onToday,
+            enabled = !ghost,
+            shape = RoundedCornerShape(50),
+            color = if (ghost) Color.Transparent else MaterialTheme.colorScheme.primary,
+            contentColor = if (ghost) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onPrimary,
+            border = if (ghost) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+            modifier = Modifier.size(width = d(112f), height = d(46f)),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.today),
+                    fontSize = (20 * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MonthGrid(
     showEventText: Boolean,
@@ -482,10 +590,16 @@ internal fun MonthGrid(
     val events: Map<Int, List<MonthGridView.DayEvent>> = remember(dayIndex, prefs) {
         dayIndex.mapValues { (_, occs) ->
             occs.take(3).map {
+                // Same split as MonthModelBuilder.build: the chip draws the
+                // time prefix in its own colour (DESIGN §5).
+                val prefix = OccurrenceText.prefix(it, prefs, remindMark)
+                val label = OccurrenceText.label(it, prefs, remindMark)
+                val time = prefix.trim()
                 MonthGridView.DayEvent(
-                    title = OccurrenceText.label(it, prefs, remindMark),
+                    title = if (time.isEmpty()) label else label.drop(prefix.length),
                     feedIndex = it.feedIndex,
                     task = it.isTask,
+                    time = time,
                 )
             }
         }
@@ -526,6 +640,7 @@ internal fun MonthGrid(
                 fontScale = fontScale,
                 uiScale = uiScale,
                 showTitles = showEventText,
+                weekendCols = MonthModelBuilder.weekendCols(firstDay),
             )
             view.setModel(model)
             // Publish for GET /render: a remote panel must see the month and

@@ -124,6 +124,9 @@ fun ShellBar(
     // home icon's bottom-right corner.
     homeMode: String = "month",
     onHomeModeEdit: () -> Unit = {},
+    // DESIGN §7: the home slot wears the active pill (primaryContainer,
+    // radius 16) while the wall is showing home.
+    atHome: Boolean = false,
     // The wall draws the bar on the top layer as a Box sibling, anchored
     // BottomCenter; the layout slot inside the Column is just a Spacer.
     modifier: Modifier = Modifier,
@@ -147,14 +150,23 @@ fun ShellBar(
 
     Box(modifier.fillMaxWidth()) {
         Surface(
-            tonalElevation = 2.dp,
+            // DESIGN §7 参数（布局不按设计坐标重排）: bar ground =
+            // surfaceContainer with a 1px divider on the top edge.
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
             // Edit mode lives *in the bar itself* (产品决定 2026-12-06): the
             // × badges on the pinned slots carry the state — no bar ring
             // (the extra border read as a stray outline, 产品反馈 2026-12-06).
         ) {
-            // Not an even tiling (产品决定): Home anchors the left edge,
-            // everything else sits centred as one group.
-            Box(
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp)
+                // outlineVariant is near-invisible on the cream ground (same
+                // rule as the group dividers below).
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)),
+        )
+        // Not an even tiling (产品决定): Home anchors the left edge,
+        // everything else sits centred as one group.
+        Box(
                 Modifier.fillMaxWidth().height(barHeight)
                     // The scrim stops at the bar's top edge (层级), so a tap
                     // on bare bar with the panel open would otherwise fall
@@ -185,6 +197,14 @@ fun ShellBar(
                     Box(
                         Modifier
                             .size(48.dp)
+                            // DESIGN §7: active state = a primaryContainer
+                            // rounded pill behind the art (68×52 r16 at design
+                            // scale; the 48dp press box keeps its own ripple).
+                            .background(
+                                if (atHome) MaterialTheme.colorScheme.primaryContainer
+                                else androidx.compose.ui.graphics.Color.Transparent,
+                                androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            )
                             .clip(MaterialTheme.shapes.small)
                             .combinedClickable(
                                 // Going home is also "tapping elsewhere": an

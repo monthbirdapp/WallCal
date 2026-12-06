@@ -187,7 +187,11 @@ fun WallStatusBar(
                 Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST) {
+                if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
+                    // DESIGN §9.2: the month switcher moved into the content
+                    // area; the status band no longer repeats it.
+                    viewMode != ViewMode.MONTH
+                ) {
                     NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
                     NavArrow(onNext, R.string.next_cd, painterResource(drawable.linear_nav_chevron_right))
                 }
@@ -230,21 +234,26 @@ fun WallStatusBar(
                 Spacer(Modifier.weight(1f))
 
                 // A table has no dates: paging a week or a month makes no
-                // sense on content the household typed in.
-                val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST
+                // sense on content the household typed in. The month's
+                // pager moved into the content switcher bar (DESIGN §6/§9.2),
+                // so MONTH shows neither arrows nor title here.
+                val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
+                    viewMode != ViewMode.MONTH
                 if (dateMode) {
                     NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
                 }
-                Text(
-                    title,
-                    style = if (compact) MaterialTheme.typography.titleSmall
-                    else MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.widthIn(min = if (compact) 84.dp else 132.dp),
-                )
+                if (dateMode) {
+                    Text(
+                        title,
+                        style = if (compact) MaterialTheme.typography.titleSmall
+                        else MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.widthIn(min = if (compact) 84.dp else 132.dp),
+                    )
+                }
                 if (dateMode) {
                     NavArrow(onNext, R.string.next_cd, painterResource(drawable.linear_nav_chevron_right))
                 }

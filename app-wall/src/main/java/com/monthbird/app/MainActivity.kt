@@ -1091,6 +1091,7 @@ private fun WallRoleScreen(
             onHome = { screen = "home" },
             trailingInfo = shellInfo,
             homeMode = homeMode,
+            atHome = screen == "home",
             onHomeModeEdit = { shellHomeModeEdit = true },
             onPin = { id -> vm.pinShellEntry(id) },
             onUnpin = { id -> vm.unpinShellEntry(id) },

@@ -334,7 +334,9 @@ fun CalendarScreen(
             Row(Modifier.weight(1f)) {
                 Column(Modifier.weight(1.6f)) {
                     WeekdaysHeader(prefs.firstDayOfWeek)
-                    MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+                    // Wide panel: each cell has the width for real titles —
+                    // dots-only wasted it (产品反馈 2026-12-06).
+                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
                 }
                 DayList(
                     selected, occurrences.filter { it.day == selected },

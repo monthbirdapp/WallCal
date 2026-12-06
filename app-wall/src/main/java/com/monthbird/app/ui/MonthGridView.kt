@@ -459,9 +459,13 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 if (m.showTitles && !events.isNullOrEmpty()) {
                     val lineSize = met.lineTextPx
                     val lineH = lineSize * com.monthbird.app.hub.render.MonthGridLayout.LINE_SPACING
-                    val left = col * cellW + cellW * 0.08f
+                    val left = col * cellW + cellW * 0.05f
                     val dotR = (lineSize * 0.22f).coerceAtLeast(1.8f)
-                    val available = cellW * 0.84f - dotR * 4f
+                    // 产品反馈 2026-12-06: the old 0.84*cellW ellipsized
+                    // "15:04 标题" even when the cell had room to the right.
+                    // The line may use the cell minus the dot lead-in and a
+                    // 6dp edge inset — the time prefix survives first.
+                    val available = cellW - cellW * 0.05f - dotR * 3.2f - 3f * density
                     titlePaint.textSize = lineSize
                     titlePaint.color = baseColor
                     val firstLineY = numberCy + textSize * 0.62f + lineH
@@ -503,8 +507,12 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                         } else {
                             canvas.drawCircle(left + dotR, ty - lineSize * 0.36f, dotR, dotPaint)
                         }
+                        // Middle-ellipsize: the distinguishing tail (a time,
+                        // an index) survives a tight cell; END-ellipsize
+                        // turned every line into the same "Dec event..."
+                        // (产品反馈 2026-12-06).
                         val shown = android.text.TextUtils.ellipsize(
-                            ev.title, titlePaint, available, android.text.TextUtils.TruncateAt.END
+                            ev.title, titlePaint, available, android.text.TextUtils.TruncateAt.MIDDLE
                         )
                         canvas.drawText(shown, 0, shown.length, left + dotR * 3.2f, ty, titlePaint)
                         ty += lineH

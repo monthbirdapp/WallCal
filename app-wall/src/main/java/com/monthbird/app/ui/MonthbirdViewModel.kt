@@ -450,6 +450,33 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Edits a member's name, colour and PIN. Devices and bindings are
+     * untouched — renaming someone does not re-pair their phone. A blank
+     * [pin] keeps the existing sealed blob; the wall cannot read it anyway.
+     */
+    fun updateUser(
+        id: String,
+        name: String,
+        colorIndex: Int,
+        pin: String,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val existing = settings.user(id) ?: return@launch
+                settings.upsertUser(
+                    existing.copy(
+                        name = name.trim().take(com.monthbird.app.hub.model.UserNode.MAX_NAME)
+                            .ifEmpty { existing.name },
+                        colorIndex = colorIndex.mod(com.monthbird.app.hub.model.UserNode.COLOR_COUNT),
+                        pinBlob = if (pin.isEmpty()) existing.pinBlob else pinBlobFor(pin),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
+    }
+
     /** Removes the member. Their devices' pairing is hub-side (UserRoutes);
      *  the local record is what this wall renders. */
     fun deleteUser(id: String) {

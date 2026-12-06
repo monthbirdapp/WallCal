@@ -3,6 +3,7 @@ package com.monthbird.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import com.monthbird.app.ui.theme.Spacing
  * this page is where the household finally *sees* it. Ownership itself is
  * reassigned where the calendar lives (the subscriptions page), not here.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MembersCard(vm: MonthbirdViewModel) {
     val users by vm.users.collectAsState()
@@ -53,6 +55,7 @@ fun MembersCard(vm: MonthbirdViewModel) {
 
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<UserNode?>(null) }
+    var editing by remember { mutableStateOf<UserNode?>(null) }
     var expanded by remember { mutableStateOf<String?>(null) }
 
     SettingsSection(title = stringResource(R.string.members_title)) {
@@ -79,7 +82,10 @@ fun MembersCard(vm: MonthbirdViewModel) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = if (open) null else user.id }
+                    .combinedClickable(
+                        onClick = { expanded = if (open) null else user.id },
+                        onLongClick = { editing = user },
+                    )
                     .padding(vertical = Spacing.s),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,11 +157,16 @@ fun MembersCard(vm: MonthbirdViewModel) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = { deleting = user }) {
-                        Text(
-                            stringResource(R.string.members_remove),
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                    Row {
+                        TextButton(onClick = { editing = user }) {
+                            Text(stringResource(R.string.members_edit))
+                        }
+                        TextButton(onClick = { deleting = user }) {
+                            Text(
+                                stringResource(R.string.members_remove),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
             }
@@ -163,11 +174,21 @@ fun MembersCard(vm: MonthbirdViewModel) {
     }
 
     if (adding) {
-        AddMemberDialog(
+        MemberDialog(
             onDismiss = { adding = false },
-            onCreate = { name, color, pin ->
+            onConfirm = { name, color, pin ->
                 vm.createUser(name, color, pin)
                 adding = false
+            },
+        )
+    }
+    editing?.let { user ->
+        MemberDialog(
+            existing = user,
+            onDismiss = { editing = null },
+            onConfirm = { name, color, pin ->
+                vm.updateUser(user.id, name, color, pin)
+                editing = null
             },
         )
     }
@@ -226,16 +247,27 @@ private fun UserAvatarDot(user: UserNode, profile: com.monthbird.app.hub.model.M
 }
 
 @Composable
-private fun AddMemberDialog(
+private fun MemberDialog(
+    existing: UserNode? = null,
     onDismiss: () -> Unit,
-    onCreate: (name: String, colorIndex: Int, pin: String) -> Unit,
+    onConfirm: (name: String, colorIndex: Int, pin: String) -> Unit,
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var pin by rememberSaveable { mutableStateOf("") }
-    var color by rememberSaveable { mutableStateOf(0) }
+    var name by rememberSaveable(existing?.id) {
+        mutableStateOf(existing?.name ?: "")
+    }
+    var pin by rememberSaveable(existing?.id) { mutableStateOf("") }
+    var color by rememberSaveable(existing?.id) {
+        mutableStateOf(existing?.colorIndex ?: 0)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.members_add)) },
+        title = {
+            Text(
+                stringResource(
+                    if (existing == null) R.string.members_add else R.string.members_edit,
+                )
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 OutlinedTextField(
@@ -262,7 +294,14 @@ private fun AddMemberDialog(
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { pin = it.take(12) },
-                    label = { Text(stringResource(R.string.members_pin_hint)) },
+                    label = {
+                        Text(
+                            stringResource(
+                                if (existing == null) R.string.members_pin_hint
+                                else R.string.members_pin_keep,
+                            )
+                        )
+                    },
                     singleLine = true,
                 )
             }
@@ -270,7 +309,7 @@ private fun AddMemberDialog(
         confirmButton = {
             TextButton(
                 enabled = name.isNotBlank(),
-                onClick = { onCreate(name, color, pin) },
+                onClick = { onConfirm(name, color, pin) },
             ) { Text(stringResource(R.string.done)) }
         },
         dismissButton = {

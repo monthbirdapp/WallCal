@@ -271,6 +271,8 @@
     <string name="settings_pick_section">Pick a section on the left</string>
     <string name="members_title">Household members</string>
     <string name="settings_members_summary">Who lives here, their devices and calendars</string>
+    <string name="members_edit">Edit member</string>
+    <string name="members_pin_keep">New PIN (blank keeps current)</string>
     <string name="members_add">Add member</string>
     <string name="members_empty">No members yet. Add one, then pair their phone.</string>
     <string name="members_admin">Admin</string>

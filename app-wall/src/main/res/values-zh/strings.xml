@@ -263,6 +263,8 @@
     <string name="settings_pick_section">从左侧选择一项</string>
     <string name="members_title">家庭成员</string>
     <string name="settings_members_summary">家里有谁、各自的设备和日历</string>
+    <string name="members_edit">编辑成员</string>
+    <string name="members_pin_keep">新 PIN（留空保持不变）</string>
     <string name="members_add">添加成员</string>
     <string name="members_empty">还没有成员。先添加一个，再配对TA的手机。</string>
     <string name="members_admin">管理员</string>

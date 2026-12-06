@@ -108,6 +108,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(project(":core"))
+    implementation(project(":skin-clay"))
     implementation(project(":hub"))
     implementation(project(":contract"))
     // Optional open media layer (video in the screensaver). A module rather than

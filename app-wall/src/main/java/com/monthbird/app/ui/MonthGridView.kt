@@ -145,6 +145,10 @@ class MonthGridView(context: Context) : View(context), RegionSource {
      */
     private fun metrics(): com.monthbird.app.hub.render.MonthGridLayout.Metrics? {
         val m = model ?: return null
+        return metricsFor(m)
+    }
+
+    private fun metricsFor(m: Model): com.monthbird.app.hub.render.MonthGridLayout.Metrics? {
         val density = resources.displayMetrics.density
         val screenScale = resources.displayMetrics.widthPixels /
             com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
@@ -400,6 +404,13 @@ class MonthGridView(context: Context) : View(context), RegionSource {
             lastPerfMonth = model.month
             // A new month starts at its first row, never mid-scroll.
             scrollY = 0f
+            // Pager flip (反馈 2026-12-06): the drag left dragX at the flipped
+            // position and the neighbour page was already drawing this month
+            // at rest — resetting to 0 here lands the new model exactly where
+            // that page sat, with no pop. A flip from the arrows had dragX at
+            // 0 already, so this is a no-op for them.
+            dragX = 0f
+            glideAnim?.cancel()
             PerfTrace.start("month-draw")
         }
         this.model = model
@@ -418,10 +429,48 @@ class MonthGridView(context: Context) : View(context), RegionSource {
             com.monthbird.app.perf.PerfBaseline.onFrameDrawn()
             com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame("mode")
         }
-        val met = metrics() ?: return
         // Fixed-height scheme: the layout is taller than the viewport may be;
         // clamp and translate. Everything below draws in grid coordinates.
         scrollY = scrollY.coerceIn(0f, maxScroll())
+        // 反馈 2026-12-06: the scrolled rows must stop at this View's top —
+        // without an explicit clip they slid under the fixed weekday header.
+        // (Compose's AndroidView host does not clip by default.)
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.save()
+        // Glide (反馈 2026-12-06): the page slides horizontally while the
+        // drag or its settle animation runs; 0f at rest.
+        canvas.translate(dragX, -scrollY)
+        drawGrid(canvas, m)
+        // True pager (反馈 2026-12-06): the side the drag reveals draws the
+        // adjacent month's page, offset by exactly one width so the two tile.
+        if (dragX < -1f) {
+            neighborNext?.let { n ->
+                canvas.save()
+                canvas.translate(width.toFloat(), 0f)
+                drawGrid(canvas, n)
+                canvas.restore()
+            }
+        } else if (dragX > 1f) {
+            neighborPrev?.let { n ->
+                canvas.save()
+                canvas.translate(-width.toFloat(), 0f)
+                drawGrid(canvas, n)
+                canvas.restore()
+            }
+        }
+        canvas.restore()
+        if (freshModel) {
+            PerfTrace.mark("grid-onDraw ${android.os.SystemClock.uptimeMillis() - drawT0}ms")
+        }
+    }
+
+    /** Neighbour pages for the pager glide; null = blank panel behind. */
+    var neighborPrev: Model? = null
+    var neighborNext: Model? = null
+
+    /** One month page drawn at the canvas origin (the caller translates). */
+    private fun drawGrid(canvas: Canvas, m: Model) {
+        val met = metricsFor(m) ?: return
         val contentH = met.usedRows * met.cellH
         val daysInMonth = m.month.lengthOfMonth()
         val usedRows = met.usedRows
@@ -445,28 +494,6 @@ class MonthGridView(context: Context) : View(context), RegionSource {
             com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
         val designScale = screenScale * m.uiScale
         val prevMonthDays = m.month.minusMonths(1).lengthOfMonth()
-
-        // Facsimile skin: the printed rules first, so every other mark draws on
-        // top of them. Two hairlines per cell (left and top) plus one closing
-        // line below the last row and right of the last column — i.e. a ruled
-        // table, not a set of boxed cells, which is what a desk calendar looks
-        // like. One pass of (usedRows+1) + (COLS+1) drawLine calls; no new
-        // bitmap, no shader, no second traversal of the days.
-        //
-        // The whole grid draws translated by the scroll offset: the weekday
-        // header is fixed chrome above this View, and only the rows slide
-        // under it (反馈 2026-12-06, 固定行高 scheme). Overflow is announced
-        // by the "… +N" slot inside each cell, not by a viewport pill — the
-        // pill overlapped the chips and the surrender band it needed cost a
-        // chip on every last row.
-        // 反馈 2026-12-06: the scrolled rows must stop at this View's top —
-        // without an explicit clip they slid under the fixed weekday header.
-        // (Compose's AndroidView host does not clip by default.)
-        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.save()
-        // Glide (反馈 2026-12-06): the page slides horizontally while the
-        // drag or its settle animation runs; 0f at rest.
-        canvas.translate(dragX, -scrollY)
         if (facsimile) {
             rulePaint.color = ruleColor
             rulePaint.strokeWidth = ruleWidth
@@ -699,10 +726,6 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 }
             }
         }
-        canvas.restore()
-        if (freshModel) {
-            PerfTrace.mark("grid-onDraw ${android.os.SystemClock.uptimeMillis() - drawT0}ms")
-        }
     }
 
     private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -733,14 +756,12 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private var lastT = 0L
 
     /**
-     * The page never travels a full viewport: only the neighbouring month is
-     * not composed, so a full slide would reveal blank panel. It rubber-bands
-     * at this cap — enough to read as "the page moves", never a blank void
-     * (反馈 2026-12-06, 滑出来空白的).
+     * The page travels the full viewport: the side it reveals draws the
+     * adjacent month (反馈 2026-12-06, 真正的 viewPager 效果), so there is no
+     * blank behind and no rubber-band cap.
      */
-    private fun dragCap(): Float = width * 0.12f
 
-    /** Commit thresholds: past half the cap, or flicked harder than this. */
+    /** Commit thresholds: past a quarter page, or flicked harder than this. */
     private val commitVelocityPxS = 1800f
 
     private fun animateDrag(to: Float, onEnd: (() -> Unit)? = null) {
@@ -765,13 +786,43 @@ class MonthGridView(context: Context) : View(context), RegionSource {
 
     /** Slide the current page out to [dir] (+1 next, -1 prev), flip, glide in. */
     private fun glideCommit(dir: Int) {
-        animateDrag(dir * dragCap()) {
-            // Incoming starts offset the opposite way: the new month glides
-            // the last stretch to rest instead of teleporting.
-            dragX = -dir * dragCap() * 0.6f
+        val prevMonth = model?.month
+        animateDrag(-dir * width.toFloat()) {
             listener?.onSwipeMonth(dir)
+            // dragX stays at the flipped position: when setModel receives the
+            // new month (the page the neighbour drawing already showed) it
+            // resets dragX, and the two pages tile seamlessly — no pop.
+            //
+            // If the flip never lands (nav refused, model unchanged) the page
+            // would hang offscreen forever; spring it back.
+            postDelayed({
+                if (!horizontalDrag && model?.month == prevMonth && dragX != 0f) {
+                    animateDrag(0f)
+                }
+            }, 250)
+        }
+    }
+
+    /**
+     * Settle a horizontal drag: commit to the next/prev month or rebound.
+     * Shared by pointer-up, pointer-cancel and the second-finger arrival so a
+     * multitouch sequence can never leave the drag stuck mid-air (反馈
+     * 2026-12-06).
+     */
+    private fun finishDrag() {
+        if (!horizontalDrag) return
+        val dir = if (dragX < 0f) 1 else -1
+        val farEnough = kotlin.math.abs(dragX) > width * 0.28f
+        val flicked = velocityX != 0f &&
+            (dragX < 0f) == (velocityX < 0f) &&
+            kotlin.math.abs(velocityX) > commitVelocityPxS
+        if (farEnough || flicked) {
+            glideCommit(dir)
+        } else {
+            // Rebound: the page glides back to rest.
             animateDrag(0f)
         }
+        horizontalDrag = false
     }
 
     /** Pressed-cell highlight; also the slide-off and cancel handling. */
@@ -832,15 +883,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                         invalidate()
                     }
                     horizontalDrag -> {
-                        // Rubber band: free up to the cap, then quarter-speed
-                        // resistance past it.
-                        val cap = dragCap()
-                        dragX = if (kotlin.math.abs(dx) <= cap) {
-                            dx
-                        } else {
-                            val sign = kotlin.math.sign(dx)
-                            sign * (cap + (kotlin.math.abs(dx) - cap) * 0.25f)
-                        }
+                        // Full follow: the revealed side draws the adjacent
+                        // month, so the page can travel the whole viewport.
+                        dragX = dx
                         invalidate()
                     }
                     else -> {
@@ -860,21 +905,24 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 val moved = kotlin.math.abs(event.x - downX) > touchSlop ||
                     kotlin.math.abs(event.y - downY) > touchSlop
                 if (tapped && !dragged && !moved) selectAt(event.x, event.y)
-                if (horizontalDrag) {
-                    val dir = if (dragX < 0f) 1 else -1
-                    val farEnough = kotlin.math.abs(dragX) > dragCap() * 0.55f
-                    val flicked = velocityX != 0f &&
-                        (dragX < 0f) == (velocityX < 0f) &&
-                        kotlin.math.abs(velocityX) > commitVelocityPxS
-                    if (farEnough || flicked) {
-                        glideCommit(dir)
-                    } else {
-                        // Rebound: the page glides back to rest.
-                        animateDrag(0f)
-                    }
-                }
-                horizontalDrag = false
+                finishDrag()
                 verticalDrag = false
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> {
+                // 反馈 2026-12-06: a second finger landing mid-swipe settles
+                // the drag (commit or rebound) instead of leaving it stuck —
+                // the first finger may then lift while the pointer stream
+                // continues, and nothing would ever call ACTION_UP on the
+                // drag's behalf.
+                finishDrag()
+            }
+            android.view.MotionEvent.ACTION_POINTER_UP -> {
+                // The tracked (first) finger lifting while another stays down
+                // is a release for the drag; the remaining finger owns nothing.
+                if (event.actionIndex == 0) {
+                    finishDrag()
+                    press.onCancel()
+                }
             }
             android.view.MotionEvent.ACTION_CANCEL -> {
                 press.onCancel()

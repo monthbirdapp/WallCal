@@ -706,12 +706,30 @@ internal fun MonthGrid(
     )
     val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
     val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
+    // Pager neighbours (反馈 2026-12-06): the month page the swipe reveals is
+    // the real grid, not a blank or a placeholder — the same one derivation
+    // ([MonthModelBuilder.build]) as the current page. Delayed chips are fine
+    // (产品反馈同日): the cells carry the frame.
+    val neighborPrev = if (swipeAnim) remember(occurrences, month, prefs, fontScale, uiScale, showEventText) {
+        MonthModelBuilder.build(
+            month.minusMonths(1), occurrences, selected, today, prefs,
+            fontScale, uiScale, showEventText, remindMark,
+        )
+    } else null
+    val neighborNext = if (swipeAnim) remember(occurrences, month, prefs, fontScale, uiScale, showEventText) {
+        MonthModelBuilder.build(
+            month.plusMonths(1), occurrences, selected, today, prefs,
+            fontScale, uiScale, showEventText, remindMark,
+        )
+    } else null
     AndroidView(
         modifier = modifier,
         factory = { context -> MonthGridView(context) },
         update = { view ->
             view.setPalette(palette)
             view.glideEnabled = swipeAnim
+            view.neighborPrev = neighborPrev
+            view.neighborNext = neighborNext
             // Re-set each update so the closure always sees the current month.
             view.listener = object : MonthGridView.Listener {
                 override fun onDaySelected(day: Int) = onSelect(month.atDay(day))

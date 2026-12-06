@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -210,6 +212,17 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 edgeInsets[0].dp, edgeInsets[1].dp, edgeInsets[2].dp, edgeInsets[3].dp,
             ) else com.monthbird.app.ui.theme.EdgeInsets.Default
         }
+        // The system navigation-bar strip, when the panel still reserves one
+        // even under the kiosk flags (LX04): touches there never reach the app,
+        // so the shell bar would have a dead lower half. Lift the wall by the
+        // larger of the system strip and the user's own frame inset — on
+        // devices whose bars hide cleanly this is zero and nothing moves
+        // (panel-relative layout: occlusion is per-device, default 0).
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val systemBottomDp = with(density) {
+            WindowInsets.navigationBars.getBottom(density).toDp()
+        }
+        val bottomInset = maxOf(insets.bottom, systemBottomDp)
         MonthbirdTheme(
             skin = Skin.from(skin),
             fontScale = AppType.normalize(fontScale),
@@ -262,7 +275,7 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                                 start = insets.left,
                                 top = insets.top,
                                 end = insets.right,
-                                bottom = insets.bottom,
+                                bottom = bottomInset,
                             )
                     ) {
                         WallRoleScreen(vm, onOpenDetail = openDetail)
@@ -628,7 +641,10 @@ private fun WallRoleScreen(
         }
     }
 
-    if (screensaverOn && screensaverShowing) {
+    // Rendered on `screenshowing` alone: the shell's 立即屏保 ACTION must work
+    // even when the idle timer is disabled — the action *is* the enablement,
+    // and the idle loop above is what still honours the setting.
+    if (screensaverShowing) {
         val weather = remember { com.monthbird.app.data.WeatherStore.get(context) }
         val prefs by vm.displayPrefs.collectAsState()
         val ssInterval by vm.ssInterval.collectAsState()

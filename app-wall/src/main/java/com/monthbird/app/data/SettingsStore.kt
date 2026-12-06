@@ -116,6 +116,7 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_APPROVAL_AUTO = stringPreferencesKey("approval_auto")
         private val KEY_SHELL_RECENTS = stringPreferencesKey("shell_recents")
         private val KEY_SHELL_PINNED = stringPreferencesKey("shell_pinned")
+        private val KEY_SHELL_SEEDED = booleanPreferencesKey("shell_pinned_seeded")
 
         /** The recents list is a lane, not a history: short and deduped. */
         private const val RECENTS_CAP = 8
@@ -457,6 +458,14 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun shellPinned(): List<String> =
         stringListFromJson(context.dataStore.data.first()[KEY_SHELL_PINNED])
+
+    /** One-time seeding of the default pinned slots; false before it ran. */
+    suspend fun shellPinnedSeeded(): Boolean =
+        context.dataStore.data.first()[KEY_SHELL_SEEDED] ?: false
+
+    suspend fun markShellPinnedSeeded() {
+        context.dataStore.edit { it[KEY_SHELL_SEEDED] = true }
+    }
 
     /** False when the slots are full — the caller refuses, never replaces. */
     suspend fun addShellPinned(id: String): Boolean {

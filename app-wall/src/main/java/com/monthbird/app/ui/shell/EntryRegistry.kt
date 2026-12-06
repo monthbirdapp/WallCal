@@ -29,6 +29,13 @@ object EntryRegistry {
     const val ACTION_REFRESH = "action.refresh"
     const val ACTION_BRIEFING = "action.briefing"
 
+    /**
+     * What the three pinned slots hold before the household chooses anything:
+     * a list, a sheet and settings (产品决定). Seeded into storage once, on
+     * first shell load, so from then on they behave exactly like user pins.
+     */
+    val DEFAULT_PINNED = listOf(PREFIX_CHECKLIST, PREFIX_TABLE, "page.settings")
+
     /** ids of the PAGE entries whose target is a calendar view mode. */
     const val PREFIX_CHECKLIST = "page.checklist"
     const val PREFIX_TABLE = "page.table"

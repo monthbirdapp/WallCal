@@ -303,10 +303,21 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     private val _shellPinned = MutableStateFlow<List<String>>(emptyList())
     val shellPinned: StateFlow<List<String>> = _shellPinned.asStateFlow()
 
-    /** Loads both lists; called once when the shell composes. */
+    /**
+     * Loads both lists; called once when the shell composes. First run seeds
+     * the default pinned slots (list / sheet / settings), so a fresh wall's
+     * bar shows something the household can actually use — and, being real
+     * stored pins, they behave exactly like pins the user made themselves.
+     */
     fun refreshShell() {
         viewModelScope.launch {
             _shellRecents.value = runCatching { settings.shellRecents() }.getOrDefault(emptyList())
+            if (!settings.shellPinnedSeeded()) {
+                com.monthbird.app.ui.shell.EntryRegistry.DEFAULT_PINNED.forEach {
+                    settings.addShellPinned(it)
+                }
+                settings.markShellPinnedSeeded()
+            }
             _shellPinned.value = runCatching { settings.shellPinned() }.getOrDefault(emptyList())
         }
     }

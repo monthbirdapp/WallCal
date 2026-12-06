@@ -670,6 +670,77 @@ private fun WallRoleScreen(
         if (screen == "home") vm.refreshIfStale()
     }
 
+    // ---- shell navigation (SHELL_NAV) -----------------------------------------
+    // The registry is rebuilt only when its inputs change; titles are plain
+    // strings so the whole list can live in one remember.
+    val shellRecents by vm.shellRecents.collectAsState()
+    val shellPinned by vm.shellPinned.collectAsState()
+    val navHeightDp by vm.navHeight.collectAsState()
+    LaunchedEffect(Unit) { vm.refreshShell() }
+    val tables by vm.tables.collectAsState()
+    val checklists by vm.checklists.collectAsState()
+    val hasSpeaker = remember { com.monthbird.app.data.Capabilities.hasSpeaker(context) }
+    val shellEntries = remember(checklists, tables, hasSpeaker) {
+        com.monthbird.app.ui.shell.EntryRegistry.build(
+            calendarTitle = context.getString(R.string.entry_calendar),
+            checklistTitle = context.getString(R.string.entry_checklist),
+            tableTitle = context.getString(R.string.entry_table),
+            weatherTitle = context.getString(R.string.entry_weather),
+            settingsTitle = context.getString(R.string.entry_settings),
+            screensaverTitle = context.getString(R.string.action_screensaver),
+            sleepTitle = context.getString(R.string.action_sleep),
+            refreshTitle = context.getString(R.string.action_refresh),
+            briefingTitle = context.getString(R.string.action_briefing),
+            briefingNoSpeaker = context.getString(R.string.action_briefing_no_speaker),
+            checklists = checklists.map { it.id to it.title },
+            tables = tables.map { it.id to it.title },
+            hasSpeaker = hasSpeaker,
+        )
+    }
+    val shellScope = androidx.compose.runtime.rememberCoroutineScope()
+    var shellPanelOpen by rememberSaveable { mutableStateOf(false) }
+    var shellEditMode by rememberSaveable { mutableStateOf(false) }
+    val openEntry: (com.monthbird.app.ui.shell.ResolvedEntry) -> Unit = { entry ->
+        // One record feeds the recent slot and the panel's left column (§5).
+        vm.recordShellUse(entry.def.id)
+        if (entry.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) {
+            // ACTION discipline (§2.1): each one walks an existing path — the
+            // screensaver's own trigger, the sleep brightness path, refresh(),
+            // the briefing scheduler — nothing button-only.
+            when (entry.def.id) {
+                com.monthbird.app.ui.shell.EntryRegistry.ACTION_SCREENSAVER ->
+                    screensaverShowing = true
+                com.monthbird.app.ui.shell.EntryRegistry.ACTION_SLEEP -> sleeping = true
+                com.monthbird.app.ui.shell.EntryRegistry.ACTION_REFRESH -> vm.refresh()
+                com.monthbird.app.ui.shell.EntryRegistry.ACTION_BRIEFING ->
+                    shellScope.launch {
+                        com.monthbird.app.data.VoiceBriefingScheduler.speakNow(
+                            context, preview = true,
+                        )
+                    }
+            }
+        } else {
+            // "mode:<viewMode>[:<id>]" lands on the calendar screen in that
+            // mode; the singleton-page rule is untouched — it is still `screen`.
+            val target = entry.target
+            when {
+                target.startsWith("mode:table") -> {
+                    val id = target.removePrefix("mode:table:")
+                    if (id.isNotEmpty() && id != target) vm.selectTable(id)
+                    vm.setViewMode(com.monthbird.app.hub.lan.ViewMode.TABLE)
+                    screen = "home"
+                }
+                target.startsWith("mode:checklist") -> {
+                    val id = target.removePrefix("mode:checklist:")
+                    if (id.isNotEmpty() && id != target) vm.selectChecklist(id)
+                    vm.setViewMode(com.monthbird.app.hub.lan.ViewMode.CHECKLIST)
+                    screen = "home"
+                }
+                else -> screen = target
+            }
+        }
+    }
+
     androidx.compose.foundation.layout.Column(
         Modifier
             .fillMaxSize()
@@ -680,12 +751,23 @@ private fun WallRoleScreen(
             // to go back to, and swallowing the gesture there would break the
             // grid's month swipe.
             .edgeNavigation(
-                onBack = { if (screen != "home") goBack() },
+                // Panels first (SHELL_NAV §3): a back gesture while the app
+                // list or the pinned editor is up closes that panel — it must
+                // never exit the page underneath.
+                onBack = {
+                    when {
+                        shellEditMode -> shellEditMode = false
+                        shellPanelOpen -> shellPanelOpen = false
+                        screen != "home" -> goBack()
+                    }
+                },
                 onHome = {
                     screen = "home"
+                    shellPanelOpen = false
+                    shellEditMode = false
                     lastInteraction = System.currentTimeMillis()
                 },
-                enabled = screen != "home",
+                enabled = screen != "home" || shellPanelOpen || shellEditMode,
             )
             // Any interaction on the home screen postpones the screensaver and
             // wakes the wall from sleep.
@@ -762,20 +844,42 @@ private fun WallRoleScreen(
                 }
             }
         } else {
-            SettingsScreen(
-                vm,
-                page = screen.removePrefix("settings").removePrefix(":").ifEmpty { null },
-                onOpenPage = { page ->
-                    screen = if (page.isEmpty()) "settings" else "settings:$page"
-                },
-                // Leaving settings is its own direction. `onOpenPage(null)` used
-                // to mean both "show the index" and "go back", so BACK on the
-                // index re-entered the index: the wall could open settings and
-                // never return to the calendar by its own back control.
-                onClose = { screen = "home" },
-                onRunPerf = { perfRequest = it; screen = "home" },
-            )
+            // Weighted, not fillMaxSize: settings is now a sibling of the shell
+            // bar, and an unweighted fillMaxSize child is measured before the
+            // weighted ones — it would push the bar off the panel.
+            Box(Modifier.weight(1f)) {
+                SettingsScreen(
+                    vm,
+                    page = screen.removePrefix("settings").removePrefix(":").ifEmpty { null },
+                    onOpenPage = { page ->
+                        screen = if (page.isEmpty()) "settings" else "settings:$page"
+                    },
+                    // Leaving settings is its own direction. `onOpenPage(null)` used
+                    // to mean both "show the index" and "go back", so BACK on the
+                    // index re-entered the index: the wall could open settings and
+                    // never return to the calendar by its own back control.
+                    onClose = { screen = "home" },
+                    onRunPerf = { perfRequest = it; screen = "home" },
+                )
+            }
         }
+        // The shell bar is the wall's only navigation and is drawn on every
+        // screen, always visible (§1.4). Its panels are overlays composed
+        // inside ShellBar; the edge gesture above closes them before it
+        // navigates.
+        com.monthbird.app.ui.shell.ShellBar(
+            entries = shellEntries,
+            recents = shellRecents,
+            pinned = shellPinned,
+            navHeightDp = navHeightDp,
+            panelOpen = shellPanelOpen,
+            onPanelOpenChange = { shellPanelOpen = it },
+            editMode = shellEditMode,
+            onEditModeChange = { shellEditMode = it },
+            onOpen = openEntry,
+            onPin = { id -> vm.pinShellEntry(id) },
+            onUnpin = { id -> vm.unpinShellEntry(id) },
+        )
     }
 }
 

@@ -345,6 +345,20 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("nav_height", value.toString()) }
     }
 
+    /**
+     * Who is acting on this wall (a UserNode id). Shared-device convenience:
+     * it picks the default author of new entries and the recorded completer
+     * of tasks. Switching is not a login (SERVICE_MODEL 4.3) — the wall is a
+     * family surface and any household member may switch from the bar.
+     */
+    val currentUser: StateFlow<String> = settings.settingsFlow
+        .map { it["current_user"].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun setCurrentUser(id: String) {
+        viewModelScope.launch { settings.setSetting("current_user", id) }
+    }
+
     // ---- household users (SERVICE_MODEL 4.1/4.3) ----------------------------
 
     val users: StateFlow<List<com.monthbird.app.hub.model.UserNode>> = settings.usersFlow

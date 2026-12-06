@@ -14,7 +14,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -85,6 +89,40 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
         )
         Text(
             stringResource(R.string.orientation_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        // Shell bar height (SHELL_NAV §1.1): a household adjustment. The floor
+        // shown here is the dp half of the rule; the physical half (7mm) is
+        // enforced where the bar draws, because only it knows the density.
+        val navHeight by vm.navHeight.collectAsState()
+        SettingLabel(stringResource(R.string.nav_height_title))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(
+                WallIcons.Minus,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clickable { vm.setNavHeight((navHeight - 4).coerceAtLeast(48)) }
+                    .padding(4.dp),
+            )
+            Text(
+                "$navHeight dp",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            )
+            androidx.compose.material3.Icon(
+                WallIcons.Plus,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clickable { vm.setNavHeight((navHeight + 4).coerceAtMost(120)) }
+                    .padding(4.dp),
+            )
+        }
+        Text(
+            stringResource(R.string.nav_height_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

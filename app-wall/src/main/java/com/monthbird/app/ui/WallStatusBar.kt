@@ -166,7 +166,9 @@ fun WallStatusBar(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                SettingsButton(onOpenSettings)
+                CurrentUserChip(vm)
+                CurrentUserChip(vm)
+            SettingsButton(onOpenSettings)
             }
             Row(
                 Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s),
@@ -585,5 +587,87 @@ private fun ConnectivityBadge() {
                 modifier = Modifier.size(20.dp).padding(end = Spacing.xs),
             )
         }
+    }
+}
+
+/**
+ * The current user, top-right (FIRST_RUN §3 decision 4). On a shared wall
+ * this picks whose name defaults onto new entries and task completions; it
+ * is not a login, so the switcher is one tap and lists the household. With
+ * no users yet (fresh install, no local admin) the chip is absent — an
+ * empty state should not teach people a concept they have not met.
+ */
+@Composable
+private fun CurrentUserChip(vm: MonthbirdViewModel) {
+    val users by vm.users.collectAsState()
+    val currentId by vm.currentUser.collectAsState()
+    if (users.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val current = users.firstOrNull { it.id == currentId }
+    val color = com.monthbird.app.ui.feedColor(current?.colorIndex ?: 0)
+    Row(
+        Modifier
+            .clickable { open = true }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(10.dp).background(color, androidx.compose.foundation.shape.CircleShape),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            current?.name ?: stringResource(R.string.current_user_none),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+    if (open) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(R.string.current_user_switch)) },
+            text = {
+                Column {
+                    users.forEach { user ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    vm.setCurrentUser(user.id)
+                                    open = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(12.dp).background(
+                                    com.monthbird.app.ui.feedColor(user.colorIndex),
+                                    androidx.compose.foundation.shape.CircleShape,
+                                ),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                user.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                            )
+                            if (user.id == currentId) {
+                                Text(
+                                    stringResource(R.string.current_user_is),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { open = false }) {
+                    Text(stringResource(R.string.done))
+                }
+            },
+        )
     }
 }

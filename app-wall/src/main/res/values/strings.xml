@@ -841,6 +841,7 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="entry_badge_experimental">Experiment</string>
     <string name="entry_calendar">Calendar</string>
     <string name="entry_checklist">Lists</string>
+    <string name="entry_table">Tables</string>
     <string name="entry_weather">Weather</string>
     <string name="entry_settings">Settings</string>
     <string name="action_screensaver">Screensaver now</string>
@@ -850,4 +851,7 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="action_briefing_no_speaker">This panel has no speaker</string>
     <string name="nav_height_title">Navigation bar height</string>
     <string name="nav_height_desc">Taller is easier to hit from across the room.</string>
+    <string name="current_user_none">Nobody</string>
+    <string name="current_user_switch">Who is using the wall?</string>
+    <string name="current_user_is">current</string>
 </resources>

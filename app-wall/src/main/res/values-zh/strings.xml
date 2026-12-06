@@ -838,6 +838,7 @@ NanoHTTPD - BSD 3-Clause
     <string name="entry_badge_experimental">实验</string>
     <string name="entry_calendar">日历</string>
     <string name="entry_checklist">清单</string>
+    <string name="entry_table">表格</string>
     <string name="entry_weather">天气</string>
     <string name="entry_settings">设置</string>
     <string name="action_screensaver">立即屏保</string>
@@ -847,4 +848,7 @@ NanoHTTPD - BSD 3-Clause
     <string name="action_briefing_no_speaker">这台面板没有扬声器</string>
     <string name="nav_height_title">导航栏高度</string>
     <string name="nav_height_desc">调高一些，隔着房间也容易按到。</string>
+    <string name="current_user_none">未选择</string>
+    <string name="current_user_switch">现在是谁在用这块屏？</string>
+    <string name="current_user_is">当前</string>
 </resources>

@@ -406,6 +406,7 @@ message ReportedState {
   // The shell nav bar's height in dp, reported so controllers render the
   // same chrome the wall draws.
   int32 nav_height = 51;
+  string current_user = 52;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -843,6 +844,10 @@ message DesiredSettings {
   // adjusts it; the *floor* is not a dp constant but a physical quantity
   // (7mm of finger), enforced where the bar draws, not here.
   optional int32 nav_height = 44;
+  // Which household user is acting on this wall (UserNode id). Shared-device
+  // convenience only: it picks the default author of new entries and the
+  // recorded completer of tasks, and switching it is not a login.
+  optional string current_user = 45;
 }
 
 // Same shape as DisplayState, same optional semantics.

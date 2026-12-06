@@ -54,6 +54,7 @@ object SettingsWire {
         }
         if (settings.hasRotation()) put("rotation", settings.rotation.lowercase())
         if (settings.hasNavHeight()) put("nav_height", settings.navHeight.str())
+        if (settings.hasCurrentUser()) put("current_user", settings.currentUser.trim())
         if (settings.hasTapSound()) put("tap_sound", settings.tapSound.str())
         if (settings.hasTapVolume()) put("tap_volume", settings.tapVolume.str())
         if (settings.hasTapHaptic()) put("tap_haptic", settings.tapHaptic.str())
@@ -171,6 +172,7 @@ object SettingsWire {
             .setSleepBrightness(get("sleep_brightness").toIntOrNull() ?: 0)
             .setRotation(get("rotation"))
             .setNavHeight(get("nav_height").toIntOrNull() ?: 56)
+            .setCurrentUser(get("current_user"))
             .setTapSound(get("tap_sound").toBoolean())
             .setTapVolume(get("tap_volume").toIntOrNull() ?: 60)
             .setTapHaptic(get("tap_haptic").toBoolean())

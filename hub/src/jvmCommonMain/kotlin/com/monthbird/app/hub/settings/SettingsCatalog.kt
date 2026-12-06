@@ -315,6 +315,12 @@ object SettingsCatalog {
         // catalog stores what a controller wrote and the panel knows its own
         // density.
         Def("nav_height", INT, "56", range = 48..120),
+        // Who is acting on this wall right now (a UserNode id, empty = none).
+        // Not access control — the wall is a shared device and this picks the
+        // default author and task completer — so any controller may set it,
+        // but it must still travel the protocol so every client sees the same
+        // "who".
+        Def("current_user", STR, "", check = { it.length <= 64 }),
 
         // ---- automatic location ---------------------------------------------
         // Two switches, not one, because they answer different questions and a

@@ -1,4 +1,4 @@
-Monthbird is a local-first wall calendar. It has no account, no ads, and no analytics or tracking SDKs. This page explains every case in which data leaves the device.
+Monthbird is a local-first wall calendar. It has no ads and no analytics or tracking SDKs. There is no cloud account in this version: data lives on your devices and travels between them over your own network. If a Monthbird account service ever launches, this text will be updated first, and nothing will move to it without that updated text saying so. This page explains every case in which data leaves the device.
 
 1. Calendar subscriptions
 Monthbird downloads the ICS/iCal links you add, directly from the address you entered. Those addresses are usually private: anyone with the link can read the calendar, so keep it secret. The downloaded calendar is stored in the app's private storage on the device. Monthbird does not send calendar contents anywhere else.
@@ -19,7 +19,7 @@ If you turn on voice input, Monthbird listens with the microphone only while the
 If you turn on automatic time zone or automatic weather city, Monthbird asks a public IP-address lookup service (one of ipwho.is, ip-api.com, ipapi.co, tried in that order) roughly where this device is. Those services see your public IP address, which is what any website sees when you visit it; the answer is a city and a time zone. Monthbird stores that city and zone on the device and sends nothing else. It does not ask for a location permission and does not use GPS, Wi-Fi names or cell towers. Turning both switches off stops all such requests.
 
 3. Phone controller on your local network
-In wall mode, Monthbird runs a small HTTP server on your local network (port 8734) so the phone controller can read settings and send commands. It has no password: anyone who can reach your network and that port can control the wall. Use it only on a network you trust. The server advertises itself via mDNS on the same network. The feeds list, settings, and notes you send are visible to the controller.
+In wall mode, Monthbird runs a small HTTP server on your local network (port 8734) so the phone controller can read settings and send commands. Access to that port is control of the wall: pairing identifies a controller, but on an open network anyone who can reach the port can talk to it, so use it only on a network you trust. The server advertises itself via mDNS on the same network. The feeds list, settings, and notes you send are visible to the controller.
 
 4. Photos for the screensaver
 Photos you pick are copied into Monthbird's private storage so the slideshow keeps working if the original is moved. They are not uploaded.

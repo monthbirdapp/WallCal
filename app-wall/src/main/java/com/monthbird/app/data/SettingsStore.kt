@@ -122,9 +122,15 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_REMINDERS = booleanPreferencesKey("reminders")
         private val KEY_WIZARD_DONE = booleanPreferencesKey("wizard_done")
         private val KEY_ONBOARDING = stringPreferencesKey("onboarding")
+        private val KEY_PRIVACY_VERSION = stringPreferencesKey("privacy_version")
+        private val KEY_PRIVACY_ACCEPTED_AT = longPreferencesKey("privacy_accepted_at")
+        private val KEY_SERVICE_RELATION = stringPreferencesKey("service_relation")
 
         /** The single "never again" value of the onboarding record. */
         const val ONBOARDING_DONE = "done"
+
+        /** Version of the privacy text this build ships; see the block comment above. */
+        const val PRIVACY_VERSION = "2"
         private val KEY_SCREENSAVER = booleanPreferencesKey("screensaver")
         private val KEY_WEATHER_CITY = stringPreferencesKey("weather_city")
         private val KEY_WEATHER_LAT = stringPreferencesKey("weather_lat")
@@ -690,6 +696,38 @@ class SettingsStore private constructor(private val context: Context) {
     /** Marks the flow as mid-way so a killed process resumes, not replays. */
     suspend fun setOnboardingStep(step: String) {
         context.dataStore.edit { it[KEY_ONBOARDING] = "in:" + step.take(32) }
+    }
+
+    // ---- privacy consent ----------------------------------------------------
+    // FIRST_RUN §5.2: a boolean consents forever to a text nobody can read
+    // any more. The version travels with raw/privacy.txt — bump both or
+    // neither — and a changed version triggers one confirm screen, not a
+    // replay of the whole onboarding.
+
+    /** The version the user last agreed to; empty on a legacy or fresh install. */
+    val privacyAcceptedVersionFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_PRIVACY_VERSION].orEmpty()
+    }
+
+    suspend fun acceptPrivacy(version: String) {
+        context.dataStore.edit {
+            it[KEY_PRIVACY_VERSION] = version
+            it[KEY_PRIVACY_ACCEPTED_AT] = System.currentTimeMillis()
+        }
+    }
+
+    /**
+     * The personal device's chosen service relation (FIRST_RUN §4b: bind to a
+     * household calendar / stay local / sign in). An onboarding-time intent,
+     * not a protocol setting: the account path does not exist yet (batch 6),
+     * and no peer needs to see it.
+     */
+    val serviceRelationFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_SERVICE_RELATION].orEmpty()
+    }
+
+    suspend fun setServiceRelation(relation: String) {
+        context.dataStore.edit { it[KEY_SERVICE_RELATION] = relation.take(32) }
     }
 
     /** Photo screensaver mode (replaces the calendar grid while on). */

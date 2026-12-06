@@ -271,6 +271,26 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             com.monthbird.app.data.PrestagedState.current?.onboardingDone ?: false,
         )
 
+    /** The raw onboarding record; "in:<step>" means a killed process resumes. */
+    val onboardingRecord: StateFlow<String> = settings.onboardingFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** The privacy-text version the user last agreed to (FIRST_RUN §5.2). */
+    val privacyAcceptedVersion: StateFlow<String> = settings.privacyAcceptedVersionFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun acceptPrivacy() {
+        viewModelScope.launch { settings.acceptPrivacy(com.monthbird.app.data.SettingsStore.PRIVACY_VERSION) }
+    }
+
+    /** The personal device's onboarding-time service relation choice. */
+    val serviceRelation: StateFlow<String> = settings.serviceRelationFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun setServiceRelation(relation: String) {
+        viewModelScope.launch { settings.setServiceRelation(relation) }
+    }
+
     val screensaver: StateFlow<Boolean> = settings.screensaverFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 

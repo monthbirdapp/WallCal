@@ -235,7 +235,12 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 // onboarding: a configured device must not look like a fresh
                 // one for the seconds the store takes to answer.
             }
-            is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Unset -> OnboardingScreen(vm)
+            is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Unset ->
+                // The prefix (intro, privacy, ability, FIRST_RUN 2) owns its
+                // own steps and ends on the ownership picker; the router must
+                // not short-circuit it on the privacy flag (that skipped the
+                // ability screen right after agreeing - found on device).
+                com.monthbird.app.ui.FirstRunPrefix(vm)
             is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Chosen -> when (ownership.role) {
                 MonthbirdApp.ROLE_WALL -> {
                     // One record, not one boolean per step: "skip" and "filled
@@ -244,7 +249,7 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                     // wizard are migrated read-only in onboardingDoneFlow.
                     val onboardingDone by vm.onboardingDone.collectAsState()
                     if (!onboardingDone) {
-                        FirstRunWizard(vm)
+                        com.monthbird.app.ui.WallFirstRun(vm)
                     } else {
                     // Inset, not shifted: the frame covers this strip and
                     // swallows the touch, so drawing there would be a dead
@@ -266,7 +271,15 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
             }
             MonthbirdApp.ROLE_CONTROL -> {
                 val controlVm: ControlViewModel = viewModel()
-                ControlScreen(controlVm)
+                val onboardingDone by vm.onboardingDone.collectAsState()
+                if (!onboardingDone) {
+                    // Relation choice first (SERVICE_MODEL §1); picking "follow
+                    // the household" then hands over to ControlScreen, whose
+                    // empty state is the find-a-wall guidance.
+                    com.monthbird.app.ui.ControlFirstRun(vm)
+                } else {
+                    ControlScreen(controlVm)
+                }
             }
             MonthbirdApp.ROLE_DISPLAY -> {
                 // A mirror owns no calendar, so it renders from the hub's data
@@ -292,6 +305,22 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 // A stored value outside the known set reads as unset: the
                 // picker is the only screen that can repair it.
                 else -> OnboardingScreen(vm)
+            }
+        }
+        // Privacy re-confirm (FIRST_RUN §5.2): a configured device whose stored
+        // consent predates the shipped text gets one screen, not a replay of
+        // the onboarding. Refusing keeps the app usable.
+        val privacyAccepted by vm.privacyAcceptedVersion.collectAsState()
+        val established = vm.ownership.collectAsState().value is
+            com.monthbird.app.ui.MonthbirdViewModel.Ownership.Chosen
+        if (privacyAccepted.isNotEmpty() &&
+            privacyAccepted != com.monthbird.app.data.SettingsStore.PRIVACY_VERSION &&
+            established
+        ) {
+            // Opaque: whatever the chosen role renders beneath must not bleed
+            // through a screen that is asking a privacy question.
+            androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                com.monthbird.app.ui.PrivacyReconfirm(vm)
             }
         }
         // Cold-start splash. Always composed on launch — it must replace the
@@ -355,7 +384,7 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
 
 /** First run: pick this device's role. Persisted; re-purposable from Settings later. */
 @Composable
-private fun OnboardingScreen(vm: MonthbirdViewModel) {
+internal fun OnboardingScreen(vm: MonthbirdViewModel) {
     // A first-run choice, not a dashboard: one centred column, readable
     // measure, no full-width cards stretched across a 1280dp tablet.
     Box(Modifier.fillMaxSize().padding(Spacing.xl), contentAlignment = Alignment.Center) {
@@ -399,7 +428,7 @@ private fun OnboardingScreen(vm: MonthbirdViewModel) {
 }
 
 @Composable
-private fun RoleCard(title: String, body: String, onClick: () -> Unit) {
+internal fun RoleCard(title: String, body: String, onClick: () -> Unit) {
     // Editorial surface, not a tonal M3 card: the role picker is the first
     // screen a user sees, it must match the rest of the product.
     Surface(
@@ -422,68 +451,6 @@ private fun RoleCard(title: String, body: String, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-/** Wall role, first run: paste a calendar link to get content on the wall.
- *  Skippable — the calendar is usable without any feed. */
-@Composable
-private fun FirstRunWizard(vm: MonthbirdViewModel) {
-    var url by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-
-    // Reminders need the notification permission; ask during onboarding so a
-    // freshly set-up wall unit can fire VALARMs without a second visit.
-    val wizardContext = LocalContext.current
-    if (android.os.Build.VERSION.SDK_INT >= 33) {
-        val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-        ) { }
-        LaunchedEffect(Unit) {
-            val ctx = wizardContext as? android.app.Activity ?: return@LaunchedEffect
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
-                    ctx, android.Manifest.permission.POST_NOTIFICATIONS
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().padding(Spacing.xl).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterVertically),
-    ) {
-        Text(stringResource(R.string.wizard_title), style = MaterialTheme.typography.headlineSmall)
-        Text(
-            stringResource(R.string.wizard_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it; error = null },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text(stringResource(R.string.ics_url_label)) },
-            isError = error != null,
-            supportingText = { error?.let { Text(it) } },
-        )
-        Row {
-            androidx.compose.material3.Button(
-                onClick = {
-                    val trimmed = url.trim()
-                    if (trimmed.isEmpty() || !trimmed.startsWith("http")) {
-                        error = wizardContext.getString(R.string.wizard_error_ics_link)
-                    } else {
-                        vm.addFeed(trimmed)
-                        vm.completeWizard()
-                    }
-                },
-            ) { Text(stringResource(R.string.add_calendar)) }
-            Spacer(Modifier.width(Spacing.m))
-            TextButton(onClick = { vm.completeWizard() }) { Text(stringResource(R.string.skip_for_now)) }
         }
     }
 }
@@ -541,22 +508,6 @@ private fun WallRoleScreen(
             "90" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             "270" -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
             else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
-    }
-
-    // API 33+: notifications are opt-in at runtime; ask once when the wall UI starts.
-    if (android.os.Build.VERSION.SDK_INT >= 33) {
-        val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-        ) { }
-        LaunchedEffect(Unit) {
-            val ctx = context as? android.app.Activity ?: return@LaunchedEffect
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
-                    ctx, android.Manifest.permission.POST_NOTIFICATIONS
-                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
         }
     }
 

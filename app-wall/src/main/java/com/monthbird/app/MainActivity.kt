@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
@@ -1101,6 +1102,7 @@ private fun SettingsScreen(
         null -> stringResource(R.string.settings_title)
         "calendar" -> stringResource(R.string.feeds_title)
         "members" -> stringResource(R.string.members_title)
+        "reminders" -> stringResource(R.string.event_reminders)
         "display" -> stringResource(R.string.display_language)
         "screensaver" -> stringResource(R.string.screensaver_title)
         "voice" -> stringResource(R.string.voice_title)
@@ -1137,7 +1139,7 @@ private fun SettingsScreen(
         val twoColumn = maxWidth >= 960.dp
         if (twoColumn) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(340.dp)) {
+                Box(Modifier.width(340.dp).fillMaxHeight()) {
                     SettingsIndex(
                         onOpen = onOpenPage,
                         selected = page,
@@ -1206,7 +1208,14 @@ private fun SettingsBody(
                     onOpenCalendars = { onOpenPage("calendar") },
                 )
                 "display" -> {
+                    com.monthbird.app.ui.ScreenBehaviourSection(vm)
+                    Spacer(Modifier.height(Spacing.l))
                     DisplaySettings(vm)
+                }
+                // Reminders are a household fact (Attribution.HUB): they ring
+                // for the family, not for this panel, so they get their own
+                // page under 这个家 instead of hiding on a screen page.
+                "reminders" -> {
                     RemindersSwitch(reminders) { vm.setReminders(it) }
                     Spacer(Modifier.height(Spacing.l))
                     com.monthbird.app.ui.AlarmCard(vm)
@@ -1362,6 +1371,11 @@ private fun SettingsIndex(
             stringResource(R.string.settings_members_summary),
         ),
         com.monthbird.app.ui.SettingsIndexView.Row(
+            "reminders",
+            stringResource(R.string.event_reminders),
+            stringResource(R.string.settings_reminders_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
             "voice",
             stringResource(R.string.voice_title),
             stringResource(R.string.settings_voice_summary),
@@ -1434,7 +1448,7 @@ private fun SettingsIndex(
     // Classic View: nine rows are ~45 Compose text nodes, which measured the
     // largest chunk of the settings-open frame on the reference panel.
     AndroidView(
-        modifier = Modifier.fillMaxWidth().height(760.dp),
+        modifier = Modifier.fillMaxWidth(),
         factory = { context -> com.monthbird.app.ui.SettingsIndexView(context) },
         update = { view ->
             view.setPalette(palette)
@@ -1452,7 +1466,7 @@ private fun SettingsIndex(
                     rows = rows,
                     groups = groupTitles.mapIndexed { g, t ->
                         com.monthbird.app.ui.SettingsIndexView.Group(
-                            t, intArrayOf(0, 6, 9)[g],
+                            t, intArrayOf(0, 7, 10)[g],
                         )
                     },
                     cardColor = cardColor,

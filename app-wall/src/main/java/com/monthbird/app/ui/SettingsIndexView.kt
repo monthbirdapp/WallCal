@@ -55,6 +55,9 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
      */
     private var selectedRow: Int = -1
 
+    /** Current scroll offset in px; 0 when the content fits. */
+    private var scroll = 0f
+
     fun setSelected(row: Int?) {
         val next = row ?: -1
         if (selectedRow != next) {
@@ -78,6 +81,11 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
 
     private val touchSlop =
         android.view.ViewConfiguration.get(context).scaledTouchSlop
+
+    /** Down y and the offset at down time; a drag is a scroll, not a tap. */
+    private var downY = 0f
+    private var downScroll = 0f
+    private var scrolled = false
 
     /**
      * Pressed-row wash. The index is the one surface where a mis-tap costs the
@@ -114,15 +122,26 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
      * must never need a scroll gesture of its own.
      */
     private fun rowH(): Float {
-        val m = model ?: return 0f
-        val preferred = 64f * density
-        val total = height - gap() - 2f * cardPad() * 2f
-        if (total <= 0f || m.rows.isEmpty()) return preferred
-        // The floor is the touch target, not 40 dp: a short portrait window
-        // used to squeeze rows below what a finger can hit reliably.
-        val minRowH = com.monthbird.app.ui.theme.Touch.minTargetPx(density, m.uiScale)
-        return min(preferred, total / m.rows.size).coerceAtLeast(minRowH)
+        // Fixed preferred height, floored at the touch target. The index
+        // scrolls when the content is taller than the view — squeezing rows
+        // to "fit" cut the last rows off the screen entirely once the
+        // settings list grew past a dozen entries.
+        val minRowH = com.monthbird.app.ui.theme.Touch.minTargetPx(density, model?.uiScale ?: 1f)
+        return maxOf(64f * density, minRowH)
     }
+
+    /** Total drawn height: group headers + cards + gaps. */
+    private fun contentHeight(): Float {
+        val m = model ?: return 0f
+        val rh = rowH()
+        val pad = cardPad()
+        return groupTop(m.groups.size, rh, pad) + pad
+    }
+
+    private fun maxScroll(): Float =
+        maxOf(0f, contentHeight() - height)
+
+    private fun clampScroll(v: Float): Float = v.coerceIn(0f, maxScroll())
 
     /** Header band above each group card, in px. */
     private fun headerH(): Float = 26f * density
@@ -135,8 +154,8 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
         val m = model ?: return 0f
         var top = pad
         for (i in 0 until g) {
-            top += (m.groups[i + 1].start - m.groups[i].start) * rh +
-                gap() + pad + headerH()
+            val next = if (i + 1 < m.groups.size) m.groups[i + 1].start else m.rows.size
+            top += (next - m.groups[i].start) * rh + gap() + pad + headerH()
         }
         return top
     }
@@ -157,9 +176,9 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
         if (m.rows.isEmpty()) return -1
         val rh = rowH()
         val pad = cardPad()
-        val g = groupAt(y, rh, pad)
+        val g = groupAt(y + scroll, rh, pad)
         if (g < 0) return -1
-        val within = ((y - groupTop(g, rh, pad) - headerH() - pad) / rh).toInt()
+        val within = ((y + scroll - groupTop(g, rh, pad) - headerH() - pad) / rh).toInt()
         val row = m.groups[g].start + within
         val end = if (g + 1 < m.groups.size) m.groups[g + 1].start else m.rows.size
         return if (row in m.groups[g].start until end) row else -1
@@ -182,7 +201,7 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
     // ---- region geometry (touch + press highlight) --------------------------
 
     override fun regionAt(x: Float, y: Float): Int {
-        val index = rowAt(y)
+        val index = rowAt(y + scroll)
         return if (index >= 0) index else RegionSource.NO_REGION
     }
 
@@ -194,7 +213,7 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
         // The group holding [id], then the row's offset inside that card —
         // the same walk rowAt() does, so hit test and highlight cannot drift.
         val g = m.groups.indexOfLast { it.start <= id }
-        val top = groupTop(g, rh, pad) + headerH() + pad + (id - m.groups[g].start) * rh
+        val top = groupTop(g, rh, pad) + headerH() + pad + (id - m.groups[g].start) * rh - scroll
         return Rect(0, top.toInt(), width, (top + rh).toInt())
     }
 
@@ -206,18 +225,30 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
     private val press = RegionPressTracker(this, this)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val index = rowAt(event.y)
-            val m = model
-            if (m != null && index in m.rows.indices) {
-                listener?.onPress(m.rows[index].key)
-            }
-            press.onDown(event)
-        }
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> press.onMove(event)
+            MotionEvent.ACTION_DOWN -> {
+                downY = event.y
+                downScroll = scroll
+                scrolled = false
+                val index = rowAt(event.y)
+                val m = model
+                if (m != null && index in m.rows.indices) {
+                    listener?.onPress(m.rows[index].key)
+                }
+                press.onDown(event)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dy = downY - event.y
+                if (!scrolled && kotlin.math.abs(dy) > touchSlop) {
+                    scrolled = true
+                    press.onCancel()
+                }
+                if (scrolled) scroll = clampScroll(downScroll + dy)
+            }
             MotionEvent.ACTION_UP -> {
-                if (press.onUp(event, touchSlop.toFloat())) {
+                if (scrolled) {
+                    scrolled = false
+                } else if (press.onUp(event, touchSlop.toFloat())) {
                     val index = rowAt(event.y)
                     val m = model
                     if (m != null && index in m.rows.indices) {
@@ -226,8 +257,12 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
                     performClick()
                 }
             }
-            MotionEvent.ACTION_CANCEL -> press.onCancel()
+            MotionEvent.ACTION_CANCEL -> {
+                scrolled = false
+                press.onCancel()
+            }
         }
+        invalidate()
         return true
     }
 
@@ -252,6 +287,9 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
         val titleSize = (15f * d * m.fontScale).coerceAtLeast(13f * d)
         val summarySize = (11.5f * d * m.fontScale).coerceAtLeast(10f * d)
 
+        canvas.save()
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.translate(0f, -scroll)
         cardPaint.color = m.cardColor
         for (bounds in cardBounds()) {
             canvas.drawRoundRect(bounds, 16f * d, 16f * d, cardPaint)
@@ -327,6 +365,7 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
                 hairlinePaint.alpha = 0xFF
             }
         }
+        canvas.restore()
     }
 
     /** Draw one line, ellipsized at [maxWidth] without allocating substrings. */

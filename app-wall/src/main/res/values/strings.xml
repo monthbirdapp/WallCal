@@ -282,6 +282,9 @@
     <string name="members_calendars">Calendars</string>
     <string name="members_none">None</string>
     <string name="members_open_calendars">Set calendar owners</string>
+    <string name="screen_behaviour_title">Screen behaviour</string>
+    <string name="settings_screen_behaviour_summary">Brightness, skin, keep awake</string>
+    <string name="settings_reminders_summary">Reminders, alarms and repeats</string>
     <string name="members_bind_hint">Calendars bind by device: set the subscription owner on the calendar page.</string>
     <string name="members_remove">Remove</string>
     <string name="members_remove_title">Remove %s?</string>
@@ -342,7 +345,7 @@
     <string name="settings_screensaver_summary">Slideshow, interval, idle timeout</string>
     <string name="settings_message_summary">Notes sent from the phone controller</string>
     <string name="settings_weather_summary">City for the weather line</string>
-    <string name="settings_device_summary">Keep screen on, brightness, skin, reminders</string>
+    <string name="settings_device_summary">Name, hardware capabilities, touch feedback</string>
     <string name="settings_connection_summary">Show a QR code for pairing a phone</string>
     <string name="settings_diagnostics_summary">Device self-check, copy a report</string>
 

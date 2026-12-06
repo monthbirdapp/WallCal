@@ -274,6 +274,9 @@
     <string name="members_calendars">日历</string>
     <string name="members_none">无</string>
     <string name="members_open_calendars">去日历订阅设置属主</string>
+    <string name="screen_behaviour_title">屏幕行为</string>
+    <string name="settings_screen_behaviour_summary">亮度、皮肤、常亮</string>
+    <string name="settings_reminders_summary">提醒、闹钟与重复</string>
     <string name="members_bind_hint">日历按设备归属：属主在「日历订阅」页设置。</string>
     <string name="members_remove">移除</string>
     <string name="members_remove_title">移除 %1$s？</string>
@@ -334,7 +337,7 @@
     <string name="settings_screensaver_summary">照片轮播、间隔、无操作时长</string>
     <string name="settings_message_summary">手机控制端发来的留言</string>
     <string name="settings_weather_summary">时钟天气行所用城市</string>
-    <string name="settings_device_summary">常亮、亮度、皮肤、事件提醒</string>
+    <string name="settings_device_summary">本机名字、硬件能力、触感</string>
     <string name="settings_connection_summary">显示二维码用于手机配对</string>
     <string name="settings_diagnostics_summary">设备自检、复制一份报告</string>
 

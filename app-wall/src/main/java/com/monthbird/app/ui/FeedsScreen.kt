@@ -265,30 +265,20 @@ private fun memberGroups(
     return result
 }
 
-/** Device controls: name, screen behaviour, brightness, skin. */
+/** Device controls: name, hardware capabilities, touch feedback. */
+/**
+ * Screen behaviour: keep-screen-on, brightness, skin. Per-panel facts
+ * (Attribution.SCREEN) — they lived on the device page, which had become the
+ * junk drawer FEATURE_INVENTORY §3.2 complained about; they belong beside the
+ * other "this screen" controls on the display page.
+ */
 @Composable
-fun DeviceSection(vm: MonthbirdViewModel) {
+fun ScreenBehaviourSection(vm: MonthbirdViewModel) {
     val keepScreenOn by vm.keepScreenOn.collectAsState()
     val brightness by vm.brightness.collectAsState()
     val skin by vm.skin.collectAsState()
-    val savedName by vm.deviceName.collectAsState()
-    var nameDraft by remember(savedName) { mutableStateOf(savedName) }
 
-    SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
-        SettingLabel(stringResource(R.string.device_name_label))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = nameDraft,
-                onValueChange = { nameDraft = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                label = { Text(android.os.Build.MODEL ?: "Wall") },
-            )
-            TextButton(
-                onClick = { vm.setDeviceName(nameDraft) },
-                enabled = nameDraft.trim().isNotEmpty() && nameDraft != savedName,
-            ) { Text(stringResource(R.string.save)) }
-        }
+    SettingsSection(title = stringResource(R.string.screen_behaviour_title), icon = WallIcons.Sliders) {
         SettingSwitchRow(
             title = stringResource(R.string.keep_screen_on),
             checked = keepScreenOn,
@@ -327,7 +317,29 @@ fun DeviceSection(vm: MonthbirdViewModel) {
             selected = Skin.entries.firstOrNull { it.name.equals(skin, true) } ?: Skin.CLASSIC,
             onSelect = { vm.setSkin(it.name.lowercase()) },
         )
+    }
+}
 
+@Composable
+fun DeviceSection(vm: MonthbirdViewModel) {
+    val savedName by vm.deviceName.collectAsState()
+    var nameDraft by remember(savedName) { mutableStateOf(savedName) }
+
+    SettingsSection(title = stringResource(R.string.device_section), icon = WallIcons.Device) {
+        SettingLabel(stringResource(R.string.device_name_label))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = nameDraft,
+                onValueChange = { nameDraft = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text(android.os.Build.MODEL ?: "Wall") },
+            )
+            TextButton(
+                onClick = { vm.setDeviceName(nameDraft) },
+                enabled = nameDraft.trim().isNotEmpty() && nameDraft != savedName,
+            ) { Text(stringResource(R.string.save)) }
+        }
         // What this panel can and cannot do. A read-only list rather than
         // controls: every line here is a fact about the hardware that no
         // setting can change, and showing them next to the settings that *do*

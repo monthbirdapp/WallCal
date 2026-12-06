@@ -163,23 +163,35 @@ fun ShellBar(
                     Modifier
                         .widthIn(min = 64.dp)
                         .fillMaxHeight()
-                        .combinedClickable(
-                            // Going home is also "tapping elsewhere": an open
-                            // panel must not survive the navigation.
-                            onClick = {
-                                if (panelOpen) onPanelOpenChange(false)
-                                onHome()
-                            },
-                            // Long-press on Home edits the HOME MODE (产品决定
-                            // 2026-12-06), not the bar: an overlay drops down
-                            // with the view choices, a tap switches Home.
-                            onLongClick = onHomeModeEdit,
-                        )
                         .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Box {
+                    // Same press language as ShellSlot: the ripple hugs the
+                    // glyph in a 48dp rounded square, never floods the slot
+                    // column or touches the bar's edges (产品决定 2026-12-06).
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .combinedClickable(
+                                // Going home is also "tapping elsewhere": an
+                                // open panel must not survive the navigation.
+                                onClick = {
+                                    if (!editMode) {
+                                        if (panelOpen) onPanelOpenChange(false)
+                                        onHome()
+                                    }
+                                },
+                                // Long-press on Home edits the HOME MODE (产品
+                                // 决定 2026-12-06), not the bar: an overlay
+                                // drops down with the view choices, a tap
+                                // switches Home.
+                                onLongClick = onHomeModeEdit,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box {
                         // Clay art is the base glyph; the mode badge (the
                         // small primary view icon at the bottom end) stacks on
                         // top exactly as before — only the base changed.
@@ -207,6 +219,7 @@ fun ShellBar(
                                 .align(Alignment.BottomEnd)
                                 .size(20.dp),
                         )
+                        }
                     }
                 }
                 // Centre: apps, then (once something has been opened) the
@@ -235,8 +248,11 @@ fun ShellBar(
                         icon = painterResource(drawable.entry_applist),
                         untinted = true,
                         label = stringResource(R.string.shell_apps),
+                        enabled = !editMode,
                         // Toggle: the bar sits above the scrim (层级), so a
                         // second tap lands here and must close the panel.
+                        // Disabled in edit mode: the picker is already the
+                        // app list — a second panel must not stack on it.
                         onClick = { onPanelOpenChange(!panelOpen) },
                         onLongClick = { onEditModeChange(true) },
                     )
@@ -246,6 +262,7 @@ fun ShellBar(
                             icon = recentEntryPainter(recent),
                             untinted = recent.iconRes != null,
                             label = recent.title,
+                            enabled = !editMode,
                             onClick = { onOpen(recent) },
                             onLongClick = { onEditModeChange(true) },
                         )
@@ -342,15 +359,11 @@ fun ShellPanels(
         // The picker is the app list itself in its edit state: every entry
         // wears a plus, a tap pins it into the next empty slot immediately,
         // and the bar behind stays visible so the fill-in is watchable.
-        // Anything already on the bar is not offered again (产品决定 2026-12-06
-        // — "不应该有两个设置"): the current recent slot and the pinned slots
-        // stay on the bar alone, so what is left here is exactly what can
-        // still be pinned.
-        val recentId = ShellLogic.recentSlot(
-            pinned = pinned,
-            recents = recents,
-        )
-        val onBar = pinned + listOfNotNull(recentId)
+        // Only the pinned slots are excluded from the picker (产品决定
+        // 2026-12-06 correction): the recent slot is a *transient* resident —
+        // an entry sitting there must still be pinnable, and pinning it is
+        // exactly how it earns a permanent seat.
+        val onBar = pinned
         AppListPanel(
             entries = entries.filter {
                 it.def.kind != EntryKind.ACTION && it.def.id !in onBar
@@ -565,7 +578,13 @@ private fun PinnedSlot(
             // on device — the bar looked like the sun slot had gone wide).
             .width(56.dp)
             .fillMaxHeight()
-            .combinedClickable(onClick = onOpen, onLongClick = onLongClick),
+            .combinedClickable(
+                // Edit mode owns the slot: a tap there must not launch the
+                // page under the editor (产品决定 2026-12-06).
+                enabled = !editMode,
+                onClick = onOpen,
+                onLongClick = onLongClick,
+            ),
     ) {
         Column(
             Modifier.fillMaxSize(),

@@ -93,6 +93,10 @@ fun CalendarScreen(
     modeOverride: com.monthbird.app.hub.lan.ViewMode? = null,
     /** Draw the 12x8 widget board even on a narrow pane (home_mode=board). */
     forceBoard: Boolean = false,
+    // Home bound to a real view (month/week/timeline) renders that view
+    // fullscreen — the wide panel's board must not hijack it (产品反馈
+    // 2026-12-06: 绑定月视图却出组件视图、底下还挂天气/留言卡片).
+    fixedHome: Boolean = false,
 ) {
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
@@ -271,7 +275,7 @@ fun CalendarScreen(
                 prefs = prefs,
                 onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
             )
-        } else if (twoPane || forceBoard) {
+        } else if (forceBoard || (twoPane && !fixedHome)) {
             // A wide panel is a widget board: the month and the day's agenda
             // are widgets placed on a 12x8 grid, and the household can arrange
             // them, resize them or make one fullscreen. The board replaces the
@@ -322,6 +326,23 @@ fun CalendarScreen(
                 onPageChange = { vm.goToPage(it) },
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
+        } else if (twoPane) {
+            // Wide panel, Home bound to a real view: month LEFT, the selected
+            // day's agenda RIGHT (产品反馈 2026-12-06 — 横屏是左右布局，不是
+            // 上下压；也不带天气/留言这类 board 组件). This is the classic
+            // two-pane month, without the board's widget chrome.
+            Row(Modifier.weight(1f)) {
+                Column(Modifier.weight(1.6f)) {
+                    WeekdaysHeader(prefs.firstDayOfWeek)
+                    MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+                }
+                DayList(
+                    selected, occurrences.filter { it.day == selected },
+                    Modifier.weight(1f),
+                    onEventClick = onOpenDetail,
+                    prefs = prefs,
+                )
+            }
         } else {
             WeekdaysHeader(prefs.firstDayOfWeek)
             MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)

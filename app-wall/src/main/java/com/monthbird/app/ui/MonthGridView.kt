@@ -393,12 +393,16 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 // and it is what tells a user the tap landed while the detail
                 // card is still composing.
                 if (press.isPressed(day)) {
+                    // Rounded like every other state shape (产品反馈
+                    // 2026-12-06): the press wash was a square rect and
+                    // clashed with the circle language around the number.
                     cellBgPaint.color = pressBg
-                    canvas.drawRect(
+                    canvas.drawRoundRect(
                         col * cellW + 1f,
                         gridTop + row * cellH + 1f,
                         (col + 1) * cellW - 1f,
                         gridTop + (row + 1) * cellH - 1f,
+                        cellRadiusPx, cellRadiusPx,
                         cellBgPaint,
                     )
                 }
@@ -414,37 +418,30 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 val blockB = gridTop + (row + 1) * cellH - 2f * density
                 when {
                     isSelected -> {
-                        if (blockCells) {
-                            cellBgPaint.color = selectedBg
-                            canvas.drawRoundRect(blockL, blockT, blockR, blockB, cellRadiusPx, cellRadiusPx, cellBgPaint)
-                            if (isToday) {
-                                // selected + today: the today ring rides on the
-                                // selected block, around the number — same shape
-                                // as an alone-today, so the two states compose
-                                // instead of inventing a third one (产品反馈
-                                // 2026-12-06).
-                                ringPaint.color = if (todayStroke != todayBg) todayStroke else accentColor
-                                ringPaint.strokeWidth = density
-                                canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
-                            }
-                        } else {
-                            cellBgPaint.color = selectedBg
-                            canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
+                        // 产品反馈 2026-12-06 (revised): selection colours the
+                        // date circle only — a whole-cell wash overlapped the
+                        // event colours underneath. Today composes its ring on
+                        // the same circle: one shape, two states.
+                        cellBgPaint.color = selectedBg
+                        canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
+                        if (isToday) {
+                            ringPaint.color = if (todayStroke != todayBg) todayStroke else accentColor
+                            ringPaint.strokeWidth = density
+                            canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
                         }
                         textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
                         textPaint.color = onBg
                     }
                     isToday -> {
                         // 产品反馈 2026-12-06: today is the small circle around
-                        // the date again — a whole-cell block read as "selected"
-                        // and fought the selection's rounded shape.
+                        // the date — never a cell-wide block — and the ring is
+                        // the accent colour at full strength: a cream-on-cream
+                        // hairline was invisible at arm's length.
                         cellBgPaint.color = todayBg
                         canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
-                        if (todayStroke != todayBg) {
-                            ringPaint.color = todayStroke
-                            ringPaint.strokeWidth = density
-                            canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
-                        }
+                        ringPaint.color = accentColor
+                        ringPaint.strokeWidth = 1.5f * density
+                        canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
                         textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
                         textPaint.color = baseColor
                     }

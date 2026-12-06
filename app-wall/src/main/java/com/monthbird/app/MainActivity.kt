@@ -962,6 +962,7 @@ private fun WallRoleScreen(
                     // Both bind to the same event set and selected date.
                     modeOverride = displayedMode,
                     forceBoard = screen == "home" && homeMode == "board",
+                    fixedHome = screen == "home" && homeMode != "board",
                 )
                 // What the wall just heard, in the corner and dismissible.
                 // Also covers the moment after a bare wake phrase, when there is

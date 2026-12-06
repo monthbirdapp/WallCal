@@ -112,4 +112,26 @@ object Pairing {
             role = role,
         )
     }
+
+    /**
+     * Admits a caller whose proof was already checked at knock time. The
+     * approval flow stores the caller's keys in the pending record, so this
+     * runs with no request present - the complement of [verify], which pairs
+     * proof and admission in one step.
+     */
+    fun admit(
+        fingerprint: String,
+        signKey: String,
+        sealKey: String,
+        name: String,
+        role: ControllerRole,
+        now: Long = System.currentTimeMillis(),
+    ): PairedController = PairedController(
+        fingerprint = fingerprint,
+        signKey = signKey,
+        sealKey = sealKey,
+        name = name,
+        pairedAt = now,
+        role = role,
+    )
 }

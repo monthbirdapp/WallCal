@@ -112,6 +112,8 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_CALENDAR_GRANTS = stringPreferencesKey("calendar_grants")
         private val KEY_MEMBER_PROFILES = stringPreferencesKey("member_profiles")
         private val KEY_USERS = stringPreferencesKey("users")
+        private val KEY_PENDING_JOINS = stringPreferencesKey("pending_joins")
+        private val KEY_APPROVAL_AUTO = stringPreferencesKey("approval_auto")
         private val KEY_SCREENS = stringPreferencesKey("screens")
         private val KEY_DEVICE_NAME = stringPreferencesKey("device_name")
         private val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
@@ -391,6 +393,57 @@ class SettingsStore private constructor(private val context: Context) {
         context.dataStore.edit {
             it[KEY_USERS] = UserNode.listToJson(users().filterNot { u -> u.id == userId })
         }
+    }
+
+    // ---- join approvals (SERVICE_MODEL 4.1) ----------------------------------
+
+    suspend fun pendingJoins(): List<com.monthbird.app.hub.model.PendingJoinRecord> =
+        com.monthbird.app.hub.model.PendingJoinRecord.listFromJson(
+            context.dataStore.data.first()[KEY_PENDING_JOINS]
+        )
+
+    suspend fun upsertPendingJoin(record: com.monthbird.app.hub.model.PendingJoinRecord) {
+        val updated = pendingJoins().filterNot { it.pendingId == record.pendingId } + record
+        context.dataStore.edit {
+            it[KEY_PENDING_JOINS] = com.monthbird.app.hub.model.PendingJoinRecord.listToJson(updated)
+        }
+    }
+
+    suspend fun removePendingJoin(pendingId: String) {
+        context.dataStore.edit {
+            it[KEY_PENDING_JOINS] = com.monthbird.app.hub.model.PendingJoinRecord.listToJson(
+                pendingJoins().filterNot { it.pendingId == pendingId }
+            )
+        }
+    }
+
+    suspend fun autoApproveFps(): List<String> =
+        stringListFromJson(context.dataStore.data.first()[KEY_APPROVAL_AUTO])
+
+    suspend fun addAutoApproveFp(fingerprint: String) {
+        context.dataStore.edit {
+            it[KEY_APPROVAL_AUTO] = stringListToJson(autoApproveFps() + fingerprint)
+        }
+    }
+
+    suspend fun removeAutoApproveFp(fingerprint: String) {
+        context.dataStore.edit {
+            it[KEY_APPROVAL_AUTO] = stringListToJson(autoApproveFps() - fingerprint)
+        }
+    }
+
+    private suspend fun stringListToJson(items: List<String>): String {
+        val arr = org.json.JSONArray()
+        items.forEach { arr.put(it) }
+        return arr.toString()
+    }
+
+    private suspend fun stringListFromJson(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }
+        }.getOrDefault(emptyList())
     }
 
     /** Backfills profiles for controllers paired before profiles existed. */

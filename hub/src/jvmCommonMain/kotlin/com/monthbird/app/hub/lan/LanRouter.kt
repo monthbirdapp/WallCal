@@ -16,6 +16,7 @@ import dcc.v0.HubApi
 class LanRouter(private val ctx: LanContext, private val port: Int) {
 
     private val pairing = PairingRoutes(ctx, port)
+    private val joins = JoinRoutes(ctx, port)
     private val calendars = CalendarRoutes(ctx)
     private val events = EventRoutes(ctx)
     private val occurrences = OccurrenceRoutes(ctx)
@@ -56,6 +57,27 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
         return when {
             method == "POST" && path == "/pair" ->
                 decode(body, HubApi.PairRequest.getDefaultInstance()) { pairing.pair(it) }
+            // Join-with-approval (SERVICE_MODEL 4.1). /join and its status
+            // poll are open routes: the knock proves the QR secret, and the
+            // pending id it receives is itself the capability to poll. The
+            // admin surfaces are admin-gated like every other "who is
+            // allowed in" question.
+            method == "POST" && path == "/join" ->
+                decode(body, HubApi.JoinRequest.getDefaultInstance()) { joins.join(it) }
+            method == "POST" && path == "/join/status" ->
+                decode(body, HubApi.JoinStatusRequest.getDefaultInstance()) { joins.status(it) }
+            method == "POST" && path == "/joins/pending" ->
+                denied(ControllerRole.ADMIN) ?: joins.pendingList()
+            method == "POST" && path == "/joins/approve" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.ApproveRequest.getDefaultInstance(),
+                ) { joins.approve(it) }
+            method == "GET" && path == "/joins/auto" ->
+                denied(ControllerRole.ADMIN) ?: joins.autoApproveList()
+            method == "POST" && path == "/joins/auto/remove" ->
+                denied(ControllerRole.ADMIN) ?: decode(
+                    body, HubApi.AutoApproveRequest.getDefaultInstance(),
+                ) { joins.autoApproveRemove(it) }
             method == "GET" && path == "/status" -> status.status()
             method == "GET" && path == "/sync" -> hub.sync(params)
             method == "GET" && path == "/live" -> hub.live(params)
@@ -203,7 +225,10 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
     }
 
     /** Routes that never require authentication. */
-    fun isOpen(path: String): Boolean = path.trimEnd('/').startsWith("/pair")
+    fun isOpen(path: String): Boolean {
+        val p = path.trimEnd('/')
+        return p.startsWith("/pair") || p == "/join" || p == "/join/status"
+    }
 
     /** Does this request need a signed caller? */
     fun requiresAuth(path: String, pairedCount: Int): Boolean =

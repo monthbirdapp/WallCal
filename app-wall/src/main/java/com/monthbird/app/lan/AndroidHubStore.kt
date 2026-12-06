@@ -76,6 +76,15 @@ class AndroidHubStore(
     override suspend fun upsertUser(user: UserNode) = settings.upsertUser(user)
     override suspend fun deleteUser(userId: String) = settings.deleteUser(userId)
 
+    override suspend fun pendingJoins(): List<com.monthbird.app.hub.model.PendingJoinRecord> =
+        settings.pendingJoins()
+    override suspend fun upsertPendingJoin(record: com.monthbird.app.hub.model.PendingJoinRecord) =
+        settings.upsertPendingJoin(record)
+    override suspend fun removePendingJoin(pendingId: String) = settings.removePendingJoin(pendingId)
+    override suspend fun autoApproveFps(): List<String> = settings.autoApproveFps()
+    override suspend fun addAutoApproveFp(fingerprint: String) = settings.addAutoApproveFp(fingerprint)
+    override suspend fun removeAutoApproveFp(fingerprint: String) = settings.removeAutoApproveFp(fingerprint)
+
     // ---- screens ------------------------------------------------------------
 
     override val screensFlow: Flow<List<HubScreen>> get() = settings.screensFlow

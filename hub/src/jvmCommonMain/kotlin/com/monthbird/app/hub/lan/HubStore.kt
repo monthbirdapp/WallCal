@@ -80,6 +80,17 @@ interface HubStore {
     suspend fun removePairedController(fingerprint: String)
     suspend fun setControllerRole(fingerprint: String, role: ControllerRole): Boolean
 
+    // ---- join approvals (SERVICE_MODEL 4.1) ----------------------------------
+    suspend fun pendingJoins(): List<com.monthbird.app.hub.model.PendingJoinRecord>
+    suspend fun upsertPendingJoin(record: com.monthbird.app.hub.model.PendingJoinRecord)
+    suspend fun removePendingJoin(pendingId: String)
+
+    /** Fingerprints admitted without asking (SERVICE_MODEL 3.1): per-device,
+     * revocable, never a SettingsCatalog row. */
+    suspend fun autoApproveFps(): List<String>
+    suspend fun addAutoApproveFp(fingerprint: String)
+    suspend fun removeAutoApproveFp(fingerprint: String)
+
     // ---- users (SERVICE_MODEL 4.1: a user owns devices, not the reverse) ----
     suspend fun users(): List<com.monthbird.app.hub.model.UserNode>
     suspend fun user(userId: String): com.monthbird.app.hub.model.UserNode?

@@ -811,4 +811,17 @@ NanoHTTPD - BSD 3-Clause
     <string name="first_run_local_admin_pin_hint">4-8 位数字。防止儿童改设置；绑了手机可在手机上重设，没绑也能通过帮助邮箱找回。</string>
     <string name="first_run_local_admin_save">创建</string>
     <string name="first_run_local_admin_pin_error">至少 4 位数字。</string>
+
+    <string name="approval_title">待批准的加入</string>
+    <string name="approval_empty">没有设备在等待。新设备扫码后会出现在这里等管理员批准。</string>
+    <string name="approval_knock">%1$s（短码 %2$s）</string>
+    <string name="approval_knock_time">请求时间 %1$s —— 请与设备上显示的短码核对一致</string>
+    <string name="approval_remember">下次这台设备不再询问</string>
+    <string name="approval_yes">批准</string>
+    <string name="approval_no">拒绝</string>
+    <string name="approval_auto_entry">已免审批：%1$s</string>
+    <string name="approval_revoke">撤销</string>
+    <string name="join_waiting">等待墙那边批准——短码 %1$s</string>
+    <string name="join_rejected">这台设备被墙拒绝了。</string>
+    <string name="join_timeout">墙没有回应。请让管理员在墙的设置里批准这台设备。</string>
 </resources>

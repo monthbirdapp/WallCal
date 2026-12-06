@@ -433,6 +433,11 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
      * First contact from a scanned QR: proves the one-time secret to the wall,
      * stores the wall's public identity, then binds it as usual.
      */
+    /**
+     * Joins with approval first (SERVICE_MODEL 4.1): the QR proves the code,
+     * the wall's admin decides entry. A wall running an older build answers
+     * 404 on /join and the legacy one-shot /pair is used, unchanged.
+     */
     fun pairAndBind(
         payload: com.monthbird.app.pairing.PairingPayload,
         name: String = "",
@@ -447,7 +452,7 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 _message.value = app.getString(com.monthbird.app.R.string.pairing_failed)
                 return@launch
             }
-            val body = HubApi.PairRequest.newBuilder()
+            fun joinBody() = HubApi.JoinRequest.newBuilder()
                 .setUnitId(request.unitId)
                 .setName(request.name)
                 .setSignKey(request.phoneSignKey)
@@ -456,32 +461,101 @@ class ControlViewModel(app: android.app.Application) : androidx.lifecycle.Androi
                 .setProof(request.proof)
                 .build()
                 .toByteArray()
-            val ok = runCatching {
-                val http = Request.Builder()
-                    .url("http://${payload.host}:${payload.port}/pair")
-                    .post(body.toRequestBody(protoType))
-                    .build()
-                client.newCall(http).execute().use { resp ->
-                    check(resp.isSuccessful) { "HTTP ${resp.code}" }
-                    true
+            fun pairBody() = HubApi.PairRequest.newBuilder()
+                .setUnitId(request.unitId)
+                .setName(request.name)
+                .setSignKey(request.phoneSignKey)
+                .setSealKey(request.phoneSealKey)
+                .setTimestamp(request.timestamp)
+                .setProof(request.proof)
+                .build()
+                .toByteArray()
+
+            suspend fun post(path: String, body: ByteArray): ByteArray? =
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching {
+                        val http = Request.Builder()
+                            .url("http://${payload.host}:${payload.port}$path")
+                            // The server answers JSON by default (old
+                            // controllers keep working); only an explicit
+                            // Accept yields the protobuf parsed below.
+                            .header("Accept", OccurrencePage.PROTOBUF)
+                            .post(body.toRequestBody(protoType))
+                            .build()
+                        client.newCall(http).execute().use { resp ->
+                            if (!resp.isSuccessful) null else resp.body?.bytes()
+                        }
+                    }.getOrNull()
                 }
-            }.getOrDefault(false)
-            if (!ok) {
+
+            // --- try the approval flow -------------------------------------
+            val joinResp = post("/join", joinBody())
+            if (joinResp == null) {
+                // Older wall, or unreachable. Distinguish by trying /pair:
+                // a 404 means old build; any other failure would fail /pair
+                // identically, so a single attempt keeps this simple.
+                val legacy = post("/pair", pairBody())
+                if (legacy == null) {
+                    _message.value = app.getString(com.monthbird.app.R.string.pairing_failed)
+                    return@launch
+                }
+                withContext(Dispatchers.Main) { bind(payload) }
+                return@launch
+            }
+            val join = runCatching {
+                HubApi.JoinResponse.parseFrom(joinResp)
+            }.getOrNull()
+            if (join == null || !join.ok) {
                 _message.value = app.getString(com.monthbird.app.R.string.pairing_failed)
                 return@launch
             }
-            withContext(Dispatchers.Main) {
-                bindDevice(
-                    WallDevice(
-                        name = payload.unitId.take(8),
-                        host = payload.host,
-                        port = payload.port,
-                        unitId = payload.unitId,
-                        wallSignKey = payload.wallSignKey,
-                        wallSealKey = payload.wallSealKey,
-                    )
-                )
+            if (join.pendingId.isEmpty()) {
+                // Admitted straight away: auto policy, or the wall's first device.
+                withContext(Dispatchers.Main) { bind(payload) }
+                return@launch
             }
+            // --- wait for the admin ----------------------------------------
+            _message.value = app.getString(com.monthbird.app.R.string.join_waiting, join.shortFp)
+            val deadline = System.currentTimeMillis() + 120_000
+            while (System.currentTimeMillis() < deadline) {
+                kotlinx.coroutines.delay(3_000)
+                val statusBytes = post(
+                    "/join/status",
+                    HubApi.JoinStatusRequest.newBuilder()
+                        .setPendingId(join.pendingId)
+                        .build().toByteArray(),
+                ) ?: continue
+                val status = runCatching {
+                    HubApi.JoinStatusResponse.parseFrom(statusBytes)
+                }.getOrNull() ?: continue
+                when (status.state) {
+                    "approved" -> {
+                        _message.value = ""
+                        withContext(Dispatchers.Main) { bind(payload) }
+                        return@launch
+                    }
+                    "rejected" -> {
+                        _message.value = app.getString(com.monthbird.app.R.string.join_rejected)
+                        return@launch
+                    }
+                }
+            }
+            _message.value = app.getString(com.monthbird.app.R.string.join_timeout)
+        }
+    }
+
+    private suspend fun bind(payload: com.monthbird.app.pairing.PairingPayload) {
+        withContext(Dispatchers.Main) {
+            bindDevice(
+                WallDevice(
+                    name = payload.unitId.take(8),
+                    host = payload.host,
+                    port = payload.port,
+                    unitId = payload.unitId,
+                    wallSignKey = payload.wallSignKey,
+                    wallSealKey = payload.wallSealKey,
+                )
+            )
         }
     }
 

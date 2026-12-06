@@ -814,4 +814,17 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="first_run_local_admin_pin_hint">4-8 digits. Keeps children from changing settings; recoverable via a paired phone or the help inbox.</string>
     <string name="first_run_local_admin_save">Create</string>
     <string name="first_run_local_admin_pin_error">At least 4 digits.</string>
+
+    <string name="approval_title">Pending joins</string>
+    <string name="approval_empty">No devices waiting. New devices that scan the QR code appear here for approval.</string>
+    <string name="approval_knock">%1$s (code %2$s)</string>
+    <string name="approval_knock_time">asked at %1$s - compare the code with the one shown on that device</string>
+    <string name="approval_remember">Let this device in without asking next time</string>
+    <string name="approval_yes">Approve</string>
+    <string name="approval_no">Decline</string>
+    <string name="approval_auto_entry">Auto-approved: %1$s</string>
+    <string name="approval_revoke">Revoke</string>
+    <string name="join_waiting">Waiting for approval on the wall - short code %1$s</string>
+    <string name="join_rejected">The wall declined this device.</string>
+    <string name="join_timeout">No answer from the wall. Ask an administrator to approve the device.</string>
 </resources>

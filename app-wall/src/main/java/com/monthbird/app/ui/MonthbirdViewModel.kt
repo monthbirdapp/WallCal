@@ -322,6 +322,70 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- join approvals (SERVICE_MODEL 4.1) ----------------------------------
+    // The hub is this device, so the admin UI reads the store directly; the
+    // same logic is reachable on the wire as /joins/* for remote controllers.
+
+    private val _pendingJoins = MutableStateFlow<List<com.monthbird.app.hub.model.PendingJoinRecord>>(emptyList())
+    val pendingJoins: StateFlow<List<com.monthbird.app.hub.model.PendingJoinRecord>> = _pendingJoins.asStateFlow()
+
+    /** Refreshes the knock list; the card polls this every few seconds. */
+    fun refreshPendingJoins() {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            _pendingJoins.value = runCatching {
+                settings.pendingJoins().filter { it.state.isEmpty() && !it.isExpired(now) }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Approves or declines one knock; [remember] is per-device, revocable. */
+    fun decideJoin(pendingId: String, approve: Boolean, remember: Boolean) {
+        viewModelScope.launch {
+            runCatching {
+                val record = settings.pendingJoins().firstOrNull { it.pendingId == pendingId }
+                    ?: return@launch
+                if (approve) {
+                    val controller = com.monthbird.app.pairing.Pairing.admit(
+                        fingerprint = record.fingerprint,
+                        signKey = record.signKey,
+                        sealKey = record.sealKey,
+                        name = record.name,
+                        role = com.monthbird.app.pairing.ControllerRole.EDITOR,
+                    )
+                    settings.addPairedController(controller)
+                    settings.upsertPendingJoin(
+                        record.copy(
+                            state = "approved",
+                            grantedRole = controller.role.name,
+                        )
+                    )
+                    if (remember) settings.addAutoApproveFp(record.fingerprint)
+                } else {
+                    settings.upsertPendingJoin(record.copy(state = "rejected"))
+                }
+            }
+            refreshPendingJoins()
+        }
+    }
+
+    private val _autoApproveFps = MutableStateFlow<List<String>>(emptyList())
+    val autoApproveFps: StateFlow<List<String>> = _autoApproveFps.asStateFlow()
+
+    fun refreshAutoApprove() {
+        viewModelScope.launch {
+            _autoApproveFps.value = runCatching { settings.autoApproveFps() }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Revokes a per-device pass; takes effect on the device's next knock. */
+    fun revokeAutoApprove(fingerprint: String) {
+        viewModelScope.launch {
+            runCatching { settings.removeAutoApproveFp(fingerprint) }
+            refreshAutoApprove()
+        }
+    }
+
     /** Seals a PIN to this device; empty input means "no PIN". */
     private suspend fun pinBlobFor(pin: String): String {
         val trimmed = pin.trim()

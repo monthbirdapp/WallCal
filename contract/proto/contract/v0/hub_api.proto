@@ -495,6 +495,90 @@ message PairResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Join with approval (SERVICE_MODEL 4.1): POST /join, POST /join/status,
+// POST /joins/pending, POST /joins/approve. The QR code proves the caller saw
+// it; approval decides whether it may enter. /pair remains for older builds.
+// ---------------------------------------------------------------------------
+
+// Same fields as PairRequest: the proof still binds the one-time QR secret.
+message JoinRequest {
+  string unit_id = 1;
+  string sign_key = 2;
+  string seal_key = 3;
+  string proof = 4;
+  int64 timestamp = 5;
+  string name = 6;
+}
+
+message JoinResponse {
+  bool ok = 1;
+  // Empty means already approved (auto policy, or first device). Otherwise
+  // the caller polls /join/status with this id.
+  string pending_id = 2;
+  // The caller's own fingerprint and its short form, so the person can
+  // cross-check what the admin's dialog shows (SERVICE_MODEL 3.4).
+  string device_fp = 3;
+  string short_fp = 4;
+  ControllerRole role = 5;
+  // Present when already admitted (empty pending_id); same identity fields
+  // PairResponse carries, so the caller can bind in one round trip.
+  string unit_id = 6;
+  string wall_fp = 7;
+}
+
+message JoinStatusRequest {
+  string pending_id = 1;
+}
+
+message JoinStatusResponse {
+  // PENDING while the admin has not answered; APPROVED carries the role and
+  // the wall identity (same shape as PairResponse); REJECTED means declined
+  // or expired - the pending id is a capability, and it no longer exists.
+  string state = 1;  // "pending" | "approved" | "rejected"
+  ControllerRole role = 2;
+  string unit_id = 3;
+  string wall_fp = 4;
+}
+
+message PendingJoin {
+  string pending_id = 1;
+  string fingerprint = 2;
+  string short_fp = 3;
+  string name = 4;
+  int64 requested_at = 5;
+}
+
+message PendingListResponse {
+  bool ok = 1;
+  repeated PendingJoin items = 2;
+}
+
+message ApproveRequest {
+  string pending_id = 1;
+  bool approve = 2;
+  // "This device passes without asking next time" - a per-device permission
+  // (SERVICE_MODEL 3.1), never a global switch, and revocable.
+  bool remember = 3;
+  ControllerRole role = 4;
+}
+
+message ApproveResponse {
+  bool ok = 1;
+}
+
+// The revocable auto-approval list; reading is admin, like every other
+// surface that says who is allowed in.
+message AutoApproveListResponse {
+  bool ok = 1;
+  repeated string fingerprints = 2;
+}
+
+message AutoApproveRequest {
+  string fingerprint = 1;
+}
+
+
+// ---------------------------------------------------------------------------
 // Users: the household's people (SERVICE_MODEL). A user can exist before any
 // device is paired - that is what a local administrator is. GET /users lists;
 // POST /users creates or updates; POST /users/pin sets or clears the child

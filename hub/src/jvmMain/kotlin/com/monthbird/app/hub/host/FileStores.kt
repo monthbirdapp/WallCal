@@ -175,6 +175,53 @@ class FileHubStore(private val dir: File) : HubStore {
         }
     }
 
+    // ---- join approvals (SERVICE_MODEL 4.1) ----------------------------------
+
+    override suspend fun pendingJoins(): List<com.monthbird.app.hub.model.PendingJoinRecord> =
+        com.monthbird.app.hub.model.PendingJoinRecord.listFromJson(state.optString("pending_joins", null))
+
+    override suspend fun upsertPendingJoin(record: com.monthbird.app.hub.model.PendingJoinRecord) {
+        val nodes = pendingJoins().filterNot { it.pendingId == record.pendingId } + record
+        synchronized(lock) {
+            state.put("pending_joins", com.monthbird.app.hub.model.PendingJoinRecord.listToJson(nodes))
+            persist()
+        }
+    }
+
+    override suspend fun removePendingJoin(pendingId: String) {
+        val nodes = pendingJoins().filterNot { it.pendingId == pendingId }
+        synchronized(lock) {
+            state.put("pending_joins", com.monthbird.app.hub.model.PendingJoinRecord.listToJson(nodes))
+            persist()
+        }
+    }
+
+    override suspend fun autoApproveFps(): List<String> {
+        val arr = state.optJSONArray("approval_auto") ?: return emptyList()
+        return (0 until arr.length()).map { arr.optString(it) }
+    }
+
+    override suspend fun addAutoApproveFp(fingerprint: String) {
+        synchronized(lock) {
+            val arr = state.optJSONArray("approval_auto") ?: org.json.JSONArray()
+            arr.put(fingerprint)
+            state.put("approval_auto", arr)
+            persist()
+        }
+    }
+
+    override suspend fun removeAutoApproveFp(fingerprint: String) {
+        synchronized(lock) {
+            val arr = state.optJSONArray("approval_auto") ?: org.json.JSONArray()
+            val out = org.json.JSONArray()
+            for (i in 0 until arr.length()) {
+                if (arr.optString(i) != fingerprint) out.put(arr.optString(i))
+            }
+            state.put("approval_auto", out)
+            persist()
+        }
+    }
+
     override suspend fun calendarGrants(): List<CalendarGrant> =
         CalendarGrant.listFromJson(state.optString("grants", null))
 

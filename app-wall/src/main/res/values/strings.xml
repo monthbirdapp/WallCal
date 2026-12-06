@@ -3,15 +3,16 @@
     <string name="reminder_channel_name">Event reminders</string>
 
     <!-- Onboarding / role -->
-    <string name="which_device">Which device is this?</string>
-    <string name="role_wall_title">Wall calendar</string>
-    <string name="role_wall_body">This tablet stays on the wall and shows the calendar. Other devices can control it over Wi-Fi.</string>
-    <string name="role_control_title">Phone controller</string>
-    <string name="role_control_body">This phone finds wall calendars on the network and controls their settings and subscriptions.</string>
-    <string name="this_device_is">This device is: %1$s</string>
+    <string name="which_device">Whose device is this?</string>
+    <string name="role_wall_title">Shared by everyone</string>
+    <string name="role_wall_body">It holds the family calendar. On a wall, on a desk, in a frame — anyone at home can connect and use it.</string>
+    <string name="role_control_title">Just mine</string>
+    <string name="role_control_body">It belongs to you alone. You still see everything the household shares, and your changes reach it too.</string>
+    <string name="ownership_note">The two are separate. Switching later erases the calendar data on this device.</string>
+    <string name="this_device_is">Current usage: %1$s</string>
     <string name="role_wall">wall calendar</string>
     <string name="role_control">controller</string>
-    <string name="change_role">Change role</string>
+    <string name="change_role">Change usage</string>
 
     <!-- First-run wizard -->
     <string name="wizard_title">Welcome to your wall calendar</string>

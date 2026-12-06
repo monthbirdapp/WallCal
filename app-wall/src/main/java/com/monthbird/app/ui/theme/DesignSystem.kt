@@ -16,6 +16,13 @@ import androidx.compose.ui.unit.dp
  * so a skin swap propagates to every renderer at once.
  */
 
+/**
+ * The brand ground: the launcher badge and the cold-start splash are the same
+ * colour (COLD_START §3.3). A named constant rather than a literal at the call
+ * sites, because this file is the only home of raw colours.
+ */
+val BrandSage = Color(0xFF3E5A4B)
+
 /** Spacing / shape tokens (dp). Screens take values from here, not literals. */
 object Spacing {
     val xs: Dp = 4.dp

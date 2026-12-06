@@ -52,12 +52,25 @@ class MonthbirdApp : Application() {
 
         // Only the wall unit serves the LAN control API. Role is picked at
         // first run and stable afterwards, so a synchronous read is safe here.
-        val (role, language) = runCatching {
+        val (role, onboardingDone, language) = runCatching {
             kotlinx.coroutines.runBlocking {
                 val settings = com.monthbird.app.data.SettingsStore.get(this@MonthbirdApp)
-                settings.roleFlow.first() to settings.languageFlow.first()
+                Triple(
+                    settings.roleFlow.first(),
+                    settings.onboardingDoneFlow.first(),
+                    settings.languageFlow.first(),
+                )
             }
-        }.getOrNull() ?: (null to "")
+        }.getOrNull() ?: Triple(null, false, "")
+
+        // Hand the synchronously-read values to the UI (COLD_START §4): the
+        // first composition already knows what this device is, so the role
+        // picker and the wizard cannot flash before the store answers. null
+        // here means the read itself failed, and the UI falls back to holding
+        // the splash until the flow emits.
+        com.monthbird.app.data.PrestagedState.record(
+            role.orEmpty(), onboardingDone,
+        )
 
         // Per-app language: AppCompat persists it across restarts on API<33,
         // but re-assert here so the first frames after a crash/restart match.
@@ -71,6 +84,11 @@ class MonthbirdApp : Application() {
         com.monthbird.app.data.ReminderScheduler.onAppEvent(this)
     }
 
+    /**
+     * What [onCreate] read before any UI existed. `null` until onCreate runs
+     * or when the read failed — the distinction the ownership three-state
+     * needs: "not read yet" must hold the splash, never show a picker.
+     */
     /**
      * Called when the role is (re-)chosen mid-session: starts the LAN control
      * API if now a wall unit, no-op if already serving or still a controller.
@@ -159,3 +177,4 @@ class MonthbirdApp : Application() {
         const val ROLE_DISPLAY = "display"
     }
 }
+

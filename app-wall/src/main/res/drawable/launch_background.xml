@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sage ground + the splash PNG centred. Same colour as the launcher badge
+     (@color/ic_launcher_background); the PNG sits in drawable-nodpi so the
+     system never rescales it and the Compose splash matches it exactly. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/ic_launcher_background" />
+    <item android:drawable="@drawable/splash_logo" android:gravity="center" />
+</layer-list>

@@ -233,8 +233,7 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 // Storage not read yet. Hold the window background — the same
                 // surface the cold-start splash already drew — and never the
                 // onboarding: a configured device must not look like a fresh
-                // one for the ~4 s the store takes to answer. The brand splash
-                // composition itself lands with the cold-start batch.
+                // one for the seconds the store takes to answer.
             }
             is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Unset -> OnboardingScreen(vm)
             is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Chosen -> when (ownership.role) {
@@ -294,6 +293,31 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                 // picker is the only screen that can repair it.
                 else -> OnboardingScreen(vm)
             }
+        }
+        // Cold-start splash. Always composed on launch — it must replace the
+        // theme's identical static background at the same pixels, or the
+        // takeover would jump (COLD_START §3.4) — and held until ownership is
+        // resolved, so the real screen is already beneath it when it fades.
+        // 300 ms, no minimum show time (§3.6): a fast start must not be
+        // slowed by its own logo.
+        val ownershipReady = vm.ownership.collectAsState().value !=
+            com.monthbird.app.ui.MonthbirdViewModel.Ownership.Loading
+        var splashHeld by rememberSaveable { mutableStateOf(true) }
+        LaunchedEffect(ownershipReady) {
+            if (ownershipReady) {
+                // One beat so the real screen lands a frame beneath the fading
+                // splash; without it the fade would reveal an empty surface.
+                kotlinx.coroutines.delay(100)
+                splashHeld = false
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = splashHeld,
+            exit = androidx.compose.animation.fadeOut(
+                animationSpec = androidx.compose.animation.core.tween(durationMillis = 300),
+            ),
+        ) {
+            com.monthbird.app.ui.BrandSplash()
         }
         detailState.value?.let { occ ->
             com.monthbird.app.ui.EventDetailOverlay(
@@ -359,14 +383,16 @@ private fun OnboardingScreen(vm: MonthbirdViewModel) {
                 body = stringResource(R.string.role_control_body),
                 onClick = { vm.setRole(MonthbirdApp.ROLE_CONTROL) },
             )
-            Spacer(Modifier.height(Spacing.m))
-            // A third role rather than a second app: a mirror is the same wall
-            // with no calendar of its own, and every feature the hub has arrives
-            // through the same protocol, so nothing has to be reimplemented here.
-            RoleCard(
-                title = stringResource(R.string.role_display_title),
-                body = stringResource(R.string.role_display_body),
-                onClick = { vm.setRole(MonthbirdApp.ROLE_DISPLAY) },
+            Spacer(Modifier.height(Spacing.l))
+            // The mirror role exists but is not a first-run card (ONBOARDING §3):
+            // whoever sets up a second panel already has one running and reaches
+            // it from Settings → Device → Current usage. The question here is
+            // only ownership, and a third card would make the choice look like
+            // a configuration step.
+            Text(
+                stringResource(R.string.ownership_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -901,7 +927,7 @@ private fun SettingsScreen(
                 "weather" -> WeatherCard(vm)
                 "device" -> {
                     DeviceSection(vm)
-                    RoleFooter(role) { vm.clearRole() }
+                    RoleFooter(role) { vm.setRole(it) }
                 }
                 "connection" -> {
                     PairingCard()
@@ -935,25 +961,79 @@ private fun RemindersSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun RoleFooter(role: String?, onChangeRole: () -> Unit) {
+private fun RoleFooter(role: String?, onChangeRole: (String) -> Unit) {
+    // Current usage lives in Settings (ONBOARDING §3). The chooser here must
+    // offer the mirror even though the first-run picker does not: a second
+    // panel's owner reaches this row, a first-run user sees ownership only.
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(
+        when (role) {
+            MonthbirdApp.ROLE_WALL -> R.string.role_wall_title
+            MonthbirdApp.ROLE_CONTROL -> R.string.role_control_title
+            else -> R.string.role_display_title
+        },
+    )
     SettingsSection {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                stringResource(
-                    R.string.this_device_is,
-                    stringResource(
-                        if (role == MonthbirdApp.ROLE_WALL) R.string.role_wall
-                        else R.string.role_control
-                    ),
-                ),
+                stringResource(R.string.this_device_is, label),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onChangeRole) {
+            TextButton(onClick = { open = true }) {
                 Text(stringResource(R.string.change_role))
             }
         }
+    }
+    if (open) {
+        var selected by remember(role) { mutableStateOf(role) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(R.string.which_device)) },
+            text = {
+                Column {
+                    listOf(
+                        MonthbirdApp.ROLE_WALL to R.string.role_wall_title,
+                        MonthbirdApp.ROLE_CONTROL to R.string.role_control_title,
+                        MonthbirdApp.ROLE_DISPLAY to R.string.role_display_title,
+                    ).forEach { (id, titleRes) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { selected = id },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = selected == id,
+                                onClick = { selected = id },
+                            )
+                            Text(stringResource(titleRes))
+                        }
+                    }
+                    Spacer(Modifier.height(Spacing.s))
+                    Text(
+                        stringResource(R.string.ownership_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = selected != null,
+                    onClick = {
+                        selected?.let(onChangeRole)
+                        open = false
+                    },
+                ) { Text(stringResource(R.string.done)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { open = false },
+                ) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 

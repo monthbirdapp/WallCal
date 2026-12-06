@@ -3,15 +3,16 @@
     <string name="reminder_channel_name">事件提醒</string>
 
     <!-- Onboarding / role -->
-    <string name="which_device">这台设备是哪种角色？</string>
-    <string name="role_wall_title">挂墙日历</string>
-    <string name="role_wall_body">这台平板挂在墙上显示日历，其他设备可通过 Wi-Fi 控制它。</string>
-    <string name="role_control_title">手机控制端</string>
-    <string name="role_control_body">这台手机可发现网络中的挂墙日历，并控制其设置与订阅。</string>
-    <string name="this_device_is">当前设备角色：%1$s</string>
+    <string name="which_device">这台设备是谁的？</string>
+    <string name="role_wall_title">全家共用</string>
+    <string name="role_wall_body">它会保存家里的日历。挂在墙上、摆在桌上、放进相框里都行，家里人连上来就能看、能改。</string>
+    <string name="role_control_title">只给我自己用</string>
+    <string name="role_control_body">它归你一个人。家里的日历你照样看得到，你改的东西家里那台也会同步。</string>
+    <string name="ownership_note">两种用法互不相通。以后要换，会清空这台设备上的日历数据。</string>
+    <string name="this_device_is">当前用法：%1$s</string>
     <string name="role_wall">挂墙日历</string>
     <string name="role_control">控制端</string>
-    <string name="change_role">切换角色</string>
+    <string name="change_role">更换用法</string>
 
     <!-- First-run wizard -->
     <string name="wizard_title">欢迎使用你的挂墙日历</string>

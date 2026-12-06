@@ -1,3 +1,13 @@
 <resources>
-    <style name="Theme.Monthbird" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <!--
+      windowBackground is the cold-start splash: Sage ground with the brand
+      mark, in place from the first frame the system draws the window (~4 s
+      before Compose on the reference panel). Both day and night use the same
+      image — the splash is the brand, not a skin — and the Compose splash
+      (BrandSplash.kt) draws this identical drawable at the identical centre,
+      so the takeover does not jump.
+    -->
+    <style name="Theme.Monthbird" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+    </style>
 </resources>

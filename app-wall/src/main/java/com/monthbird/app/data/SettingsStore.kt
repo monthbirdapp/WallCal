@@ -907,6 +907,49 @@ class SettingsStore private constructor(private val context: Context) {
     }
 
     /**
+     * Erases this device's calendar data and household wiring, in place.
+     *
+     * This is what makes the onboarding's subtitle true — "switching later
+     * erases the calendar data on this device" — so it ships in the same
+     * release as that sentence (ONBOARDING §6): a promise the code did not
+     * keep was the exact defect this exists to remove.
+     *
+     * Scope: content (subscriptions, local events, messages, the calendar
+     * tree and its grants) and wiring (paired controllers, member profiles,
+     * pairing secret, relay parent, mirror endpoint). Deliberately kept:
+     * this device's identity (`unit_id`, the identity vault — a device does
+     * not stop being the hardware it is), display and locale preferences,
+     * the weather place, crash records, and the onboarding record itself.
+     *
+     * Only DataStore keys live here; the files and databases the keys point
+     * at (the ICS page cache, screensaver photos, tables, checklists) are
+     * cleared by the caller, which is the only place that can reach them.
+     */
+    suspend fun wipeCalendarData() {
+        context.dataStore.edit { prefs ->
+            for (key in listOf(
+                KEY_FEEDS, KEY_SUBSCRIPTIONS, KEY_LOCAL_EVENTS, KEY_MESSAGES,
+                KEY_CALENDARS, KEY_CALENDAR_GRANTS, KEY_SCREENS,
+                KEY_PAIRED_CONTROLLERS, KEY_MEMBER_PROFILES,
+                KEY_PAIRING_SECRET, KEY_PAIRING_SECRET_AT,
+            )) {
+                prefs.remove(key)
+            }
+            // Household wiring stored through the generic catalog path, under
+            // each definition's own key: who this hub follows, who this panel
+            // mirrors, and which table or checklist the view pointed at (the
+            // targets are about to be deleted with the rest).
+            for (id in listOf(
+                "relay_parent", "relay_parent_sign", "relay_parent_seal",
+                "mirror_hub", "mirror_tier", "render_node",
+                "table_id", "checklist_id",
+            )) {
+                prefs.remove(stringPreferencesKey(id))
+            }
+        }
+    }
+
+    /**
      * Stable identity of this wall unit, generated once. Controllers use it to
      * address the unit across transports (LAN, tunnel) instead of relying on
      * an IP that changes with the network.

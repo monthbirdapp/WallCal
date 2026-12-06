@@ -245,7 +245,16 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         .map { r ->
             if (r.isNullOrBlank()) Ownership.Unset else Ownership.Chosen(r)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Ownership.Loading)
+        .stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            // Application.onCreate already read the store synchronously
+            // (COLD_START §4), so the first composition starts at the stored
+            // value instead of guessing "loading". Only a failed read leaves
+            // Loading — and Loading holds the splash, never a picker.
+            com.monthbird.app.data.PrestagedState.current?.let {
+                if (it.role.isBlank()) Ownership.Unset else Ownership.Chosen(it.role)
+            } ?: Ownership.Loading,
+        )
 
     val reminders: StateFlow<Boolean> = settings.remindersFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -257,7 +266,10 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
      * the gate had to guess from the feeds list whether the user had chosen.
      */
     val onboardingDone: StateFlow<Boolean> = settings.onboardingDoneFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+        .stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            com.monthbird.app.data.PrestagedState.current?.onboardingDone ?: false,
+        )
 
     val screensaver: StateFlow<Boolean> = settings.screensaverFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -1677,16 +1689,49 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Choosing — or changing — this device's ownership. The wipe runs first
+     * and unconditionally: the onboarding's subtitle promises "switching
+     * later erases the calendar data on this device", and on a fresh device
+     * the same path simply wipes nothing. One road for both cases, so the
+     * promise cannot hold only on the road somebody tested.
+     */
     fun setRole(role: String) {
         viewModelScope.launch {
+            wipeCalendarData()
             settings.setRole(role)
             val app = getApplication<android.app.Application>() as com.monthbird.app.MonthbirdApp
+            com.monthbird.app.data.ReminderScheduler.reschedule(app)
             app.ensureLanControl(role == com.monthbird.app.MonthbirdApp.ROLE_WALL)
         }
     }
 
     fun clearRole() {
-        viewModelScope.launch { settings.setRole("") }
+        setRole("")
+    }
+
+    /**
+     * Everything the settings keys point at but cannot reach: the downloaded
+     * ICS page cache, the screensaver's copied photos and clips, and the
+     * tables and checklists that live in the hub database rather than the
+     * settings map. Each store is cleared through its own public surface —
+     * deleting a Room file out from under a live DAO would corrupt it.
+     */
+    private suspend fun wipeCalendarData() {
+        val app = getApplication<android.app.Application>()
+        settings.wipeCalendarData()
+        java.io.File(app.filesDir, "ics").deleteRecursively()
+        java.io.File(app.filesDir, "screensaver").deleteRecursively()
+        runCatching {
+            com.monthbird.app.lan.AndroidTableStore.get(app).let { store ->
+                store.tables().forEach { store.delete(it.id) }
+            }
+        }
+        runCatching {
+            com.monthbird.app.lan.AndroidChecklistStore.get(app).let { store ->
+                store.lists().forEach { store.delete(it.id) }
+            }
+        }
     }
 
     /** Week-mode navigation: slide the whole 7-day window. */

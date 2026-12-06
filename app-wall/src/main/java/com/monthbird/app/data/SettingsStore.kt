@@ -117,6 +117,9 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_SHELL_RECENTS = stringPreferencesKey("shell_recents")
         private val KEY_SHELL_PINNED = stringPreferencesKey("shell_pinned")
         private val KEY_SHELL_SEEDED = booleanPreferencesKey("shell_pinned_seeded")
+        private val KEY_SHELL_ACTIONS = stringPreferencesKey("shell_actions")
+        private val KEY_SHELL_ACTIONS_SEEDED =
+            booleanPreferencesKey("shell_actions_seeded")
 
         /** The recents list is a lane, not a history: short and deduped. */
         private const val RECENTS_CAP = 8
@@ -456,9 +459,6 @@ class SettingsStore private constructor(private val context: Context) {
         }
     }
 
-    suspend fun shellPinned(): List<String> =
-        stringListFromJson(context.dataStore.data.first()[KEY_SHELL_PINNED])
-
     /** One-time seeding of the default pinned slots; false before it ran. */
     suspend fun shellPinnedSeeded(): Boolean =
         context.dataStore.data.first()[KEY_SHELL_SEEDED] ?: false
@@ -467,22 +467,72 @@ class SettingsStore private constructor(private val context: Context) {
         context.dataStore.edit { it[KEY_SHELL_SEEDED] = true }
     }
 
+    /**
+     * The three slots are POSITIONS, not a compacting list (产品决定
+     * 2026-12-06): removing a pin leaves its slot empty, later pins never
+     * slide forward. Unfilled slots are stored as "" and render as the
+     * bordered-plus empty slot.
+     */
+    suspend fun shellPinned(): List<String> =
+        stringListFromJson(context.dataStore.data.first()[KEY_SHELL_PINNED])
+
     /** False when the slots are full — the caller refuses, never replaces. */
     suspend fun addShellPinned(id: String): Boolean {
         val pinned = shellPinned()
         if (id in pinned) return true
-        if (pinned.size >= com.monthbird.app.ui.shell.ShellLogic.PINNED_MAX) return false
+        val slots = pinned.toMutableList()
+        while (slots.size < com.monthbird.app.ui.shell.ShellLogic.PINNED_MAX) slots.add("")
+        val at = slots.indexOf("")
+        if (at < 0) return false
+        slots[at] = id
         context.dataStore.edit {
-            it[KEY_SHELL_PINNED] = stringListToJsonSync(pinned + id)
+            it[KEY_SHELL_PINNED] = stringListToJsonSync(slots)
         }
         return true
     }
 
     suspend fun removeShellPinned(id: String) {
         context.dataStore.edit {
-            it[KEY_SHELL_PINNED] = stringListToJsonSync(
-                stringListFromJsonSync(it[KEY_SHELL_PINNED]) - id
-            )
+            val slots = stringListFromJsonSync(it[KEY_SHELL_PINNED]).toMutableList()
+            val at = slots.indexOf(id)
+            if (at >= 0) slots[at] = ""
+            it[KEY_SHELL_PINNED] = stringListToJsonSync(slots)
+        }
+    }
+
+    /**
+     * The status bar's action slots — same positional model as the nav bar's
+     * pinned slots (产品决定 2026-12-06): fixed positions, removing leaves the
+     * slot empty, unfilled slots store "".
+     */
+    suspend fun shellActions(): List<String> =
+        stringListFromJson(context.dataStore.data.first()[KEY_SHELL_ACTIONS])
+
+    suspend fun shellActionsSeeded(): Boolean =
+        context.dataStore.data.first()[KEY_SHELL_ACTIONS_SEEDED] ?: false
+
+    suspend fun markShellActionsSeeded() {
+        context.dataStore.edit { it[KEY_SHELL_ACTIONS_SEEDED] = true }
+    }
+
+    /** False when the slots are full — the caller refuses, never replaces. */
+    suspend fun addShellAction(id: String): Boolean {
+        val slots = shellActions().toMutableList()
+        if (id in slots) return true
+        while (slots.size < com.monthbird.app.ui.shell.ShellLogic.ACTION_MAX) slots.add("")
+        val at = slots.indexOf("")
+        if (at < 0) return false
+        slots[at] = id
+        context.dataStore.edit { it[KEY_SHELL_ACTIONS] = stringListToJsonSync(slots) }
+        return true
+    }
+
+    suspend fun removeShellAction(id: String) {
+        context.dataStore.edit {
+            val slots = stringListFromJsonSync(it[KEY_SHELL_ACTIONS]).toMutableList()
+            val at = slots.indexOf(id)
+            if (at >= 0) slots[at] = ""
+            it[KEY_SHELL_ACTIONS] = stringListToJsonSync(slots)
         }
     }
 

@@ -303,6 +303,9 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     private val _shellPinned = MutableStateFlow<List<String>>(emptyList())
     val shellPinned: StateFlow<List<String>> = _shellPinned.asStateFlow()
 
+    private val _shellActions = MutableStateFlow<List<String>>(emptyList())
+    val shellActions: StateFlow<List<String>> = _shellActions.asStateFlow()
+
     /**
      * Loads both lists; called once when the shell composes. First run seeds
      * the default pinned slots (list / sheet / settings), so a fresh wall's
@@ -319,6 +322,17 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
                 settings.markShellPinnedSeeded()
             }
             _shellPinned.value = runCatching { settings.shellPinned() }.getOrDefault(emptyList())
+            // Status-bar action slots seed once (产品决定 2026-12-06: the
+            // immediate triggers live here, not on the nav bar): screensaver,
+            // sleep and refresh. Briefing stays off until the household adds
+            // it — a panel without a speaker must not seed a dead entry.
+            if (!settings.shellActionsSeeded()) {
+                settings.addShellAction(com.monthbird.app.ui.shell.EntryRegistry.ACTION_SCREENSAVER)
+                settings.addShellAction(com.monthbird.app.ui.shell.EntryRegistry.ACTION_SLEEP)
+                settings.addShellAction(com.monthbird.app.ui.shell.EntryRegistry.ACTION_REFRESH)
+                settings.markShellActionsSeeded()
+            }
+            _shellActions.value = runCatching { settings.shellActions() }.getOrDefault(emptyList())
         }
     }
 
@@ -344,6 +358,22 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settings.removeShellPinned(id)
             _shellPinned.value = settings.shellPinned()
+        }
+    }
+
+    /** Status-bar action slots: same refuse-not-replace contract as pins. */
+    fun addShellAction(id: String, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = settings.addShellAction(id)
+            if (ok) _shellActions.value = settings.shellActions()
+            onResult(ok)
+        }
+    }
+
+    fun removeShellAction(id: String) {
+        viewModelScope.launch {
+            settings.removeShellAction(id)
+            _shellActions.value = settings.shellActions()
         }
     }
 

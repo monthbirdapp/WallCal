@@ -58,6 +58,9 @@ object ShellLogic {
     /** Pinning past the cap is refused, not auto-replaced (§1.3). */
     fun canPin(pinned: List<String>): Boolean = pinned.size < PINNED_MAX
 
+    /** The status bar's action slots hold immediate triggers, at most four. */
+    const val ACTION_MAX = 4
+
     /**
      * What the pinned-slot editor may offer right now: entries already on the
      * bar (pinned, or the current recent-slot occupant) are excluded — the
@@ -67,7 +70,12 @@ object ShellLogic {
      */
     fun pinnable(all: List<Entry>, pinned: List<String>, recents: List<String>): List<Entry> {
         val onBar = pinned.toSet() + setOfNotNull(recentSlot(pinned, recents))
-        return all.filter { it.id !in onBar && it.tier != EntryTier.EXPERIMENTAL }
+        // Immediate-trigger actions never live on the nav bar (产品决定
+        // 2026-12-06): they belong to the status bar's own action slots.
+        return all.filter {
+            it.id !in onBar && it.tier != EntryTier.EXPERIMENTAL &&
+                it.kind != EntryKind.ACTION
+        }
     }
 
     /**

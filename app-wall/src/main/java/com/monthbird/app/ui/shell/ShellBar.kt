@@ -111,7 +111,10 @@ fun ShellBar(
         pinned = pinned,
         recents = recents,
     )
+    // Actions live on the status bar now (产品决定 2026-12-06): the recent
+    // slot skips them so the nav bar stays page-only.
     val recent = recentId?.let { byId[it] }
+        ?.takeIf { it.def.kind != com.monthbird.app.ui.shell.EntryKind.ACTION }
     val emptyLabel = stringResource(R.string.shell_slot_empty)
     val recentEmptyLabel = stringResource(R.string.shell_recent_empty)
 
@@ -151,7 +154,9 @@ fun ShellBar(
                     ShellSlot(
                         icon = WallIcons.Apps,
                         label = stringResource(R.string.shell_apps),
-                        onClick = { onPanelOpenChange(true) },
+                        // Toggle: the bar sits above the scrim (层级), so a
+                        // second tap lands here and must close the panel.
+                        onClick = { onPanelOpenChange(!panelOpen) },
                         onLongClick = { onEditModeChange(true) },
                     )
                     if (recent != null) {
@@ -210,6 +215,12 @@ fun ShellPanels(
     onOpen: (ResolvedEntry) -> Unit,
     onPin: (String) -> Unit,
     onUnpin: (String) -> Unit,
+    // Status-bar action-slot editor (产品决定 2026-12-06: immediate triggers
+    // live on the status bar, whose slots edit with the same language).
+    actionEdit: Boolean = false,
+    onActionEditChange: (Boolean) -> Unit = {},
+    actions: List<String> = emptyList(),
+    onActionAdd: (String) -> Unit = {},
 ) {
     // Refusals are a sentence over the bar for a moment, not a dialog: the
     // fix ("remove one first") is obvious and the wall must not nag.
@@ -225,7 +236,9 @@ fun ShellPanels(
 
     if (panelOpen) {
         AppListPanel(
-            entries = entries,
+            // Immediate-trigger actions are not offered here (产品决定
+            // 2026-12-06): they live on the status bar's action slots.
+            entries = entries.filter { it.def.kind != EntryKind.ACTION },
             recents = recents,
             barHeight = barHeight,
             statusInset = statusInset,
@@ -251,20 +264,41 @@ fun ShellPanels(
         )
         val onBar = pinned + listOfNotNull(recentId)
         AppListPanel(
-            entries = entries.filterNot { it.def.id in onBar },
+            entries = entries.filter {
+                it.def.kind != EntryKind.ACTION && it.def.id !in onBar
+            },
             recents = recents.filterNot { it in onBar },
             barHeight = barHeight,
             statusInset = statusInset,
             editMode = true,
-            full = pinned.size >= ShellLogic.PINNED_MAX,
+            full = pinned.count { it.isNotBlank() } >= ShellLogic.PINNED_MAX,
             onOpen = { entry ->
-                if (entry.def.id in pinned || pinned.size < ShellLogic.PINNED_MAX) {
+                if (entry.def.id in pinned ||
+                    pinned.count { it.isNotBlank() } < ShellLogic.PINNED_MAX) {
                     onPin(entry.def.id)
                 } else {
                     notice = pinFullText
                 }
             },
             onDismiss = { onEditModeChange(false) },
+        )
+    }
+
+    if (actionEdit) {
+        val free = actions.count { it.isNotBlank() } < ShellLogic.ACTION_MAX
+        AppListPanel(
+            entries = entries.filter { it.def.kind == EntryKind.ACTION },
+            recents = emptyList(),
+            barHeight = barHeight,
+            statusInset = statusInset,
+            editMode = true,
+            full = !free,
+            onOpen = { entry ->
+                if (entry.def.id in actions || free) {
+                    onActionAdd(entry.def.id)
+                }
+            },
+            onDismiss = { onActionEditChange(false) },
         )
     }
 

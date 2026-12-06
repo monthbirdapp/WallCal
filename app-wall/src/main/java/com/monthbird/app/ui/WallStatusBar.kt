@@ -1,5 +1,7 @@
 package com.monthbird.app.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -80,6 +82,13 @@ fun WallStatusBar(
     onToggleModeMenu: () -> Unit = {},
     /** Reports the trigger's on-screen position so the menu opens under it. */
     onMenuAnchor: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    // Status-bar action slots (产品决定 2026-12-06): the immediate triggers
+    // (screensaver / sleep / refresh / briefing) live here, positions fixed,
+    // editable by long-press like the nav bar's pinned slots.
+    actions: List<String> = emptyList(),
+    actionEntries: List<com.monthbird.app.ui.shell.ResolvedEntry> = emptyList(),
+    onRunAction: (com.monthbird.app.ui.shell.ResolvedEntry) -> Unit = {},
+    onEditActions: () -> Unit = {},
 ) {
     val prefs by vm.displayPrefs.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
@@ -167,7 +176,7 @@ fun WallStatusBar(
                     )
                 }
                 CurrentUserChip(vm)
-                CurrentUserChip(vm)
+                ActionSlots(actions, actionEntries, onRunAction, onEditActions)
             SettingsButton(onOpenSettings)
             }
             Row(
@@ -270,6 +279,7 @@ fun WallStatusBar(
             }
             // The settings baseline starts at finger-down, not onClick: the
             // press part of the gesture is time the user feels too.
+            ActionSlots(actions, actionEntries, onRunAction, onEditActions)
             SettingsButton(onOpenSettings)
         }
         Hairline()
@@ -669,5 +679,54 @@ private fun CurrentUserChip(vm: MonthbirdViewModel) {
                 }
             },
         )
+    }
+}
+
+
+/**
+ * The status bar's action slots: up to [ShellLogic.ACTION_MAX] fixed
+ * positions. A filled slot runs its action on tap; any slot long-presses
+ * into the action editor. An unfilled slot is a small bordered plus —
+ * the same grammar as the nav bar's empty pinned slots, scaled to the bar.
+ */
+@Composable
+@OptIn(ExperimentalFoundationApi::class)
+private fun ActionSlots(
+    actions: List<String>,
+    actionEntries: List<com.monthbird.app.ui.shell.ResolvedEntry>,
+    onRunAction: (com.monthbird.app.ui.shell.ResolvedEntry) -> Unit,
+    onEditActions: () -> Unit,
+) {
+    val byId = remember(actionEntries) {
+        actionEntries.associateBy { it.def.id }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        for (i in 0 until com.monthbird.app.ui.shell.ShellLogic.ACTION_MAX) {
+            val entry = actions.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { byId[it] }
+            if (entry != null) {
+                Icon(
+                    entry.icon ?: com.monthbird.app.ui.icons.WallIcons.Apps,
+                    contentDescription = entry.title,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .combinedClickable(
+                            onClick = { onRunAction(entry) },
+                            onLongClick = onEditActions,
+                        )
+                        .padding(8.dp),
+                )
+            } else {
+                Icon(
+                    com.monthbird.app.ui.icons.WallIcons.Plus,
+                    contentDescription = stringResource(R.string.shell_slot_empty),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .combinedClickable(onClick = onEditActions, onLongClick = onEditActions)
+                        .padding(12.dp),
+                )
+            }
+        }
     }
 }

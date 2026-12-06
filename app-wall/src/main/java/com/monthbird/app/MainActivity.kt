@@ -696,6 +696,7 @@ private fun WallRoleScreen(
     // strings so the whole list can live in one remember.
     val shellRecents by vm.shellRecents.collectAsState()
     val shellPinned by vm.shellPinned.collectAsState()
+    val shellActions by vm.shellActions.collectAsState()
     val navHeightDp by vm.navHeight.collectAsState()
     LaunchedEffect(Unit) { vm.refreshShell() }
     val tables by vm.tables.collectAsState()
@@ -725,26 +726,45 @@ private fun WallRoleScreen(
     val density = androidx.compose.ui.platform.LocalDensity.current
     var statusInset by remember { mutableStateOf(0.dp) }
     var shellPanelOpen by rememberSaveable { mutableStateOf(false) }
+    var shellActionEdit by rememberSaveable { mutableStateOf(false) }
     var shellEditMode by rememberSaveable { mutableStateOf(false) }
+    fun runAction(entry: com.monthbird.app.ui.shell.ResolvedEntry) {
+        when (entry.def.id) {
+            com.monthbird.app.ui.shell.EntryRegistry.ACTION_SCREENSAVER ->
+                screensaverShowing = true
+            com.monthbird.app.ui.shell.EntryRegistry.ACTION_SLEEP -> sleeping = true
+            com.monthbird.app.ui.shell.EntryRegistry.ACTION_REFRESH -> vm.refresh()
+            com.monthbird.app.ui.shell.EntryRegistry.ACTION_BRIEFING ->
+                shellScope.launch {
+                    com.monthbird.app.data.VoiceBriefingScheduler.speakNow(
+                        context, preview = true,
+                    )
+                }
+        }
+    }
+
     val openEntry: (com.monthbird.app.ui.shell.ResolvedEntry) -> Unit = { entry ->
+        // Toggle (产品决定 2026-12-06): tapping a bar slot whose page is
+        // already open leaves it again. Closing is not "opening", so it does
+        // not record into recents either.
+        val alreadyThere = when {
+            entry.target.startsWith("mode:table") ->
+                screen == "home" && viewMode == com.monthbird.app.hub.lan.ViewMode.TABLE
+            entry.target.startsWith("mode:checklist") ->
+                screen == "home" && viewMode == com.monthbird.app.hub.lan.ViewMode.CHECKLIST
+            else -> screen == entry.target
+        }
+        if (alreadyThere) {
+            vm.setViewMode(com.monthbird.app.hub.lan.ViewMode.MONTH)
+            screen = "home"
+        } else {
         // One record feeds the recent slot and the panel's left column (§5).
         vm.recordShellUse(entry.def.id)
         if (entry.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) {
             // ACTION discipline (§2.1): each one walks an existing path — the
             // screensaver's own trigger, the sleep brightness path, refresh(),
             // the briefing scheduler — nothing button-only.
-            when (entry.def.id) {
-                com.monthbird.app.ui.shell.EntryRegistry.ACTION_SCREENSAVER ->
-                    screensaverShowing = true
-                com.monthbird.app.ui.shell.EntryRegistry.ACTION_SLEEP -> sleeping = true
-                com.monthbird.app.ui.shell.EntryRegistry.ACTION_REFRESH -> vm.refresh()
-                com.monthbird.app.ui.shell.EntryRegistry.ACTION_BRIEFING ->
-                    shellScope.launch {
-                        com.monthbird.app.data.VoiceBriefingScheduler.speakNow(
-                            context, preview = true,
-                        )
-                    }
-            }
+            runAction(entry)
         } else {
             // "mode:<viewMode>[:<id>]" lands on the calendar screen in that
             // mode; the singleton-page rule is untouched — it is still `screen`.
@@ -764,6 +784,7 @@ private fun WallRoleScreen(
                 }
                 else -> screen = target
             }
+        }
         }
     }
 
@@ -832,6 +853,15 @@ private fun WallRoleScreen(
                 modeMenuOpen = modeMenuOpen,
                 onToggleModeMenu = { modeMenuOpen = !modeMenuOpen },
                 onMenuAnchor = { modeMenuAnchor = it },
+                actions = shellActions,
+                actionEntries = shellEntries.filter {
+                    it.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION
+                },
+                onRunAction = {
+                    vm.recordShellUse(it.def.id)
+                    runAction(it)
+                },
+                onEditActions = { shellActionEdit = true },
             )
             }
             // The calendar and the menu share a Box so the menu is a true
@@ -916,12 +946,22 @@ private fun WallRoleScreen(
             onOpen = openEntry,
             onPin = { id -> vm.pinShellEntry(id) },
             onUnpin = { id -> vm.unpinShellEntry(id) },
+            actionEdit = shellActionEdit,
+            onActionEditChange = { shellActionEdit = it },
+            actions = shellActions,
+            onActionAdd = { id -> vm.addShellAction(id) },
         )
         // The bar itself, top layer, back at the bottom of the screen.
+        // Pins that reference an ACTION id (pinned before the move to the
+        // status bar) keep their positional slot but render empty.
+        val barPinned = shellPinned.map { id ->
+            if (shellEntries.firstOrNull { it.def.id == id }?.def
+                ?.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) "" else id
+        }
         com.monthbird.app.ui.shell.ShellBar(
             entries = shellEntries,
             recents = shellRecents,
-            pinned = shellPinned,
+            pinned = barPinned,
             navHeightDp = navHeightDp,
             panelOpen = shellPanelOpen,
             onPanelOpenChange = { shellPanelOpen = it },

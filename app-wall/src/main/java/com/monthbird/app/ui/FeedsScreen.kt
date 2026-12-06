@@ -307,6 +307,7 @@ fun ScreenBehaviourSection(vm: MonthbirdViewModel) {
                     it,
                     stringResource(
                         when (it) {
+                            Skin.CLAY -> R.string.skin_clay
                             Skin.CLASSIC -> R.string.skin_classic
                             Skin.MONO -> R.string.skin_mono
                             Skin.PAPER -> R.string.skin_paper
@@ -314,7 +315,7 @@ fun ScreenBehaviourSection(vm: MonthbirdViewModel) {
                     ),
                 )
             },
-            selected = Skin.entries.firstOrNull { it.name.equals(skin, true) } ?: Skin.CLASSIC,
+            selected = Skin.entries.firstOrNull { it.name.equals(skin, true) } ?: Skin.CLAY,
             onSelect = { vm.setSkin(it.name.lowercase()) },
         )
     }

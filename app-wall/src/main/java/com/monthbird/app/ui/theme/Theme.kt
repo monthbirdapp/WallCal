@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /** Active palette; renderers outside MaterialTheme's tree read it from here. */
-val LocalAppPalette = staticCompositionLocalOf { Skin.CLASSIC.spec.light }
+val LocalAppPalette = staticCompositionLocalOf { Skin.CLAY.spec.light }
 
 /** User font-size multiplier (from Settings → Display); UI reads it for raw sp uses. */
 val LocalFontScale = staticCompositionLocalOf { 1.0f }
@@ -68,7 +68,7 @@ private fun TextStyle.scaled(scale: Float): TextStyle =
 
 @Composable
 fun MonthbirdTheme(
-    skin: Skin = Skin.CLASSIC,
+    skin: Skin = Skin.CLAY,
     darkTheme: Boolean = isSystemInDarkTheme(),
     fontScale: Float = 1.0f,
     uiScale: Float = 1.0f,

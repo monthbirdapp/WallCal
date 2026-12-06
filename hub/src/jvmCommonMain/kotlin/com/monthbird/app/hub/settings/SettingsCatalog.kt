@@ -118,7 +118,7 @@ object SettingsCatalog {
     private val ENUM = Type.ENUM
 
     /** Skins a wall can paint. `paper` is the facsimile skin. */
-    val SKINS = setOf("classic", "mono", "paper")
+    val SKINS = setOf("clay", "classic", "mono", "paper")
     val FONT_SCALES = setOf("0.85", "1.0", "1.15", "1.3")
     val MOTION = setOf("", "speed", "balanced", "comfort")
     val WEEK_START = setOf("", "monday", "sunday")
@@ -169,7 +169,7 @@ object SettingsCatalog {
         Def("render_node", STR, "", attribution = Attribution.HUB, check = { raw ->
             raw.isBlank() || (raw.length <= 253 && raw.none { it.isWhitespace() })
         }),
-        Def("skin", ENUM, "classic", attribution = Attribution.SCREEN, allowed = SKINS),
+        Def("skin", ENUM, "clay", attribution = Attribution.SCREEN, allowed = SKINS),
         Def("reminders", BOOL, "true", attribution = Attribution.HUB),
         // Full-screen alert when a reminder fires. On for a wall: the panel is in
         // a room and nobody is looking at the notification shade, so a shade-only

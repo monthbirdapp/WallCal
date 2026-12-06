@@ -168,7 +168,7 @@ data class DeviceStatus(
  * field.
  */
 data class WallExtras(
-    val skin: String = "classic",
+    val skin: String = "clay",
     val motion: String = "",
     val rotation: String = "auto",
     val sleepEnabled: Boolean = false,

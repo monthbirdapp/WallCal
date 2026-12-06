@@ -220,6 +220,7 @@ private fun ScreenSettingsDialog(
                 WrappingChipRow(
                     options = listOf(
                         ChipOption("", stringResource(R.string.screens_follow_hub)),
+                        ChipOption("clay", stringResource(R.string.skin_clay)),
                         ChipOption("classic", stringResource(R.string.skin_classic)),
                         ChipOption("mono", stringResource(R.string.skin_mono)),
                         ChipOption("paper", stringResource(R.string.skin_paper)),
@@ -264,6 +265,7 @@ internal fun ExtrasSection(st: DeviceStatus, vm: ControlViewModel) {
         SettingLabel(stringResource(R.string.skin))
         SettingChipRow(
             options = listOf(
+                ChipOption("clay", stringResource(R.string.skin_clay)),
                 ChipOption("classic", stringResource(R.string.skin_classic)),
                 ChipOption("mono", stringResource(R.string.skin_mono)),
                 ChipOption("paper", stringResource(R.string.skin_paper)),

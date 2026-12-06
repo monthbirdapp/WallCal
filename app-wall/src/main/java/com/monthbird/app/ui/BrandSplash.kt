@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import com.monthbird.app.R
-import com.monthbird.app.ui.theme.BrandSage
+import com.monthbird.app.ui.theme.BrandCoral
 import com.monthbird.app.ui.theme.LocalMotion
 
 /**
@@ -38,7 +38,7 @@ import com.monthbird.app.ui.theme.LocalMotion
  */
 @Composable
 fun BrandSplash(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(BrandSage)) {
+    Box(modifier.fillMaxSize().background(BrandCoral)) {
         val breath: Float
         if (LocalMotion.current.transitionsEnabled) {
             // 1.00 -> 1.03 -> 1.00 in a 4 s full cycle (spec: 3.5–4.5 s; faster

@@ -741,7 +741,7 @@ class WallPanelView(context: Context) : ViewGroup(context) {
             private val DUMMY = GridPalette(
                 selectedBg = 0, todayBg = 0, onFill = 0,
                 text = 0, accent = 0, muted = 0,
-                dots = emptyList(), paper = -1, outline = 0,
+                dots = emptyList(), paper = -1, outline = 0, dim = 0, todayStroke = 0,
             )
         }    }
 }

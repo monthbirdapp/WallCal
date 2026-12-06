@@ -222,7 +222,7 @@ object WallSnapshot {
         // The default skin is a design token, not wall state, so it exists before
         // the first composition.
         val palette = com.monthbird.app.ui.theme.gridPaletteOf(
-            com.monthbird.app.ui.theme.Skin.CLASSIC.spec.light
+            com.monthbird.app.ui.theme.Skin.CLAY.spec.light
         )
         val weekStart = today.minusDays(
             (today.dayOfWeek.value - prefs.firstDayOfWeek.value + 7) % 7L

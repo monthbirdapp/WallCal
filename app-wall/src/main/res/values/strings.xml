@@ -94,6 +94,7 @@
     <string name="keep_screen_on">Keep screen on</string>
     <string name="brightness">Brightness</string>
     <string name="skin">Skin</string>
+    <string name="skin_clay">Clay</string>
     <string name="skin_classic">Classic</string>
     <string name="skin_mono">Mono</string>
 

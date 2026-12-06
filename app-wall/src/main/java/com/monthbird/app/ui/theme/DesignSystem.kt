@@ -4,9 +4,11 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.monthbird.app.skin.clay.ClayTokens
 
 /**
  * Design tokens — the only place raw colors/sizes live. A skin is one
@@ -21,7 +23,7 @@ import androidx.compose.ui.unit.dp
  * colour (COLD_START §3.3). A named constant rather than a literal at the call
  * sites, because this file is the only home of raw colours.
  */
-val BrandSage = Color(0xFF3E5A4B)
+val BrandCoral = Color(0xFFFF8A4C)
 
 /** Spacing / shape tokens (dp). Screens take values from here, not literals. */
 object Spacing {
@@ -29,10 +31,24 @@ object Spacing {
     val s: Dp = 8.dp
     val m: Dp = 12.dp
     val l: Dp = 16.dp
-    val xl: Dp = 24.dp
-    val xxl: Dp = 28.dp
+    val xl: Dp = 20.dp
+    val xxl: Dp = 24.dp
+    val xxxl: Dp = 32.dp
     val chipRadius: Dp = 16.dp
-    val cardRadius: Dp = 12.dp
+    // 12 read as a sticker on a 533dp panel; 24 is the cream-table thickness
+    // (CLAY_SPEC §2). This touches many screens at once — deliberate, it is
+    // the skin's signature change, kept in its own commit for screenshot diff.
+    val cardRadius: Dp = 24.dp
+    /** Nested block inside a card; 4dp smaller than its parent, always. */
+    val innerCardRadius: Dp = 20.dp
+    /** Content block inside a card (event chip, list row block). */
+    val blockRadius: Dp = 12.dp
+    /** Calendar cell block (26–28dp tall cell + 12 = capsule). */
+    val cellRadius: Dp = 12.dp
+    /** Sheet rising from the bottom edge (appList, picker). */
+    val sheetRadius: Dp = 28.dp
+    /** Full capsule: island, pill chips. */
+    val pillRadius: Dp = 999.dp
 }
 
 /**
@@ -174,6 +190,10 @@ data class PaletteSpec(
     val gridToday: Color,
     val gridOnFill: Color,
     val gridText: Color,
+    /** Out-of-month numerals; CLAY gives it its own value, older skins reuse variant. */
+    val gridTextDim: Color = Color.Unspecified,
+    /** Today block hairline; CLAY light needs it, most surfaces do not. */
+    val gridTodayStroke: Color = Color.Unspecified,
     /** Feed dot colors, index-stable across skins. */
     val feedDots: List<Color>,
     /**
@@ -196,6 +216,7 @@ data class SkinSpec(
 )
 
 enum class Skin(val spec: SkinSpec) {
+    CLAY(Skins.clay),
     CLASSIC(Skins.classic),
     MONO(Skins.mono),
     PAPER(Skins.paper);
@@ -211,7 +232,7 @@ enum class Skin(val spec: SkinSpec) {
     val facsimile: Boolean get() = this == PAPER
 
     companion object {
-        fun from(raw: String?): Skin = entries.firstOrNull { it.name.equals(raw, true) } ?: CLASSIC
+        fun from(raw: String?): Skin = entries.firstOrNull { it.name.equals(raw, true) } ?: CLAY
     }
 }
 
@@ -221,6 +242,43 @@ private object Skins {
     private val feedDots = listOf(
         Color(0xFF9A5B2B), Color(0xFF2B6C9A), Color(0xFF4C9A2B),
         Color(0xFF8A2B9A), Color(0xFF9A2B45), Color(0xFF2B9A8A),
+    )
+
+    /**
+     * CLAY: the cream-table claymorphism skin, shipped as its own package
+     * (:skin-clay). Every raw value lives there; this is the translation into
+     * the app's spec. Feed dots extend the shared six with two hues so the
+     * dots match the clay icon accents (CLAY_SPEC §1.2) — index-stable, the
+     * old six keep their slots.
+     */
+    private fun clay(r: ClayTokens.Roles) = PaletteSpec(
+        background = Color(r.background.toInt()),
+        surface = Color(r.surface.toInt()),
+        surfaceVariant = Color(r.surfaceVariant.toInt()),
+        surfaceContainer = Color(r.surfaceContainer.toInt()),
+        primary = Color(r.primary.toInt()),
+        onPrimary = Color(r.onPrimary.toInt()),
+        primaryContainer = Color(r.primaryContainer.toInt()),
+        secondaryContainer = Color(r.secondaryContainer.toInt()),
+        onSurface = Color(r.onSurface.toInt()),
+        onSurfaceVariant = Color(r.onSurfaceVariant.toInt()),
+        outline = Color(r.outline.toInt()),
+        error = Color(r.error.toInt()),
+        divider = Color(r.divider.toInt()),
+        gridSelected = Color(r.gridSelected.toInt()),
+        gridToday = Color(r.gridToday.toInt()),
+        gridOnFill = Color(r.gridOnFill.toInt()),
+        gridText = Color(r.gridText.toInt()),
+        gridTextDim = Color(r.gridTextDim.toInt()),
+        gridTodayStroke = Color(r.gridTodayStroke.toInt()),
+        feedDots = r.feedDots.map { Color(it.toInt()) },
+    )
+
+    val clay = SkinSpec(
+        id = "clay",
+        label = "Clay",
+        light = clay(ClayTokens.Light),
+        dark = clay(ClayTokens.Dark),
     )
 
     val classic = SkinSpec(
@@ -420,6 +478,10 @@ data class GridPalette(
     val paper: Int,
     /** Hairline for the agenda card outline. */
     val outline: Int,
+    /** Out-of-month numerals (falls back to [muted] when the skin has none). */
+    val dim: Int,
+    /** Today-block hairline; falls back to [todayBg] where none is needed. */
+    val todayStroke: Int,
     /** Printed facsimile: serif numerals and rules between cells. */
     val facsimile: Boolean = false,
 )
@@ -434,5 +496,7 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
     dots = p.feedDots.map { it.toArgb() },
     paper = p.background.toArgb(),
     outline = p.outline.toArgb(),
+    dim = p.gridTextDim.takeOrElse { p.onSurfaceVariant }.toArgb(),
+    todayStroke = p.gridTodayStroke.takeOrElse { p.gridToday }.toArgb(),
     facsimile = p.facsimile,
 )

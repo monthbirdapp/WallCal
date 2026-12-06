@@ -772,7 +772,7 @@ class SettingsStore private constructor(private val context: Context) {
 
     /** Skin id; unknown values fall back to CLASSIC. */
     val skinFlow: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[KEY_SKIN] ?: "classic"
+        prefs[KEY_SKIN] ?: "clay"
     }
 
     /** Device role chosen at first run: "wall" | "control" | null (not chosen). */

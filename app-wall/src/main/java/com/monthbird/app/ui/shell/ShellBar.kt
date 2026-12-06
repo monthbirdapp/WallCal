@@ -100,6 +100,9 @@ fun ShellBar(
     onHome: () -> Unit,
     onPin: (String) -> Unit,
     onUnpin: (String) -> Unit,
+    // Display-only corner slot (产品决定 2026-12-06): today's date and the
+    // weather sit at the bar's right edge. Not a button, never recorded.
+    trailingInfo: String? = null,
     // The wall draws the bar on the top layer as a Box sibling, anchored
     // BottomCenter; the layout slot inside the Column is just a Spacer.
     modifier: Modifier = Modifier,
@@ -147,6 +150,19 @@ fun ShellBar(
                 // pinned slots. The slots keep their positions: an unfilled
                 // one shows a grey bordered plus — in the normal state too
                 // (产品决定), so the household can see there is room.
+                // Corner display slot (产品决定 2026-12-06): date + weather
+                // pinned to the bar's right edge, outside the centre group.
+                trailingInfo?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 16.dp),
+                    )
+                }
                 Row(
                     Modifier.align(Alignment.Center),
                     verticalAlignment = Alignment.CenterVertically,

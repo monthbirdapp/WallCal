@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -697,6 +698,23 @@ private fun WallRoleScreen(
     val shellRecents by vm.shellRecents.collectAsState()
     val shellPinned by vm.shellPinned.collectAsState()
     val shellActions by vm.shellActions.collectAsState()
+    // Bottom-right display slot: date + temperature (产品决定 2026-12-06).
+    val prefsState by vm.displayPrefs.collectAsState()
+    val shellWeather = remember(context) {
+        com.monthbird.app.data.WeatherStore.get(context)
+    }.current.collectAsState().value
+    val shellInfo = remember(shellWeather) {
+        buildList {
+            add(runCatching {
+                java.time.LocalDate.now(prefsState.zone).format(
+                    java.time.format.DateTimeFormatter.ofPattern(
+                        "M月d日 EEE", java.util.Locale.getDefault(),
+                    )
+                )
+            }.getOrNull())
+            shellWeather?.let { add("${it.temperature}°") }
+        }.joinToString("  ")
+    }
     val navHeightDp by vm.navHeight.collectAsState()
     LaunchedEffect(Unit) { vm.refreshShell() }
     val tables by vm.tables.collectAsState()
@@ -711,6 +729,8 @@ private fun WallRoleScreen(
             settingsTitle = context.getString(R.string.entry_settings),
             screensaverTitle = context.getString(R.string.action_screensaver),
             sleepTitle = context.getString(R.string.action_sleep),
+            themeTitle = context.getString(R.string.action_theme),
+            wifiTitle = context.getString(R.string.action_wifi),
             refreshTitle = context.getString(R.string.action_refresh),
             briefingTitle = context.getString(R.string.action_briefing),
             briefingNoSpeaker = context.getString(R.string.action_briefing_no_speaker),
@@ -734,6 +754,12 @@ private fun WallRoleScreen(
                 screensaverShowing = true
             com.monthbird.app.ui.shell.EntryRegistry.ACTION_SLEEP -> sleeping = true
             com.monthbird.app.ui.shell.EntryRegistry.ACTION_REFRESH -> vm.refresh()
+            com.monthbird.app.ui.shell.EntryRegistry.ACTION_THEME -> vm.cycleSkin()
+            com.monthbird.app.ui.shell.EntryRegistry.ACTION_WIFI -> runCatching {
+                context.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS),
+                )
+            }
             com.monthbird.app.ui.shell.EntryRegistry.ACTION_BRIEFING ->
                 shellScope.launch {
                     com.monthbird.app.data.VoiceBriefingScheduler.speakNow(
@@ -758,14 +784,15 @@ private fun WallRoleScreen(
             vm.setViewMode(com.monthbird.app.hub.lan.ViewMode.MONTH)
             screen = "home"
         } else {
-        // One record feeds the recent slot and the panel's left column (§5).
-        vm.recordShellUse(entry.def.id)
         if (entry.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION) {
             // ACTION discipline (§2.1): each one walks an existing path — the
             // screensaver's own trigger, the sleep brightness path, refresh(),
             // the briefing scheduler — nothing button-only.
             runAction(entry)
         } else {
+        // One record feeds the recent slot and the panel's left column (§5).
+        // Actions and quick controls never record (产品决定 2026-12-06).
+        vm.recordShellUse(entry.def.id)
             // "mode:<viewMode>[:<id>]" lands on the calendar screen in that
             // mode; the singleton-page rule is untouched — it is still `screen`.
             val target = entry.target
@@ -792,9 +819,14 @@ private fun WallRoleScreen(
     // Column instead of children of it: an overlay inside the Column measured
     // full-screen and shoved the bar across the panel (found on device).
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    // Immersive glass (产品决定 2026-12-06): every page keeps the bar's
+    // height as its top pad — the glass shows the page background through,
+    // but no page text runs under the bar's own controls.
+    val contentTopPad = statusInset
     androidx.compose.foundation.layout.Column(
         Modifier
             .fillMaxSize()
+            .padding(top = contentTopPad)
             // Classic gesture navigation, in-app: edge swipe = back, bottom
             // swipe up = home. The frame has no system UI, and a third-party
             // app cannot inject system input, so these are the app's own
@@ -844,26 +876,6 @@ private fun WallRoleScreen(
         if (screen == "home") {
             // Kiosk: BACK must not drop the wall out to the launcher.
             androidx.activity.compose.BackHandler { }
-            Box(
-                Modifier.onSizeChanged { statusInset = with(density) { it.height.toDp() } }
-            ) {
-            com.monthbird.app.ui.WallStatusBar(
-                vm,
-                onOpenSettings = { screen = "settings" },
-                modeMenuOpen = modeMenuOpen,
-                onToggleModeMenu = { modeMenuOpen = !modeMenuOpen },
-                onMenuAnchor = { modeMenuAnchor = it },
-                actions = shellActions,
-                actionEntries = shellEntries.filter {
-                    it.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION
-                },
-                onRunAction = {
-                    vm.recordShellUse(it.def.id)
-                    runAction(it)
-                },
-                onEditActions = { shellActionEdit = true },
-            )
-            }
             // The calendar and the menu share a Box so the menu is a true
             // overlay. As a sibling of CalendarScreen in the Column it was a
             // non-weighted child asking for fillMaxSize, which is measured
@@ -951,6 +963,27 @@ private fun WallRoleScreen(
             actions = shellActions,
             onActionAdd = { id -> vm.addShellAction(id) },
         )
+        // Status bar, top layer (层级): drawn after the panels so the scrim
+        // runs below it; the calendar scrolls behind the glass. Its measured
+        // height is the scrim's top inset.
+        com.monthbird.app.ui.WallStatusBar(
+            vm,
+            onOpenSettings = { screen = "settings" },
+            modeMenuOpen = modeMenuOpen,
+            onToggleModeMenu = { modeMenuOpen = !modeMenuOpen },
+            onMenuAnchor = { modeMenuAnchor = it },
+            actions = shellActions,
+            actionEntries = shellEntries.filter {
+                it.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION
+            },
+            // Quick controls do not record into recents (产品决定).
+            onRunAction = { runAction(it) },
+            onEditActions = { shellActionEdit = true },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(2f)
+                .onSizeChanged { statusInset = with(density) { it.height.toDp() } },
+        )
         // The bar itself, top layer, back at the bottom of the screen.
         // Pins that reference an ACTION id (pinned before the move to the
         // status bar) keep their positional slot but render empty.
@@ -969,6 +1002,7 @@ private fun WallRoleScreen(
             onEditModeChange = { shellEditMode = it },
             onOpen = openEntry,
             onHome = { screen = "home" },
+            trailingInfo = shellInfo,
             onPin = { id -> vm.pinShellEntry(id) },
             onUnpin = { id -> vm.unpinShellEntry(id) },
             modifier = Modifier.align(Alignment.BottomCenter),

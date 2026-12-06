@@ -154,7 +154,13 @@ fun WallStatusBar(
     val onPrev = { if (viewMode == ViewMode.MONTH) vm.prevMonth() else vm.prevWeek() }
     val onNext = { if (viewMode == ViewMode.MONTH) vm.nextMonth() else vm.nextWeek() }
 
-    Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+    // Immersive (产品决定 2026-12-06): the bar is a translucent glass layer
+    // the calendar scrolls behind, not a solid strip pushing content down.
+    Box(modifier.fillMaxWidth()) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+    ) {
         if (stacked) {
             // Row one: the clock alone, with the whole width. The date and the
             // time are what a wall calendar is for; they get the space first
@@ -168,13 +174,6 @@ fun WallStatusBar(
                 ClockBlock(now = now, prefs = prefs, compact = compact, fontScale = fontScale)
                 Spacer(Modifier.weight(1f))
                 if (!compact) ConnectivityBadge()
-                IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        contentDescription = stringResource(R.string.refresh_now),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 CurrentUserChip(vm)
                 ActionSlots(actions, actionEntries, onRunAction, onEditActions)
             SettingsButton(onOpenSettings)
@@ -194,6 +193,10 @@ fun WallStatusBar(
             return
         }
 
+        // Three sections (产品决定 2026-12-06): clock + mode controls in the
+        // left half, the island dead-centre on the screen, status + quick
+        // slots in the right half. Equal weights around the island keep the
+        // capsule on the screen's centre line without any overlap.
         Row(
             Modifier
                 .fillMaxWidth()
@@ -203,86 +206,139 @@ fun WallStatusBar(
                     // A short panel cannot pay 8 dp above and below for one row
                     // of chrome. The bar is 100 px of a 480 px screen; halving
                     // that padding buys 40 px back for the calendar.
-                    top = if (short) Spacing.xs else Spacing.s,
-                    bottom = if (short) Spacing.xs else Spacing.s,
+                    top = Spacing.xs,
+                    bottom = Spacing.xs,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Editorial clock block: small muted date over a solid time.
-            ClockBlock(
-                now = now, prefs = prefs, compact = compact,
-                fontScale = fontScale, inline = short,
-                modifier = Modifier.weight(1f),
-            )
-
-            ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu, onMenuAnchor)
-            Spacer(Modifier.width(Spacing.s))
-
-            // A table has no dates: paging a week or a month makes no sense on
-            // content the household typed in, and a title saying "11/29 – 12/5"
-            // above a timetable promises that it does.
-            val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST
-            if (dateMode) {
-                NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
-            }
-            if (!dateMode) {
+            // Left half: clock at the far left, the view controls packed
+            // against the centre line (the island sits right of them).
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ClockBlock(
+                    now = now, prefs = prefs, compact = compact,
+                    fontScale = fontScale, inline = short,
+                )
                 Spacer(Modifier.weight(1f))
-            } else {
-            Text(
-                title,
-                style = if (compact) MaterialTheme.typography.titleSmall
-                else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.widthIn(min = if (compact) 84.dp else 132.dp),
-            )
-            NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
-            }
+                ModeDropdown(vm, viewMode, modeMenuOpen, onToggleModeMenu, onMenuAnchor)
+                Spacer(Modifier.width(Spacing.s))
 
-            // Fixed slot: without a city the bar must not collapse and pull
-            // the mode switch and icons sideways. Not worth the width on a phone.
-            if (!compact) {
-                Spacer(Modifier.width(Spacing.m))
-                Box(Modifier.widthIn(min = 96.dp), contentAlignment = Alignment.CenterStart) {
-                    if (refreshing) {
-                        // First load and manual refreshes both land here; the
-                        // grid keeps its previous content while this shows.
-                        Text(
-                            stringResource(R.string.sync_in_progress),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        WeatherText(
-                            prefs = prefs,
-                            weather = currentWeather,
-                            fontSize = (AppType.DISPLAY * fontScale).sp,
-                        )
-                    }
+                // A table has no dates: paging a week or a month makes no
+                // sense on content the household typed in.
+                val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST
+                if (dateMode) {
+                    NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
+                }
+                Text(
+                    title,
+                    style = if (compact) MaterialTheme.typography.titleSmall
+                    else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.widthIn(min = if (compact) 84.dp else 132.dp),
+                )
+                if (dateMode) {
+                    NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
                 }
             }
 
-            // Connectivity: no system bar, so the wall states it itself.
-            if (!compact) {
-                Spacer(Modifier.width(Spacing.s))
-                ConnectivityBadge()
-            }
+            // Centre: the island, exactly on the screen's centre line.
+            DynamicIsland(
+                now = now,
+                temp = currentWeather?.temperature,
+                compact = compact,
+            )
 
-            IconButton(onClick = { vm.refresh() }, enabled = !refreshing) {
-                Icon(
-                    Icons.Filled.Refresh,
-                    contentDescription = stringResource(R.string.refresh_now),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // Right half: sync/weather state, connectivity, quick-control
+            // slots, settings — all end-aligned.
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Fixed slot: without a city the bar must not collapse and
+                // pull the mode switch and icons sideways.
+                if (!compact) {
+                    Box(Modifier.widthIn(min = 96.dp), contentAlignment = Alignment.CenterStart) {
+                        if (refreshing) {
+                            // First load and manual refreshes both land here;
+                            // the grid keeps its previous content while this
+                            // shows.
+                            Text(
+                                stringResource(R.string.sync_in_progress),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            WeatherText(
+                                prefs = prefs,
+                                weather = currentWeather,
+                                fontSize = (AppType.DISPLAY * fontScale).sp,
+                            )
+                        }
+                    }
+                }
+                if (!compact) {
+                    Spacer(Modifier.width(Spacing.s))
+                    ConnectivityBadge()
+                }
+                // The settings baseline starts at finger-down, not onClick:
+                // the press part of the gesture is time the user feels too.
+                ActionSlots(actions, actionEntries, onRunAction, onEditActions)
+                SettingsButton(onOpenSettings)
             }
-            // The settings baseline starts at finger-down, not onClick: the
-            // press part of the gesture is time the user feels too.
-            ActionSlots(actions, actionEntries, onRunAction, onEditActions)
-            SettingsButton(onOpenSettings)
         }
         Hairline()
+    }
+
+}
+}
+
+/**
+ * The island capsule: a floating pill in the bar's middle. Reminders, sync
+ * states and voice presentation will present through it (产品决定 2026-12-06).
+ */
+@Composable
+private fun DynamicIsland(
+    now: LocalDateTime,
+    temp: Int?,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val time = remember(now) {
+        now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    }
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        shape = RoundedCornerShape(percent = 50),
+        shadowElevation = 4.dp,
+        modifier = modifier.padding(top = 2.dp),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                time,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (!compact) {
+                temp?.let {
+                    Text(
+                        "%d°".format(it),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -320,13 +376,8 @@ private fun ClockBlock(
         return
     }
     Column(modifier) {
-        Text(
-            if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        // The date line moved to the bottom bar's corner slot (产品决定
+        // 2026-12-06: 状态栏高度太高，把年月日星期拿掉); the bar keeps time only.
         Text(
             prefs.timeText(now),
             style = MaterialTheme.typography.headlineSmall,

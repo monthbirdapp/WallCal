@@ -203,6 +203,27 @@ object WallIcons {
     }
 
     /** Table grid: ruled rows and one column line — a timetable. */
+    /** Theme quick control: a painter's palette. */
+    val Palette: ImageVector = icon("palette") {
+        // Round palette with a thumb hole and three paint dots.
+        moveTo(12f, 3f)
+        curveTo(7f, 3f, 3f, 7f, 3f, 12f)
+        curveTo(3f, 17f, 7f, 21f, 12f, 21f)
+        curveTo(13.2f, 21f, 14f, 20.2f, 14f, 19f)
+        curveTo(14f, 18.4f, 13.8f, 18f, 13.5f, 17.6f)
+        curveTo(13.2f, 17.2f, 13f, 16.8f, 13f, 16.2f)
+        curveTo(13f, 15f, 14f, 14f, 15.2f, 14f)
+        lineTo(17f, 14f)
+        curveTo(19.2f, 14f, 21f, 12.2f, 21f, 10f)
+        curveTo(21f, 6.1f, 16.9f, 3f, 12f, 3f)
+        moveTo(6.5f, 12f)
+        circle(6.5f, 12f, 1.4f)
+        moveTo(9.5f, 7.5f)
+        circle(9.5f, 7.5f, 1.4f)
+        moveTo(14.5f, 7.5f)
+        circle(14.5f, 7.5f, 1.4f)
+    }
+
     val TableGrid: ImageVector = icon("table-grid") {
         moveTo(3.5f, 5.5f); lineTo(20.5f, 5.5f)
         moveTo(3.5f, 12f); lineTo(20.5f, 12f)

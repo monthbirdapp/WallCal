@@ -26,6 +26,8 @@ object EntryRegistry {
 
     const val ACTION_SCREENSAVER = "action.screensaver"
     const val ACTION_SLEEP = "action.sleep"
+    const val ACTION_THEME = "action.theme"
+    const val ACTION_WIFI = "action.wifi"
     const val ACTION_REFRESH = "action.refresh"
     const val ACTION_BRIEFING = "action.briefing"
 
@@ -53,6 +55,8 @@ object EntryRegistry {
         settingsTitle: String,
         screensaverTitle: String,
         sleepTitle: String,
+        themeTitle: String,
+        wifiTitle: String,
         refreshTitle: String,
         briefingTitle: String,
         briefingNoSpeaker: String,
@@ -144,6 +148,22 @@ object EntryRegistry {
                 Entry(ACTION_SLEEP, EntryKind.ACTION, EntryTier.ADVANCED, feature = "sleep"),
                 title = sleepTitle,
                 icon = WallIcons.Close,
+            )
+        )
+        add(
+            ResolvedEntry(
+                // Quick controls live only on the status bar's slots (产品决定
+                // 2026-12-06): cycling the skin and opening the network panel.
+                Entry(ACTION_THEME, EntryKind.ACTION, EntryTier.ADVANCED, feature = "skins"),
+                title = themeTitle,
+                icon = WallIcons.Palette,
+            )
+        )
+        add(
+            ResolvedEntry(
+                Entry(ACTION_WIFI, EntryKind.ACTION, EntryTier.ADVANCED, feature = "wizard"),
+                title = wifiTitle,
+                icon = WallIcons.Wifi,
             )
         )
         add(

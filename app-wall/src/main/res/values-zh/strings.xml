@@ -842,6 +842,8 @@ NanoHTTPD - BSD 3-Clause
     <string name="entry_weather">天气</string>
     <string name="entry_settings">设置</string>
     <string name="action_screensaver">立即屏保</string>
+    <string name="action_theme">切换主题</string>
+    <string name="action_wifi">Wi-Fi</string>
     <string name="action_sleep">立即睡眠</string>
     <string name="action_refresh">全部刷新</string>
     <string name="action_briefing">立即播报</string>

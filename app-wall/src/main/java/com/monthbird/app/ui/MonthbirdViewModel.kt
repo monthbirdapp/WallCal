@@ -1823,6 +1823,18 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setMotionMode(id) }
     }
 
+    /**
+     * Quick-control action: cycle CLASSIC -> MONO -> PAPER -> CLASSIC. Pure
+     * string handling — the Skin enum belongs to the UI layer.
+     */
+    fun cycleSkin() {
+        val order = listOf("CLASSIC", "MONO", "PAPER")
+        val cur = order.indexOfFirst { it.equals(skin.value, true) }.let {
+            if (it < 0) 0 else it
+        }
+        setSkin(order[(cur + 1) % order.size])
+    }
+
     fun setSkin(id: String) {
         viewModelScope.launch { settings.setSkin(id) }
     }

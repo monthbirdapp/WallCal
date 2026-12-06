@@ -172,20 +172,23 @@ fun ShellBar(
                             tint = Color.Unspecified,
                             modifier = Modifier.size(42.dp),
                         )
+                        // The badge is clay art too (untinted — the PNG is
+                        // the colour). board wears the applist art: 组件模式
+                        // 的语义就是"可分出多个组件".
                         Icon(
                             painterResource(
                                 when (homeMode) {
-                                    "week" -> drawable.linear_view_list
-                                    "timeline" -> drawable.linear_view_timeline
-                                    "board" -> drawable.linear_app_table
-                                    else -> drawable.linear_view_month
+                                    "week" -> drawable.entry_week_list
+                                    "timeline" -> drawable.entry_week_timeline
+                                    "board" -> drawable.entry_applist
+                                    else -> drawable.entry_month
                                 }
                             ),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = Color.Unspecified,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(15.dp),
+                                .size(20.dp),
                         )
                     }
                 }
@@ -378,10 +381,11 @@ fun ShellPanels(
             ) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     val options = listOf(
-                        Triple("month", drawable.linear_view_month, R.string.entry_month),
-                        Triple("week", drawable.linear_view_list, R.string.entry_week),
-                        Triple("timeline", drawable.linear_view_timeline, R.string.entry_timeline),
-                        Triple("board", drawable.linear_app_table, R.string.entry_board),
+                        Triple("month", drawable.entry_month, R.string.entry_month),
+                        Triple("week", drawable.entry_week_list, R.string.entry_week),
+                        Triple("timeline", drawable.entry_week_timeline, R.string.entry_timeline),
+                        // 组件模式 wears the applist art: 分出多个组件.
+                        Triple("board", drawable.entry_applist, R.string.entry_board),
                     )
                     // The current selection is highlighted (产品决定): both
                     // glyph and label take the primary colour.
@@ -400,8 +404,8 @@ fun ShellPanels(
                             Icon(
                                 painterResource(icon),
                                 contentDescription = null,
-                                tint = tint,
-                                modifier = Modifier.size(22.dp),
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(26.dp),
                             )
                             Text(
                                 stringResource(label),

@@ -26,18 +26,40 @@ object MonthGridLayout {
     const val COLS = 7
 
     /**
-     * The grid always reserves six row heights. A five-row month therefore
-     * gets 12% taller cells rather than a jump in glyph size when the month
-     * changes — the wall must not reflow between months.
+     * DESIGN v1.1 (MONTH_VIEW_DESIGN.md §2–3): a month renders in exactly two
+     * forms — five rows or six. A six-row month fills the height at height/6;
+     * a five-row month fills it at height/5. Nothing between, no growth cap:
+     * on the 1080p reference frame that is the 156.8 / 130.7 px pair the
+     * design fixes.
      */
     const val ROWS_TOTAL = 6
 
-    /** A five-row month grows at most this much over the six-row pitch. */
-    const val MAX_ROW_GROWTH = 1.12f
+    /** Months shorter than this render in the five-row form. */
+    const val MIN_SIZED_ROWS = 5
 
-    /** Day-number size relative to cell height. */
-    const val DAY_TEXT_OF_HEIGHT = 0.24f
-    /** Day-number size relative to cell width. */
+    /**
+     * The design canvas this geometry is specified on. Every design-px value
+     * below scales by [measure]'s canvas width over this, so another panel
+     * gets the same picture proportionally (§9.1: scale, never reflow).
+     */
+    const val DESIGN_WIDTH = 1920f
+
+    /** Day-number glyph in design px (§4: 30sp, weight 600). */
+    const val DAY_TEXT_DESIGN_PX = 30f
+    /** Centre of the day numeral from the cell top, design px (§4: 11+22). */
+    const val DAY_CENTRE_DESIGN_PX = 33f
+    /** Today/selected disc diameter in design px (§4: 43 = 30 x 1.44). */
+    const val DISC_DESIGN_PX = 43f
+
+    /** Event chip height / vertical gap / first-chip top, design px (§5). */
+    const val CHIP_HEIGHT_DESIGN_PX = 26f
+    const val CHIP_GAP_DESIGN_PX = 4f
+    const val CHIP_TOP_DESIGN_PX = 52f
+    /** Chip title glyph in design px (§5: 16sp; the time prefix is 13sp). */
+    const val CHIP_TEXT_DESIGN_PX = 16f
+    const val CHIP_TIME_DESIGN_PX = 13f
+
+    /** Day-number size relative to cell width (narrow-cell ceiling). */
     const val DAY_TEXT_OF_WIDTH = 0.30f
     /**
      * Floor in dp, applied after the density and font multipliers.
@@ -97,10 +119,30 @@ object MonthGridLayout {
         val todayRingRadius: Float,
         /** Radius of a feed-colour dot. */
         val dotRadius: Float,
+        /** Event chip height in px (design 26 x scale, floor-fit). */
+        val chipH: Float,
+        /** Vertical gap between chips, px. */
+        val chipGap: Float,
+        /** Top of the first chip from the cell top, px. */
+        val chipTop: Float,
+        /** Chip title glyph size in px; the time prefix is [chipTimePx]. */
+        val chipTextPx: Float,
+        /** Chip time-prefix glyph size in px. */
+        val chipTimePx: Float,
     ) {
 
         /** Top of [row] in view coordinates. */
         fun rowTop(row: Int): Float = gridTop + row * cellH
+
+        /**
+         * How many event chips fit under the day number in this cell
+         * (§3: 3 chips on the 5-row form, 2 on the 6-row). Overflow goes to
+         * the "+N" corner badge, which spends no row height.
+         */
+        fun chipCapacity(): Int {
+            val room = cellH - chipTop + chipGap
+            return (room / (chipH + chipGap)).toInt().coerceIn(0, MAX_LINES)
+        }
 
         /** Cell rect for a day, or null for a leading/trailing blank. */
         fun cellFor(day: Int, leadingBlanks: Int, daysInMonth: Int): Cell? {
@@ -157,35 +199,53 @@ object MonthGridLayout {
 
         val width = widthPx.toFloat()
         val height = heightPx.toFloat()
-        val pitch = height / ROWS_TOTAL
-        // A cell may be at most 12% taller than the six-row pitch, so a short
-        // month gets comfortable cells but never a different type size.
-        val cellH = min(height / usedRows, pitch * MAX_ROW_GROWTH)
+        // DESIGN §2–3: the grid fills its height in exactly two forms. A
+        // four-row February renders in the five-row form (centred), so no
+        // month ever invents a third type size.
+        val sizedRows = usedRows.coerceAtLeast(MIN_SIZED_ROWS)
+        val cellH = height / sizedRows
         val cellW = width / COLS
         val contentH = usedRows * cellH
-        // Centre a five-row month so the leftover reads as margin rather than
-        // as a missing week.
-        val gridTop = if (usedRows < ROWS_TOTAL) (height - contentH) / 2f else 0f
+        // Only the shrunken-in five-row form has leftover: centre it so the
+        // gap reads as margin rather than as a missing week.
+        val gridTop = if (sizedRows > usedRows) (height - contentH) / 2f else 0f
 
+        // Design-px scale: the whole picture scales with panel width (§9.1).
+        val designScale = width / DESIGN_WIDTH
         val density = densityPx * uiScale
-        // Size in density-independent pixels, not as a screen fraction: a
-        // 1920x1080 TV must not shrink the day number to 13sp.
-        //
-        // The cell-derived sizes are computed first and the dp floor is applied
-        // *inside* a ceiling taken from the cell, then the width ceiling closes
-        // over it. Order matters: applying the floor last is what let an 18 dp
-        // numeral overflow a 16 dp row on a small landscape panel, and the two
-        // cores of this bug were the floor and the missing cell ceiling.
-        val roomy = min(cellH * DAY_TEXT_OF_HEIGHT, cellW * DAY_TEXT_OF_WIDTH)
+        val textScale = fontScale
+        // The glyph wants to be the design's 30 px per scale; the dp floor is
+        // still a *preference* clamped inside the cell ceilings — a floor that
+        // beat the ceiling is exactly how numerals overlapped on the LX04.
+        // uiScale rides along: the display-size picker is a density change.
+        val roomy = DAY_TEXT_DESIGN_PX * designScale * textScale * uiScale
         val dayText = roomy
-            .coerceAtLeast(DAY_TEXT_MIN_DP * density * fontScale)
+            .coerceAtLeast(min(DAY_TEXT_MIN_DP * density * textScale, roomy))
             .coerceAtMost(cellH * DAY_TEXT_MAX_OF_CELL)
             .coerceAtMost(cellW * DAY_TEXT_MAX_OF_WIDTH)
-        // Lines may not exceed what the cell can hold either: an 11 dp line on a
-        // 16 dp cell pushes the second one out of the row.
+        // Dot-mode / legacy line size stays derived from the day number.
         val lineText = (dayText * LINE_TEXT_OF_DAY)
-            .coerceAtLeast(LINE_TEXT_MIN_DP * density * fontScale)
+            .coerceAtLeast(LINE_TEXT_MIN_DP * density * textScale)
             .coerceAtMost(cellH * 0.32f)
+        // Event chips (§5): fixed design heights scaled, floored so the glyph
+        // still fits the chip on tiny panels.
+        val chipText = (CHIP_TEXT_DESIGN_PX * designScale * textScale * uiScale)
+            .coerceAtLeast(min(LINE_TEXT_MIN_DP * density * textScale * uiScale, CHIP_TEXT_DESIGN_PX * designScale * textScale * uiScale))
+            .coerceAtMost(cellH * 0.32f)
+        val chipTime = chipText * (CHIP_TIME_DESIGN_PX / CHIP_TEXT_DESIGN_PX)
+        val chipH = (CHIP_HEIGHT_DESIGN_PX * designScale)
+            .coerceAtLeast(chipText * 1.3f)
+        val chipGap = CHIP_GAP_DESIGN_PX * designScale
+        val chipTop = (CHIP_TOP_DESIGN_PX * designScale)
+            .coerceAtMost(cellH - chipH - chipGap)
+            .coerceAtLeast(dayText * 1.1f)
+
+        // The numeral's centre from the cell top: design 33 px, but never so
+        // low that its glyph collides with the first chip (centre + half the
+        // glyph must clear chipTop minus a small breath).
+        val numberCentre = (DAY_CENTRE_DESIGN_PX * designScale * textScale * uiScale)
+            .coerceAtMost(chipTop - dayText * 0.55f)
+            .coerceAtLeast(cellH * 0.10f + dayText * 0.5f)
 
         return Metrics(
             cellW = cellW,
@@ -194,38 +254,33 @@ object MonthGridLayout {
             usedRows = usedRows,
             dayTextPx = dayText,
             lineTextPx = lineText,
-            // The number sits near the top of the cell so event lines stack
-            // underneath; a bare centred number leaves the grid empty.
-            dayBaselineOffset = cellH * 0.10f + dayText * 0.5f,
-            // The highlight discs are derived from the *rendered* glyph and
-            // then bounded by the cell: a 0.95x disc around an 18 dp numeral is
-            // 17 dp of radius in a 16 dp row, which paints over the row above.
-            selectedRadius = min(dayText * 0.95f, cellH * 0.42f),
-            todayRingRadius = min(dayText * 0.88f, cellH * 0.40f),
+            // Callers draw the numeral from this offset plus the usual
+            // +textSize/3 baseline correction.
+            dayBaselineOffset = numberCentre,
+            // The discs are the design's 43 px diameter, bounded by the cell:
+            // on a short row a full-diameter disc paints over the neighbour.
+            selectedRadius = min(DISC_DESIGN_PX * 0.5f * designScale * textScale * uiScale, cellH * 0.42f),
+            todayRingRadius = min(DISC_DESIGN_PX * 0.5f * designScale * textScale * uiScale, cellH * 0.40f),
             dotRadius = (dayText * 0.075f).coerceAtLeast(2.4f),
+            chipH = chipH,
+            chipGap = chipGap,
+            chipTop = chipTop,
+            chipTextPx = chipText,
+            chipTimePx = chipTime,
         )
     }
 
     /**
      * How many event lines fit under a day number in [row].
      *
-     * Zero is a valid answer on a short cell: the caller then draws a dot row
-     * instead of titles. The cap keeps a cell from becoming a paragraph.
+     * DESIGN §3: chips are fixed-height (26 px at design scale), so capacity
+     * comes from the chip geometry, not from a text-size multiple. Zero is a
+     * valid answer on a short cell: the caller then draws a dot row instead.
      *
      * [row] is accepted but does not affect the result: every row has the same
      * height, so the room below a day number is the same in all of them. It is
      * kept in the signature because callers naturally have a row at hand, and
      * because a future layout with variable rows would need it.
      */
-    fun linesThatFit(metrics: Metrics, row: Int): Int {
-        // Measured from the cell's own top, not the view's: mixing the two
-        // would make a vertically centred short month report different room
-        // than a full one, which is exactly the kind of drift this class
-        // exists to prevent.
-        val firstBaselineInCell = metrics.dayBaselineOffset +
-            metrics.dayTextPx * 0.62f + metrics.lineTextPx * LINE_SPACING
-        val room = metrics.cellH - metrics.lineTextPx * 0.4f - firstBaselineInCell
-        val fit = 1 + (room / (metrics.lineTextPx * LINE_SPACING)).toInt()
-        return fit.coerceIn(0, MAX_LINES)
-    }
+    fun linesThatFit(metrics: Metrics, row: Int): Int = metrics.chipCapacity()
 }

@@ -58,51 +58,68 @@ class MonthGridLayoutTest {
     }
 
     @Test
-    fun `a five-row month is centred and grows within the cap`() {
-        // 28 days starting on Sunday needs exactly four rows; use five.
+    fun `a five-row month fills the height in the five-row form`() {
+        // DESIGN §2: exactly two forms. A five-row month takes height/5.
         val m = frame(leadingBlanks = 0, daysInMonth = 30)!!
         assertEquals(5, m.usedRows)
-
-        val pitch = 800f / MonthGridLayout.ROWS_TOTAL
-        val plain = 800f / 5f
-        // Growth is capped at 12% over the six-row pitch.
-        assertEquals(pitch * MonthGridLayout.MAX_ROW_GROWTH, m.cellH, 0.001f)
-        assertTrue(m.cellH < plain, "cap must keep the cell below an uncapped 1/5")
-
-        // The block is vertically centred so the leftover reads as margin.
-        val contentH = m.usedRows * m.cellH
-        assertEquals((800f - contentH) / 2f, m.gridTop, 0.001f)
-        assertEquals(800f, m.gridTop + contentH + m.gridTop, 0.001f)
+        assertEquals(800f / 5f, m.cellH, 0.001f)
+        assertEquals(0f, m.gridTop)
     }
 
     @Test
-    fun `a four-row month does not grow past the cap`() {
-        // February 2026 starts on a Sunday: exactly four rows.
+    fun `a four-row month renders in the five-row form centred`() {
+        // February 2026 starts on a Sunday: exactly four rows. DESIGN §3
+        // allows no third form, so it renders as five-row cells, centred.
         val m = frame(leadingBlanks = 0, daysInMonth = 28)!!
         assertEquals(4, m.usedRows)
-        val pitch = 800f / MonthGridLayout.ROWS_TOTAL
-        assertEquals(pitch * MonthGridLayout.MAX_ROW_GROWTH, m.cellH, 0.001f)
+        assertEquals(800f / MonthGridLayout.MIN_SIZED_ROWS, m.cellH, 0.001f)
+        val contentH = m.usedRows * m.cellH
+        assertEquals((800f - contentH) / 2f, m.gridTop, 0.001f)
     }
 
     @Test
-    fun `day text obeys its floor ceiling and proportions`() {
+    fun `the 1080p reference frame hits the design values`() {
+        // MONTH_VIEW_DESIGN §2–3: grid 784 px tall → 156.8 / 130.7 rows and
+        // chip capacities 3 / 2. 1:1 on the design canvas (scale = 1).
+        val five = MonthGridLayout.measure(
+            widthPx = 1920, heightPx = 784, leadingBlanks = 0, daysInMonth = 30,
+            densityPx = 2f, uiScale = 1f, fontScale = 1f,
+        )!!
+        assertEquals(156.8f, five.cellH, 0.01f)
+        assertEquals(0f, five.gridTop)
+        assertEquals(3, five.chipCapacity())
+        assertEquals(30f, five.dayTextPx, 0.01f)
+        assertEquals(33f, five.dayBaselineOffset, 0.01f)
+        assertEquals(21.5f, five.selectedRadius, 0.01f)
+        assertEquals(26f, five.chipH, 0.01f)
+
+        val six = MonthGridLayout.measure(
+            widthPx = 1920, heightPx = 784, leadingBlanks = 5, daysInMonth = 31,
+            densityPx = 2f, uiScale = 1f, fontScale = 1f,
+        )!!
+        assertEquals(784f / 6f, six.cellH, 0.01f)
+        assertEquals(2, six.chipCapacity())
+    }
+
+    @Test
+    fun `day text is the design glyph scaled by panel width`() {
         val m = frame()!!
-        val density = 2f
-        assertTrue(
-            m.dayTextPx >= MonthGridLayout.DAY_TEXT_MIN_DP * density,
-            "the 18dp floor protects a 1080p TV from 13sp type",
-        )
+        // 1280/1920 x 30 = 20 px; the dp floor is a preference now, capped
+        // inside the cell ceilings as before.
+        assertEquals(1280f / MonthGridLayout.DESIGN_WIDTH * MonthGridLayout.DAY_TEXT_DESIGN_PX, m.dayTextPx, 0.01f)
         assertTrue(m.dayTextPx <= m.cellW * MonthGridLayout.DAY_TEXT_MAX_OF_WIDTH)
     }
 
     @Test
-    fun `day text has a floor on a tiny panel`() {
-        // A 320x240 panel would otherwise compute a 10px day number.
+    fun `day text shrinks with the panel but never overlaps its row`() {
+        // A 320x240 panel: the design-scaled glyph is tiny, but the cell
+        // ceilings still bound it.
         val m = frame(widthPx = 320, heightPx = 240, densityPx = 1f)!!
         assertTrue(
-            m.dayTextPx >= MonthGridLayout.DAY_TEXT_MIN_DP,
-            "expected at least the dp floor, got ${m.dayTextPx}",
+            m.dayTextPx <= m.cellH * MonthGridLayout.DAY_TEXT_MAX_OF_CELL + 0.01f,
+            "dayTextPx=${m.dayTextPx} must fit cellH=${m.cellH}",
         )
+        assertTrue(m.dayTextPx > 0f)
     }
 
     @Test
@@ -258,13 +275,13 @@ class MonthGridLayoutTest {
     }
 
     @Test
-    fun `a normal panel still gets the dp floor`() {
-        // The clamp must not shrink a panel that has room: the floor is what
-        // keeps a 1920x1080 TV from rendering 13 sp numerals.
+    fun `a normal panel still gets a legible glyph`() {
+        // The clamp must not collapse a panel that has room: the design glyph
+        // scales with width, so a 1280x600 frame reads 20 px, not 13 sp.
         val m = frame(widthPx = 1280, heightPx = 600, densityPx = 2f)!!
         assertTrue(
-            m.dayTextPx >= MonthGridLayout.DAY_TEXT_MIN_DP * 2f - 0.01f,
-            "dayTextPx=${m.dayTextPx} should be at least the 18 dp floor",
+            m.dayTextPx >= MonthGridLayout.DAY_TEXT_DESIGN_PX * 1280f / MonthGridLayout.DESIGN_WIDTH - 0.01f,
+            "dayTextPx=${m.dayTextPx} should be at least the design-scaled glyph",
         )
     }
 }

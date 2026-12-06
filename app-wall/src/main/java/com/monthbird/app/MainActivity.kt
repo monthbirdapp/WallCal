@@ -1099,6 +1099,7 @@ private fun SettingsScreen(
     val title = when (page) {
         null -> stringResource(R.string.settings_title)
         "calendar" -> stringResource(R.string.feeds_title)
+        "members" -> stringResource(R.string.members_title)
         "display" -> stringResource(R.string.display_language)
         "screensaver" -> stringResource(R.string.screensaver_title)
         "voice" -> stringResource(R.string.voice_title)
@@ -1198,6 +1199,7 @@ private fun SettingsBody(
     when (page) {
                 null -> {}
                 "calendar" -> FeedsScreen(vm)
+                "members" -> com.monthbird.app.ui.MembersCard(vm)
                 "display" -> {
                     DisplaySettings(vm)
                     RemindersSwitch(reminders) { vm.setReminders(it) }
@@ -1350,6 +1352,11 @@ private fun SettingsIndex(
             stringResource(R.string.settings_calendar_summary),
         ),
         com.monthbird.app.ui.SettingsIndexView.Row(
+            "members",
+            stringResource(R.string.members_title),
+            stringResource(R.string.settings_members_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
             "voice",
             stringResource(R.string.voice_title),
             stringResource(R.string.settings_voice_summary),
@@ -1440,7 +1447,7 @@ private fun SettingsIndex(
                     rows = rows,
                     groups = groupTitles.mapIndexed { g, t ->
                         com.monthbird.app.ui.SettingsIndexView.Group(
-                            t, intArrayOf(0, 5, 8)[g],
+                            t, intArrayOf(0, 6, 9)[g],
                         )
                     },
                     cardColor = cardColor,

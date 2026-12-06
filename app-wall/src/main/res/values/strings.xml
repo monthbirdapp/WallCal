@@ -269,6 +269,22 @@
     <string name="settings_group_screen">This screen</string>
     <string name="settings_group_device">This device</string>
     <string name="settings_pick_section">Pick a section on the left</string>
+    <string name="members_title">Household members</string>
+    <string name="settings_members_summary">Who lives here, their devices and calendars</string>
+    <string name="members_add">Add member</string>
+    <string name="members_empty">No members yet. Add one, then pair their phone.</string>
+    <string name="members_admin">Admin</string>
+    <string name="members_no_devices">No devices</string>
+    <string name="members_no_calendars">No calendars</string>
+    <string name="members_devices">Devices</string>
+    <string name="members_calendars">Calendars</string>
+    <string name="members_none">None</string>
+    <string name="members_bind_hint">Calendars bind by device: set the subscription owner on the calendar page.</string>
+    <string name="members_remove">Remove</string>
+    <string name="members_remove_title">Remove %s?</string>
+    <string name="members_remove_body">Their devices lose pairing access and their calendars lose an owner. Events they wrote stay on the wall.</string>
+    <string name="members_name">Name</string>
+    <string name="members_pin_hint">Panel PIN (optional)</string>
     <string name="settings_title">Settings</string>
     <string name="message_board_empty">Notes from phone controllers appear here and on the screensaver.</string>
     <string name="capability_title">What this device can do</string>
@@ -867,4 +883,12 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="current_user_switch">Who is using the wall?</string>
     <string name="current_user_is">current</string>
     <string name="shell_edit_pin_cd">Pin to an empty slot</string>
+    <plurals name="members_device_count">
+        <item quantity="one">1 device</item>
+        <item quantity="other">2 devices</item>
+    </plurals>
+    <plurals name="members_calendar_count">
+        <item quantity="one">1 calendar</item>
+        <item quantity="other">2 calendars</item>
+    </plurals>
 </resources>

@@ -422,6 +422,40 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     val users: StateFlow<List<com.monthbird.app.hub.model.UserNode>> = settings.usersFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The calendar tree, for the members page's per-user binding view. */
+    val calendarNodes: StateFlow<List<com.monthbird.app.hub.model.CalendarNode>> =
+        settings.calendarsFlow
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * Creates a household member with no devices: they exist before their
+     * phone pairs (SERVICE_MODEL 4.1); the phone joins this user later.
+     */
+    fun createUser(name: String, colorIndex: Int, pin: String) {
+        viewModelScope.launch {
+            runCatching {
+                settings.upsertUser(
+                    com.monthbird.app.hub.model.UserNode(
+                        id = "u" + java.lang.Long.toHexString(System.currentTimeMillis()),
+                        name = name.trim().take(com.monthbird.app.hub.model.UserNode.MAX_NAME)
+                            .ifEmpty { "Member" },
+                        colorIndex = colorIndex.mod(com.monthbird.app.hub.model.UserNode.COLOR_COUNT),
+                        isAdmin = false,
+                        pinBlob = pinBlobFor(pin),
+                        createdAt = System.currentTimeMillis(),
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
+    }
+
+    /** Removes the member. Their devices' pairing is hub-side (UserRoutes);
+     *  the local record is what this wall renders. */
+    fun deleteUser(id: String) {
+        viewModelScope.launch { settings.deleteUser(id) }
+    }
+
     /**
      * Creates a user with no devices: the local administrator. The PIN, when
      * given, is sealed to this device's identity before it touches storage

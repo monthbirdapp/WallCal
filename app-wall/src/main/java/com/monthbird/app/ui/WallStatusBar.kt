@@ -52,7 +52,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.border
 import com.monthbird.app.R
+import androidx.compose.ui.res.painterResource
+import com.monthbird.app.skin.clay.R.drawable
 import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.data.WeatherStore
 import com.monthbird.app.ui.theme.AppType
@@ -184,8 +187,8 @@ fun WallStatusBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST) {
-                    NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
-                    NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
+                    NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
+                    NavArrow(onNext, R.string.next_cd, painterResource(drawable.linear_nav_chevron_right))
                 }
             }
             Hairline()
@@ -229,7 +232,7 @@ fun WallStatusBar(
                 // sense on content the household typed in.
                 val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST
                 if (dateMode) {
-                    NavArrow(onPrev, R.string.prev_cd, com.monthbird.app.ui.icons.WallIcons.ChevronLeft)
+                    NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
                 }
                 Text(
                     title,
@@ -242,7 +245,7 @@ fun WallStatusBar(
                     modifier = Modifier.widthIn(min = if (compact) 84.dp else 132.dp),
                 )
                 if (dateMode) {
-                    NavArrow(onNext, R.string.next_cd, com.monthbird.app.ui.icons.WallIcons.ChevronRight)
+                    NavArrow(onNext, R.string.next_cd, painterResource(drawable.linear_nav_chevron_right))
                 }
             }
 
@@ -319,14 +322,22 @@ private fun DynamicIsland(
     // grows, and names what just ran; time + weather wait underneath.
     androidx.compose.material3.Surface(
         color = if (message != null) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
+        else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (message != null) MaterialTheme.colorScheme.onPrimary
-        else MaterialTheme.colorScheme.inverseOnSurface,
+        else MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(percent = 50),
-        shadowElevation = if (message != null) 8.dp else 4.dp,
+        // No shadowElevation by design: on the A35 reference panels a shadow
+        // is a per-frame cost, and the CLAY layer language is fill + 1dp
+        // hairline, not depth (CLAY_SPEC §4.4).
         modifier = modifier
             .padding(top = 2.dp)
-            .androidx_offset(message),
+            .androidx_offset(message)
+            .border(
+                1.dp,
+                if (message != null) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outline,
+                RoundedCornerShape(percent = 50),
+            ),
     ) {
         Row(
             Modifier.padding(
@@ -566,7 +577,7 @@ fun ModeMenu(
 private fun NavArrow(
     onClick: () -> Unit,
     description: Int,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: androidx.compose.ui.graphics.painter.Painter,
 ) {
     val short = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
     val size = if (short) 32.dp else Touch.minTarget
@@ -616,7 +627,7 @@ private fun SettingsButton(onOpenSettings: () -> Unit) {
     ) {
         IconButton(onClick = onOpenSettings) {
             Icon(
-                com.monthbird.app.ui.icons.WallIcons.Sliders,
+                painterResource(drawable.linear_nav_settings_sliders),
                 contentDescription = stringResource(R.string.settings_cd),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -649,9 +660,10 @@ private fun ConnectivityBadge() {
     val state by com.monthbird.app.data.Connectivity.state.collectAsState()
 
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // One glyph, three states by colour (VISUAL_DIRECTION §6.7): the
+        // status never changes shape, only tint.
         Icon(
-            if (state.online) com.monthbird.app.ui.icons.WallIcons.Wifi
-            else com.monthbird.app.ui.icons.WallIcons.WifiOff,
+            painterResource(drawable.linear_status_wifi),
             contentDescription = stringResource(
                 if (state.online) R.string.net_online else R.string.net_offline
             ),
@@ -779,7 +791,19 @@ private fun ActionSlots(
         for (i in 0 until com.monthbird.app.ui.shell.ShellLogic.ACTION_MAX) {
             val entry = actions.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { byId[it] }
             if (entry != null) {
-                Icon(
+                if (entry.iconRes != null) {
+                    Icon(
+                        painterResource(entry.iconRes),
+                        contentDescription = entry.title,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .combinedClickable(
+                                onClick = { onRunAction(entry) },
+                                onLongClick = onEditActions,
+                            )
+                            .padding(8.dp),
+                    )
+                } else Icon(
                     entry.icon ?: com.monthbird.app.ui.icons.WallIcons.Apps,
                     contentDescription = entry.title,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

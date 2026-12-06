@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.monthbird.app.R
+import androidx.compose.ui.res.painterResource
+import com.monthbird.app.skin.clay.R.drawable
 import com.monthbird.app.ui.icons.WallIcons
 import kotlinx.coroutines.delay
 
@@ -162,18 +164,20 @@ fun ShellBar(
                 ) {
                     Box {
                         Icon(
-                            WallIcons.Home,
+                            painterResource(drawable.linear_nav_home),
                             contentDescription = stringResource(R.string.shell_home),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(32.dp),
                         )
                         Icon(
-                            when (homeMode) {
-                                "week" -> WallIcons.Checklist
-                                "timeline" -> WallIcons.TableGrid
-                                "board" -> WallIcons.Apps
-                                else -> WallIcons.Calendar
-                            },
+                            painterResource(
+                                when (homeMode) {
+                                    "week" -> drawable.linear_view_list
+                                    "timeline" -> drawable.linear_view_timeline
+                                    "board" -> drawable.linear_app_table
+                                    else -> drawable.linear_view_month
+                                }
+                            ),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
@@ -205,7 +209,7 @@ fun ShellBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ShellSlot(
-                        icon = WallIcons.Apps,
+                        icon = painterResource(drawable.linear_nav_apps),
                         label = stringResource(R.string.shell_apps),
                         // Toggle: the bar sits above the scrim (层级), so a
                         // second tap lands here and must close the panel.
@@ -215,7 +219,7 @@ fun ShellBar(
                     if (recent != null) {
                         VerticalDivider()
                         ShellSlot(
-                            icon = recent.icon,
+                            icon = recentEntryPainter(recent),
                             label = recent.title,
                             onClick = { onOpen(recent) },
                             onLongClick = { onEditModeChange(true) },
@@ -369,10 +373,10 @@ fun ShellPanels(
             ) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     val options = listOf(
-                        Triple("month", WallIcons.Calendar, R.string.entry_month),
-                        Triple("week", WallIcons.Checklist, R.string.entry_week),
-                        Triple("timeline", WallIcons.TableGrid, R.string.entry_timeline),
-                        Triple("board", WallIcons.Apps, R.string.entry_board),
+                        Triple("month", drawable.linear_view_month, R.string.entry_month),
+                        Triple("week", drawable.linear_view_list, R.string.entry_week),
+                        Triple("timeline", drawable.linear_view_timeline, R.string.entry_timeline),
+                        Triple("board", drawable.linear_app_table, R.string.entry_board),
                     )
                     // The current selection is highlighted (产品决定): both
                     // glyph and label take the primary colour.
@@ -389,7 +393,7 @@ fun ShellPanels(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                icon,
+                                painterResource(icon),
                                 contentDescription = null,
                                 tint = tint,
                                 modifier = Modifier.size(22.dp),
@@ -452,9 +456,15 @@ fun ShellPanels(
  * below the physical floor; long-press anywhere on the bar enters the pinned
  * editor (§1.3 — no separate edit button, three slots don't need one).
  */
+/** Recent slots show the clay art when the skin package has it. */
+@Composable
+private fun recentEntryPainter(entry: ResolvedEntry): androidx.compose.ui.graphics.painter.Painter? =
+    if (entry.iconRes != null) painterResource(entry.iconRes)
+    else entry.icon?.let { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) }
+
 @Composable
 private fun ShellSlot(
-    icon: ImageVector?,
+    icon: androidx.compose.ui.graphics.painter.Painter?,
     label: String,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -486,7 +496,7 @@ private fun ShellSlot(
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            icon ?: WallIcons.Apps,
+            icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
             contentDescription = label,
             tint = tint,
             modifier = Modifier.size(26.dp),
@@ -523,18 +533,16 @@ private fun PinnedSlot(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            entry.icon?.let {
-                Icon(
-                    it,
-                    contentDescription = entry.title,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+            EntryIcon(
+                entry,
+                size = 26.dp,
+                tint = MaterialTheme.colorScheme.onSurface,
+                contentDescription = entry.title,
+            )
         }
         if (editMode) {
             Icon(
-                WallIcons.Close,
+                painterResource(drawable.linear_act_close),
                 contentDescription = entry.title + " " + "×",
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier
@@ -572,7 +580,7 @@ private fun EmptySlotBox(editMode: Boolean = false) {
                 ),
         ) {
             Icon(
-                WallIcons.Plus,
+                painterResource(drawable.linear_act_add),
                 contentDescription = stringResource(R.string.shell_slot_empty),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                 modifier = Modifier
@@ -703,15 +711,12 @@ private fun EntryCell(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-        entry.icon?.let {
-            Icon(
-                it,
-                contentDescription = null,
-                tint = if (enabled) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.size(22.dp),
-            )
-        }
+        EntryIcon(
+            entry,
+            size = 22.dp,
+            tint = if (enabled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             entry.title,
@@ -734,7 +739,7 @@ private fun EntryCell(
         // (产品决定); a tap pins it into the next empty slot on the bar.
         if (editMode) {
             Icon(
-                WallIcons.Plus,
+                painterResource(drawable.linear_act_add),
                 contentDescription = stringResource(R.string.shell_edit_pin_cd),
                 tint = if (entry.def.available && !full) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
@@ -757,16 +762,13 @@ private fun EntryRow(entry: ResolvedEntry, editMode: Boolean = false, onClick: (
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        entry.icon?.let {
-            Icon(
-                it,
-                contentDescription = null,
-                tint = if (enabled) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-        }
+        EntryIcon(
+            entry,
+            size = 20.dp,
+            tint = if (enabled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+        )
+        Spacer(Modifier.width(10.dp))
         Text(
             entry.title,
             style = MaterialTheme.typography.bodyMedium,

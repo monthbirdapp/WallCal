@@ -1,6 +1,7 @@
 package com.monthbird.app.ui.shell
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.monthbird.app.skin.clay.R.drawable
 import com.monthbird.app.ui.icons.WallIcons
 
 /**
@@ -14,6 +15,8 @@ data class ResolvedEntry(
     val title: String,
     val icon: ImageVector?,
     val target: String = "",
+    /** Clay art from the skin package; null = use [icon] (line vector). */
+    val iconRes: Int? = null,
 )
 
 /**
@@ -209,5 +212,21 @@ object EntryRegistry {
                 icon = WallIcons.Mic,
             )
         )
+    }
+        // Clay art for the entries the skin package has drawn; prefix rules
+        // so a new checklist or table inherits its family's icon (§2.2 order
+        // is unaffected — this only decorates).
+        .map { e ->
+            e.copy(iconRes = clayResFor(e.def.id))
+        }
+
+    /** Entry-id -> clay art. Kept here so the registry owns its own mapping. */
+    private fun clayResFor(id: String): Int? = when {
+        id == "page.calendar" -> drawable.entry_calendar
+        id.startsWith("checklist.") -> drawable.entry_tasks
+        id.startsWith("table.") -> drawable.entry_table
+        id == "page.weather" -> drawable.entry_weather
+        id == "page.settings" -> drawable.entry_settings
+        else -> null
     }
 }

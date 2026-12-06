@@ -57,6 +57,18 @@ import kotlinx.coroutines.delay
  * panel 48dp can be under 3mm tall, and a bar the household cannot press is
  * not navigation.
  */
+/**
+ * The bar's effective height: the household's choice, never below the
+ * physical floor. Public because the wall's Column must reserve exactly this
+ * much for the bar's slot while the bar itself is drawn on the top layer
+ * (层级 2026-12-06: bars above the overlay, scrim below them).
+ */
+@Composable
+fun shellBarHeight(navHeightDp: Int): Dp {
+    val minH = physicalMinHeightDp()
+    return maxOf(navHeightDp.toFloat(), minH).dp
+}
+
 @Composable
 private fun physicalMinHeightDp(): Float {
     val densityDpi = androidx.compose.ui.platform.LocalContext.current
@@ -82,44 +94,56 @@ fun ShellBar(
     editMode: Boolean,
     onEditModeChange: (Boolean) -> Unit,
     onOpen: (ResolvedEntry) -> Unit,
+    // Home is not recorded into recents (产品决定): the recent slot must keep
+    // showing what the household last *opened*, and going home is not
+    // opening anything.
+    onHome: () -> Unit,
     onPin: (String) -> Unit,
     onUnpin: (String) -> Unit,
+    // The wall draws the bar on the top layer as a Box sibling, anchored
+    // BottomCenter; the layout slot inside the Column is just a Spacer.
+    modifier: Modifier = Modifier,
 ) {
-    val minH = physicalMinHeightDp()
-    val barHeight = maxOf(navHeightDp.toFloat(), minH).dp
+    val barHeight = shellBarHeight(navHeightDp)
     val byId = remember(entries) { entries.associateBy { it.def.id } }
     val home = byId["page.calendar"]
-    // The permanent screensaver slot counts as "on the bar" for rule A, so
-    // the recent slot never duplicates it (two photo icons, found on device).
     val recentId = ShellLogic.recentSlot(
-        pinned = pinned + EntryRegistry.ACTION_SCREENSAVER,
+        pinned = pinned,
         recents = recents,
     )
     val recent = recentId?.let { byId[it] }
     val emptyLabel = stringResource(R.string.shell_slot_empty)
     val recentEmptyLabel = stringResource(R.string.shell_recent_empty)
 
-    Box(Modifier.fillMaxWidth()) {
-        Surface(tonalElevation = 2.dp) {
+    Box(modifier.fillMaxWidth()) {
+        Surface(
+            tonalElevation = 2.dp,
+            // Edit mode lives *in the bar itself* (产品决定 2026-12-06): the
+            // bar highlights, delete badges appear on the pinned slots, and
+            // the app list above it becomes the picker. There is no separate
+            // editor sheet any more.
+            border = if (editMode) androidx.compose.foundation.BorderStroke(
+                2.dp, MaterialTheme.colorScheme.primary,
+            ) else null,
+        ) {
             // Not an even tiling (产品决定): Home anchors the left edge,
             // everything else sits centred as one group.
-            // Empty pinned slots and the recent slot take no space at all in
-            // the normal state — empty chrome reads as broken chrome; the
-            // editor shows the empties instead.
             Box(Modifier.fillMaxWidth().height(barHeight)) {
                 val home = byId["page.calendar"]
                 if (home != null) {
                     ShellSlot(
                         icon = WallIcons.Home,
                         label = stringResource(R.string.shell_home),
-                        onClick = { onOpen(home) },
+                        onClick = onHome,
                         onLongClick = { onEditModeChange(true) },
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                 }
                 // Centre: apps, then (once something has been opened) the
-                // recent slot, then the screensaver — the bar's permanent
-                // quick action, divided off on both sides.
+                // recent slot, then the screensaver, then the household's
+                // pinned slots. The slots keep their positions: an unfilled
+                // one shows a grey bordered plus — in the normal state too
+                // (产品决定), so the household can see there is room.
                 Row(
                     Modifier.align(Alignment.Center),
                     verticalAlignment = Alignment.CenterVertically,
@@ -139,28 +163,24 @@ fun ShellBar(
                             onLongClick = { onEditModeChange(true) },
                         )
                     }
+                    // Two dividers only (产品决定): after 应用 and after the
+                    // recent slot. There is NO permanent screensaver slot —
+                    // the user vetoed it (2026-12-06 "不要常驻槽"); 立即屏保
+                    // lives in the app list and can be pinned like anything.
                     VerticalDivider()
-                    val screensaver = byId[EntryRegistry.ACTION_SCREENSAVER]
-                    if (screensaver != null) {
-                        ShellSlot(
-                            icon = screensaver.icon,
-                            label = screensaver.title,
-                            onClick = { onOpen(screensaver) },
-                            onLongClick = { onEditModeChange(true) },
-                        )
-                    }
-                    // The pins belong to the centre too (产品决定): Home is
-                    // the only slot that stands apart, on the left edge. No
-                    // divider before them — the household's own slots read as
-                    // part of the same group (max two dividers, 产品决定).
-                    pinned.forEach { id ->
-                        val entry = byId[id] ?: return@forEach
-                        ShellSlot(
-                            icon = entry.icon,
-                            label = entry.title,
-                            onClick = { onOpen(entry) },
-                            onLongClick = { onEditModeChange(true) },
-                        )
+                    for (i in 0 until ShellLogic.PINNED_MAX) {
+                        val entry = pinned.getOrNull(i)?.let { byId[it] }
+                        if (entry != null) {
+                            PinnedSlot(
+                                entry = entry,
+                                editMode = editMode,
+                                onOpen = { onOpen(entry) },
+                                onUnpin = { onUnpin(entry.def.id) },
+                                onLongClick = { onEditModeChange(true) },
+                            )
+                        } else {
+                            EmptySlotBox(editMode = editMode)
+                        }
                     }
                 }
             }
@@ -182,6 +202,7 @@ fun ShellPanels(
     recents: List<String>,
     pinned: List<String>,
     navHeightDp: Int,
+    statusInset: Dp,
     panelOpen: Boolean,
     onPanelOpenChange: (Boolean) -> Unit,
     editMode: Boolean,
@@ -200,14 +221,14 @@ fun ShellPanels(
             notice = null
         }
     }
-    val minH = physicalMinHeightDp()
-    val barHeight = maxOf(navHeightDp.toFloat(), minH).dp
+    val barHeight = shellBarHeight(navHeightDp)
 
     if (panelOpen) {
         AppListPanel(
             entries = entries,
             recents = recents,
             barHeight = barHeight,
+            statusInset = statusInset,
             onOpen = { entry ->
                 onPanelOpenChange(false)
                 onOpen(entry)
@@ -217,19 +238,33 @@ fun ShellPanels(
     }
 
     if (editMode) {
-        PinnedEditPanel(
-            entries = entries,
+        // The picker is the app list itself in its edit state: every entry
+        // wears a plus, a tap pins it into the next empty slot immediately,
+        // and the bar behind stays visible so the fill-in is watchable.
+        // Anything already on the bar is not offered again (产品决定 2026-12-06
+        // — "不应该有两个设置"): the current recent slot and the pinned slots
+        // stay on the bar alone, so what is left here is exactly what can
+        // still be pinned.
+        val recentId = ShellLogic.recentSlot(
             pinned = pinned,
             recents = recents,
+        )
+        val onBar = pinned + listOfNotNull(recentId)
+        AppListPanel(
+            entries = entries.filterNot { it.def.id in onBar },
+            recents = recents.filterNot { it in onBar },
             barHeight = barHeight,
-            onPin = {
-                // Full is refused where the decision is made — here, holding
-                // the localized text — never auto-replaced (§1.3).
-                if (it in pinned || pinned.size < ShellLogic.PINNED_MAX) onPin(it)
-                else notice = pinFullText
+            statusInset = statusInset,
+            editMode = true,
+            full = pinned.size >= ShellLogic.PINNED_MAX,
+            onOpen = { entry ->
+                if (entry.def.id in pinned || pinned.size < ShellLogic.PINNED_MAX) {
+                    onPin(entry.def.id)
+                } else {
+                    notice = pinFullText
+                }
             },
-            onUnpin = onUnpin,
-            onDone = { onEditModeChange(false) },
+            onDismiss = { onEditModeChange(false) },
         )
     }
 
@@ -299,6 +334,95 @@ private fun ShellSlot(
     }
 }
 
+/**
+ * A filled pinned slot. In edit mode a delete badge floats at the top-right
+ * corner (产品决定); in the normal state the whole slot opens the entry.
+ * Long-press anywhere on the bar enters edit mode, so the slot keeps that
+ * gesture in both states.
+ */
+@Composable
+private fun PinnedSlot(
+    entry: ResolvedEntry,
+    editMode: Boolean,
+    onOpen: () -> Unit,
+    onUnpin: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            // Fixed, not widthIn(min): a wrap-content Box lets a fillMaxSize
+            // child claim the Row's whole remaining width, which pushed the
+            // centre group across the screen and over the Home slot (found
+            // on device — the bar looked like the sun slot had gone wide).
+            .width(56.dp)
+            .fillMaxHeight()
+            .combinedClickable(onClick = onOpen, onLongClick = onLongClick),
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            entry.icon?.let {
+                Icon(
+                    it,
+                    contentDescription = entry.title,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+        if (editMode) {
+            Icon(
+                WallIcons.Close,
+                contentDescription = entry.title + " " + "×",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(20.dp)
+                    .clickable(onClick = onUnpin),
+            )
+        }
+    }
+}
+
+/**
+ * An unfilled pinned slot: a grey bordered box with a plus. Visible in the
+ * normal state too (产品决定 2026-12-06) — the household can see there is
+ * room — and identical in edit mode, where its meaning is "tap a function
+ * in the picker above and it lands here".
+ */
+@Composable
+private fun EmptySlotBox(editMode: Boolean = false) {
+    Box(
+        Modifier
+            // Fixed width for the same reason as PinnedSlot above.
+            .width(56.dp)
+            .fillMaxHeight()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    MaterialTheme.shapes.small,
+                ),
+        ) {
+            Icon(
+                WallIcons.Plus,
+                contentDescription = stringResource(R.string.shell_slot_empty),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(18.dp),
+            )
+        }
+    }
+}
+
 /** Hairline between the bar's groups — the divider the eye groups around. */
 @Composable
 private fun VerticalDivider() {
@@ -324,6 +448,10 @@ private fun AppListPanel(
     entries: List<ResolvedEntry>,
     recents: List<String>,
     barHeight: Dp,
+    // The scrim runs between the bars, not over them (层级 2026-12-06).
+    statusInset: Dp,
+    editMode: Boolean = false,
+    full: Boolean = false,
     onOpen: (ResolvedEntry) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -333,6 +461,7 @@ private fun AppListPanel(
     val maxPanel = screenHeight / 2
     Box(
         Modifier.fillMaxSize()
+            .padding(top = statusInset, bottom = barHeight)
             .background(Color.Black.copy(alpha = 0.35f))
             .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) }
     ) {
@@ -341,7 +470,6 @@ private fun AppListPanel(
             shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = barHeight)
                 .widthIn(max = 640.dp)
                 .heightIn(max = maxPanel),
         ) {
@@ -356,7 +484,7 @@ private fun AppListPanel(
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
                     recents.mapNotNull { byId[it] }.forEach { entry ->
-                        EntryRow(entry, onClick = { onOpen(entry) })
+                        EntryRow(entry, onClick = { onOpen(entry) }, editMode = editMode)
                     }
                 }
                 Box(
@@ -375,8 +503,13 @@ private fun AppListPanel(
                     gridRows.forEach { rowEntries ->
                         Row {
                             rowEntries.forEach { entry ->
-                                EntryCell(entry, Modifier.weight(1f),
-                                    onClick = { onOpen(entry) })
+                                EntryCell(
+                                    entry,
+                                    Modifier.weight(1f),
+                                    editMode = editMode,
+                                    full = full,
+                                    onClick = { onOpen(entry) },
+                                )
                             }
                             // Pad the trailing row so cells keep their width.
                             repeat(4 - rowEntries.size) {
@@ -392,16 +525,24 @@ private fun AppListPanel(
 
 /** One grid cell: icon over name, whole cell tappable (48dp-class). */
 @Composable
-private fun EntryCell(entry: ResolvedEntry, modifier: Modifier, onClick: () -> Unit) {
-    val enabled = entry.def.available
-    Column(
-        modifier
-            .heightIn(min = 56.dp)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
+private fun EntryCell(
+    entry: ResolvedEntry,
+    modifier: Modifier,
+    editMode: Boolean = false,
+    full: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val enabled = entry.def.available && (!editMode || !full)
+    Box(modifier) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         entry.icon?.let {
             Icon(
                 it,
@@ -419,13 +560,27 @@ private fun EntryCell(entry: ResolvedEntry, modifier: Modifier, onClick: () -> U
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             maxLines = 1,
         )
-        when {
-            entry.def.tier == EntryTier.EXPERIMENTAL && enabled -> ExperimentalBadge()
-            !enabled && entry.def.reasonRes != null -> Text(
-                stringResource(entry.def.reasonRes),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                maxLines = 1,
+            when {
+                entry.def.tier == EntryTier.EXPERIMENTAL && enabled -> ExperimentalBadge()
+                !enabled && entry.def.reasonRes != null -> Text(
+                    stringResource(entry.def.reasonRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    maxLines = 1,
+                )
+            }
+        }
+        // Edit state: every function wears its plus at the top-right corner
+        // (产品决定); a tap pins it into the next empty slot on the bar.
+        if (editMode) {
+            Icon(
+                WallIcons.Plus,
+                contentDescription = stringResource(R.string.shell_edit_pin_cd),
+                tint = if (entry.def.available && !full) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(18.dp),
             )
         }
     }
@@ -433,7 +588,7 @@ private fun EntryCell(entry: ResolvedEntry, modifier: Modifier, onClick: () -> U
 
 /** One entry row in a panel: icon, name, experimental badge or disabled reason. */
 @Composable
-private fun EntryRow(entry: ResolvedEntry, onClick: () -> Unit) {
+private fun EntryRow(entry: ResolvedEntry, editMode: Boolean = false, onClick: () -> Unit) {
     val enabled = entry.def.available
     Row(
         Modifier.fillMaxWidth()
@@ -484,153 +639,4 @@ private fun ExperimentalBadge() {
             )
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
-}
-
-/**
- * The pinned-slot editor (§1.3): each pinned slot shows its delete, and the
- * add-list recomputes from the live lists on every recomposition, so an
- * entry just unpinned appears with its plus immediately (§7.4).
- */
-@Composable
-private fun PinnedEditPanel(
-    entries: List<ResolvedEntry>,
-    pinned: List<String>,
-    recents: List<String>,
-    barHeight: Dp,
-    onPin: (String) -> Unit,
-    onUnpin: (String) -> Unit,
-    onDone: () -> Unit,
-) {
-    androidx.activity.compose.BackHandler(onBack = onDone)
-    val byId = remember(entries) { entries.associateBy { it.def.id } }
-    Box(
-        Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
-            .pointerInput(Unit) { detectTapGestures(onTap = { onDone() }) }
-    ) {
-        Surface(
-            tonalElevation = 4.dp,
-            shape = MaterialTheme.shapes.large,
-            // Same geometry as the app-list panel: sits on the nav bar, not
-            // full width — the two panels are one shape language (§5).
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = barHeight)
-                .widthIn(max = 640.dp),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.shell_edit_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        stringResource(R.string.shell_edit_done),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clickable(onClick = onDone)
-                            .padding(8.dp),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                // The pinned slots themselves, each with its delete.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (i in 0 until ShellLogic.PINNED_MAX) {
-                        val entry = pinned.getOrNull(i)?.let { byId[it] }
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (entry != null) {
-                                    Text(
-                                        entry.title,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                } else {
-                                    // An empty slot shows an empty bordered box,
-                                    // not a word: the editor is the one place an
-                                    // empty slot should be *seen* (产品决定).
-                                    Box(
-                                        Modifier.weight(1f)
-                                            .height(28.dp)
-                                            .border(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.outlineVariant,
-                                                MaterialTheme.shapes.small,
-                                            ),
-                                    )
-                                }
-                                if (entry != null) {
-                                    Icon(
-                                        WallIcons.Close,
-                                        contentDescription = entry.title,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clickable { onUnpin(entry.def.id) }
-                                            .padding(4.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                val pinnable = ShellLogic.pinnable(
-                    // The screensaver lives on the bar permanently; it is not
-                    // a slot the editor hands out.
-                    entries.filterNot { it.def.id == EntryRegistry.ACTION_SCREENSAVER }
-                        .map { it.def },
-                    pinned, recents,
-                )
-                // Four-column grid like the app list's right side; the plus
-                // is the affordance, the cell is the target.
-                Column(
-                    Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
-                ) {
-                    pinnable.chunked(4).forEach { rowDefs ->
-                        Row {
-                            rowDefs.forEach { def ->
-                                val entry = byId[def.id]
-                                if (entry == null) {
-                                    Spacer(Modifier.weight(1f))
-                                } else {
-                                    Column(
-                                        Modifier.weight(1f)
-                                            .heightIn(min = 56.dp)
-                                            .clickable { onPin(def.id) }
-                                            .padding(6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Icon(
-                                            WallIcons.Plus,
-                                            contentDescription = entry.title,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            entry.title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-                            repeat(4 - rowDefs.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

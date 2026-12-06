@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -168,6 +169,10 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                             // sits on the onboarding screen, where no suite can run.
                             intent.getStringExtra("role")?.let { vm.setRole(it) }
                             intent.getStringExtra("url")?.let { vm.addFeed(it) }
+                            // Rig hook: panels that are physically mounted
+                            // sideways need the wall's own rotation setting;
+                            // the ROM ignores user_rotation here.
+                            intent.getStringExtra("rotation")?.let { vm.setRotation(it) }
                             vm.completeWizard()
                         }
                         ACTION_PERF_LOG_ON -> com.monthbird.app.perf.PerfBaseline.setEnabled(true)
@@ -714,6 +719,11 @@ private fun WallRoleScreen(
         )
     }
     val shellScope = androidx.compose.runtime.rememberCoroutineScope()
+    // The scrim runs between the bars, not over them (层级 2026-12-06):
+    // status bar and nav bar keep their own layer, undimmed and touchable.
+    // The top inset is the status bar's measured height.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var statusInset by remember { mutableStateOf(0.dp) }
     var shellPanelOpen by rememberSaveable { mutableStateOf(false) }
     var shellEditMode by rememberSaveable { mutableStateOf(false) }
     val openEntry: (com.monthbird.app.ui.shell.ResolvedEntry) -> Unit = { entry ->
@@ -813,6 +823,9 @@ private fun WallRoleScreen(
         if (screen == "home") {
             // Kiosk: BACK must not drop the wall out to the launcher.
             androidx.activity.compose.BackHandler { }
+            Box(
+                Modifier.onSizeChanged { statusInset = with(density) { it.height.toDp() } }
+            ) {
             com.monthbird.app.ui.WallStatusBar(
                 vm,
                 onOpenSettings = { screen = "settings" },
@@ -820,6 +833,7 @@ private fun WallRoleScreen(
                 onToggleModeMenu = { modeMenuOpen = !modeMenuOpen },
                 onMenuAnchor = { modeMenuAnchor = it },
             )
+            }
             // The calendar and the menu share a Box so the menu is a true
             // overlay. As a sibling of CalendarScreen in the Column it was a
             // non-weighted child asking for fillMaxSize, which is measured
@@ -883,10 +897,27 @@ private fun WallRoleScreen(
                 )
             }
         }
-        // The shell bar is the wall's only navigation and is drawn on every
-        // screen, always visible (§1.4). Its panels are overlays composed
-        // inside ShellBar; the edge gesture above closes them before it
-        // navigates.
+        // The bar keeps its slot in the layout, but is *drawn* on the top
+        // layer (层级 2026-12-06): the scrim runs between content and bars,
+        // so the bar stays undimmed and touchable while the picker is open.
+        Spacer(Modifier.height(com.monthbird.app.ui.shell.shellBarHeight(navHeightDp)))
+        }
+        // Overlays: scrim + picker, under the bars.
+        com.monthbird.app.ui.shell.ShellPanels(
+            entries = shellEntries,
+            recents = shellRecents,
+            pinned = shellPinned,
+            navHeightDp = navHeightDp,
+            statusInset = statusInset,
+            panelOpen = shellPanelOpen,
+            onPanelOpenChange = { shellPanelOpen = it },
+            editMode = shellEditMode,
+            onEditModeChange = { shellEditMode = it },
+            onOpen = openEntry,
+            onPin = { id -> vm.pinShellEntry(id) },
+            onUnpin = { id -> vm.unpinShellEntry(id) },
+        )
+        // The bar itself, top layer, back at the bottom of the screen.
         com.monthbird.app.ui.shell.ShellBar(
             entries = shellEntries,
             recents = shellRecents,
@@ -897,23 +928,10 @@ private fun WallRoleScreen(
             editMode = shellEditMode,
             onEditModeChange = { shellEditMode = it },
             onOpen = openEntry,
+            onHome = { screen = "home" },
             onPin = { id -> vm.pinShellEntry(id) },
             onUnpin = { id -> vm.unpinShellEntry(id) },
-        )
-        }
-        // Overlays as siblings, above the Column, anchored to the bar.
-        com.monthbird.app.ui.shell.ShellPanels(
-            entries = shellEntries,
-            recents = shellRecents,
-            pinned = shellPinned,
-            navHeightDp = navHeightDp,
-            panelOpen = shellPanelOpen,
-            onPanelOpenChange = { shellPanelOpen = it },
-            editMode = shellEditMode,
-            onEditModeChange = { shellEditMode = it },
-            onOpen = openEntry,
-            onPin = { id -> vm.pinShellEntry(id) },
-            onUnpin = { id -> vm.unpinShellEntry(id) },
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }

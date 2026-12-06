@@ -851,4 +851,5 @@ NanoHTTPD - BSD 3-Clause
     <string name="current_user_none">未选择</string>
     <string name="current_user_switch">现在是谁在用这块屏？</string>
     <string name="current_user_is">当前</string>
+    <string name="shell_edit_pin_cd">钉到空槽位</string>
 </resources>

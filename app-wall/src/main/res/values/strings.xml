@@ -854,4 +854,5 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="current_user_none">Nobody</string>
     <string name="current_user_switch">Who is using the wall?</string>
     <string name="current_user_is">current</string>
+    <string name="shell_edit_pin_cd">Pin to an empty slot</string>
 </resources>

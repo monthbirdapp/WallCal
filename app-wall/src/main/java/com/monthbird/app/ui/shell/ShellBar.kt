@@ -352,10 +352,19 @@ fun ShellPanels(
                     detectTapGestures(onTap = { onHomeModeEditChange(false) })
                 },
         ) {
+            // Anchored to the bar's top-left (产品决定 2026-12-06): square
+            // bottom corners, no side margins — it reads as a sheet slid out
+            // from under the nav bar, not a floating dialog.
             Surface(
                 tonalElevation = 4.dp,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                    topStart = 16.dp, topEnd = 16.dp,
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    // Wrap the content, not the screen: the weight(1f) label
+                    // inside would otherwise claim every dp offered.
+                    .width(232.dp),
             ) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     val options = listOf(
@@ -371,7 +380,7 @@ fun ShellPanels(
                         else MaterialTheme.colorScheme.onSurface
                         Row(
                             Modifier
-                                .widthIn(min = 240.dp)
+                                .widthIn(min = 220.dp)
                                 .heightIn(min = 52.dp)
                                 .combinedClickable(onClick = { onHomeModeSelect(id) })
                                 .padding(horizontal = 20.dp),

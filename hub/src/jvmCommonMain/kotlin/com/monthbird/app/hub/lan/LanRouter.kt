@@ -103,8 +103,11 @@ class LanRouter(private val ctx: LanContext, private val port: Int) {
                 denied(ControllerRole.ADMIN) ?: decode(
                     body, HubApi.RoleWrite.getDefaultInstance(),
                 ) { controllers.setRole(it) }
+            // No admin gate here: leaving is the device's own act
+            // (SERVICE_MODEL 4.2); ControllerRoutes.remove separates the
+            // self-leave from the admin-removes-someone-else case.
             method == "POST" && path == "/controllers/remove" ->
-                denied(ControllerRole.ADMIN) ?: decode(
+                decode(
                     body, HubApi.ControllerRemoveRequest.getDefaultInstance(),
                 ) { controllers.remove(it) }
             method == "POST" && path == "/profile" ->

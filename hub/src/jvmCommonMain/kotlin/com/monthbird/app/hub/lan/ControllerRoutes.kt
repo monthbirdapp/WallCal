@@ -167,11 +167,21 @@ class ControllerRoutes(ctx: LanContext) : Routes(ctx) {
             val target = runBlocking { ctx.store.pairedControllers() }
                 .firstOrNull { it.fingerprint == fingerprint }
                 ?: return@withGate notFound("unknown controller")
-            if (actor?.fingerprint == fingerprint) {
-                return@withGate forbidden("cannot remove this device")
-            }
-            if (actorRole == ControllerRole.ADMIN && target.role.atLeast(ControllerRole.ADMIN)) {
-                return@withGate forbidden("admins cannot remove admins or the owner")
+            // SERVICE_MODEL 4.2: leaving is your own act. A device removing
+            // itself needs no admin — that is the 退出 the old code refused,
+            // trapping a decommissioned panel in a household it no longer
+            // belongs to. Removing someone else is admin, and even an admin
+            // cannot remove an admin or the owner.
+            val selfLeave = actor?.fingerprint == fingerprint
+            if (!selfLeave) {
+                if (!actorRole.atLeast(ControllerRole.ADMIN)) {
+                    return@withGate forbidden("requires admin role")
+                }
+                if (actorRole == ControllerRole.ADMIN &&
+                    target.role.atLeast(ControllerRole.ADMIN)
+                ) {
+                    return@withGate forbidden("admins cannot remove admins or the owner")
+                }
             }
             runBlocking { ctx.store.removePairedController(fingerprint) }
             ctx.bump(

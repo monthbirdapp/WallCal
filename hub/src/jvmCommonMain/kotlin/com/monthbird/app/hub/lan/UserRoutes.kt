@@ -74,11 +74,27 @@ class UserRoutes(ctx: LanContext) : Routes(ctx) {
         return respond(HubApi.UserOpResponse.newBuilder().setOk(true).build())
     }
 
+    /**
+     * Deleting a user is the strongest of the four deletions (SERVICE_MODEL
+     * 4.2): the person and every device that acted for them leave the hub.
+     * The event history keeps their fingerprint — marking those rows as
+     * "written by someone who has left" is the member UI's job, not this
+     * route's — but no door they held stays open.
+     */
     fun delete(body: HubApi.UserIdRequest): LanResponse {
         val id = body.userId.trim()
-        if (runBlocking { ctx.store.user(id) } == null) return badRequest("unknown user")
-        runBlocking { ctx.store.deleteUser(id) }
-        ctx.bump()
+        val user = runBlocking { ctx.store.user(id) } ?: return badRequest("unknown user")
+        val paired = runBlocking { ctx.store.pairedControllers() }
+        runBlocking {
+            user.devices.forEach { fp ->
+                if (paired.any { it.fingerprint == fp }) ctx.store.removePairedController(fp)
+                ctx.store.autoApproveFps().firstOrNull { it == fp }?.let {
+                    ctx.store.removeAutoApproveFp(it)
+                }
+            }
+            ctx.store.deleteUser(id)
+        }
+        ctx.bump(type = "user", entityId = id, action = "delete")
         return respond(HubApi.UserOpResponse.newBuilder().setOk(true).build())
     }
 

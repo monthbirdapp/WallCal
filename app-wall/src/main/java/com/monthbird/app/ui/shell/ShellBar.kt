@@ -163,11 +163,14 @@ fun ShellBar(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Box {
+                        // Clay art is the base glyph; the mode badge (the
+                        // small primary view icon at the bottom end) stacks on
+                        // top exactly as before — only the base changed.
                         Icon(
-                            painterResource(drawable.linear_nav_home),
+                            painterResource(drawable.entry_home),
                             contentDescription = stringResource(R.string.shell_home),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(32.dp),
+                            tint = Color.Unspecified,
+                            modifier = Modifier.size(42.dp),
                         )
                         Icon(
                             painterResource(
@@ -209,7 +212,8 @@ fun ShellBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ShellSlot(
-                        icon = painterResource(drawable.linear_nav_apps),
+                        icon = painterResource(drawable.entry_applist),
+                        untinted = true,
                         label = stringResource(R.string.shell_apps),
                         // Toggle: the bar sits above the scrim (层级), so a
                         // second tap lands here and must close the panel.

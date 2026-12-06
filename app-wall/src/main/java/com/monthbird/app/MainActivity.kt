@@ -191,7 +191,6 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
     }
 
     val skin by vm.skin.collectAsState()
-    val role by vm.role.collectAsState()
     val detailPrefs by vm.displayPrefs.collectAsState()
     val detailState = remember { mutableStateOf<com.monthbird.app.ics.Occurrence?>(null) }
     val openDetail: (com.monthbird.app.ics.Occurrence) -> Unit = { occ ->
@@ -229,13 +228,25 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                     drawContent()
                 }
         ) {
-        when (role) {
-            MonthbirdApp.ROLE_WALL -> {
-                val wizardDone by vm.wizardDone.collectAsState()
-                val feeds by vm.feeds.collectAsState()
-                if (!wizardDone && feeds.isEmpty()) {
-                    FirstRunWizard(vm)
-                } else {
+        when (val ownership = vm.ownership.collectAsState().value) {
+            is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Loading -> {
+                // Storage not read yet. Hold the window background — the same
+                // surface the cold-start splash already drew — and never the
+                // onboarding: a configured device must not look like a fresh
+                // one for the ~4 s the store takes to answer. The brand splash
+                // composition itself lands with the cold-start batch.
+            }
+            is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Unset -> OnboardingScreen(vm)
+            is com.monthbird.app.ui.MonthbirdViewModel.Ownership.Chosen -> when (ownership.role) {
+                MonthbirdApp.ROLE_WALL -> {
+                    // One record, not one boolean per step: "skip" and "filled
+                    // in" are both `done`, so the wizard cannot be resurrected
+                    // by a feeds-list guess. Installs that finished the old
+                    // wizard are migrated read-only in onboardingDoneFlow.
+                    val onboardingDone by vm.onboardingDone.collectAsState()
+                    if (!onboardingDone) {
+                        FirstRunWizard(vm)
+                    } else {
                     // Inset, not shifted: the frame covers this strip and
                     // swallows the touch, so drawing there would be a dead
                     // control. Only the wall surface is inset — the scrim
@@ -279,7 +290,10 @@ private fun MonthbirdScreen(vm: MonthbirdViewModel = viewModel()) {
                     )
                 }
             }
-            else -> OnboardingScreen(vm)
+                // A stored value outside the known set reads as unset: the
+                // picker is the only screen that can repair it.
+                else -> OnboardingScreen(vm)
+            }
         }
         detailState.value?.let { occ ->
             com.monthbird.app.ui.EventDetailOverlay(

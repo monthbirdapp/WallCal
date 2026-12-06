@@ -221,11 +221,42 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     val role: StateFlow<String?> = settings.roleFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /**
+     * Three-state ownership, the fix the onboarding flash demanded.
+     *
+     * [role] above cannot tell "not read yet" from "never chosen": both are
+     * null, so a configured device looks exactly like a fresh one until the
+     * store emits, and the onboarding cards flash on every cold start. Here
+     * the two are separate states; the initial value is a third one the UI
+     * holds through (splash) instead of guessing from.
+     */
+    sealed interface Ownership {
+        /** Storage not read yet — show the splash, never the onboarding. */
+        data object Loading : Ownership
+
+        /** Read, and no ownership chosen (or cleared). */
+        data object Unset : Ownership
+
+        /** A role was chosen: [role] is the stored string. */
+        data class Chosen(val role: String) : Ownership
+    }
+
+    val ownership: StateFlow<Ownership> = settings.roleFlow
+        .map { r ->
+            if (r.isNullOrBlank()) Ownership.Unset else Ownership.Chosen(r)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Ownership.Loading)
+
     val reminders: StateFlow<Boolean> = settings.remindersFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    /** True until the wall-role first-run wizard is completed or skipped. */
-    val wizardDone: StateFlow<Boolean> = settings.wizardDoneFlow
+    /**
+     * The onboarding record's "done" — the only state that keeps first-run
+     * screens from ever showing again. Supersedes the old `wizardDone`
+     * boolean: a "skip" and a "filled in" used to write the same flag, and
+     * the gate had to guess from the feeds list whether the user had chosen.
+     */
+    val onboardingDone: StateFlow<Boolean> = settings.onboardingDoneFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val screensaver: StateFlow<Boolean> = settings.screensaverFlow
@@ -1556,7 +1587,12 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun completeWizard() {
-        viewModelScope.launch { settings.setWizardDone() }
+        viewModelScope.launch { settings.setOnboardingDone() }
+    }
+
+    /** Records the current onboarding step so a killed process resumes. */
+    fun onboardingStep(step: String) {
+        viewModelScope.launch { settings.setOnboardingStep(step) }
     }
 
     fun setScreensaver(on: Boolean) {

@@ -58,6 +58,11 @@ object SettingsWire {
         if (settings.hasTapHaptic()) put("tap_haptic", settings.tapHaptic.str())
         if (settings.hasAutoTimezone()) put("auto_timezone", settings.autoTimezone.str())
         if (settings.hasAutoLocation()) put("auto_location", settings.autoLocation.str())
+        // Coordinates arrive as doubles and store as their text form — the one
+        // storage shape every backend already agrees on.
+        if (settings.hasWeatherCity()) put("weather_city", settings.weatherCity.trim())
+        if (settings.hasWeatherLat()) put("weather_lat", settings.weatherLat.toString())
+        if (settings.hasWeatherLon()) put("weather_lon", settings.weatherLon.toString())
         if (settings.hasVideoTranscodeFrom()) {
             put("ss_video_transcode_from", settings.videoTranscodeFrom)
         }
@@ -169,6 +174,10 @@ object SettingsWire {
             .setTapHaptic(get("tap_haptic").toBoolean())
             .setAutoTimezone(get("auto_timezone").toBoolean())
             .setAutoLocation(get("auto_location").toBoolean())
+            .setWeatherCity(get("weather_city"))
+            // Blank coordinates report as 0, matching "empty city = weather off".
+            .setWeatherLat(get("weather_lat").toDoubleOrNull() ?: 0.0)
+            .setWeatherLon(get("weather_lon").toDoubleOrNull() ?: 0.0)
             .setVideoTranscodeFrom(get("ss_video_transcode_from"))
             .setVoiceBriefing(get("voice_briefing").toBoolean())
             .setVoiceHour(get("voice_hour").toIntOrNull() ?: 7)

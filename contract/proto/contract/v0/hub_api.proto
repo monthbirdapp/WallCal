@@ -398,6 +398,11 @@ message ReportedState {
   string mirror_tier = 46;
   // Which host draws frames. Hub-level: the renderer is a node of its own.
   string render_node = 47;
+  // The household's weather place. Coordinates are 0 when the city is empty
+  // (weather off), matching the wall's own storage.
+  string weather_city = 48;
+  double weather_lat = 49;
+  double weather_lon = 50;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -683,6 +688,13 @@ message DesiredSettings {
   // NAS) while the hub runs on a router. Empty means "whatever hub serves
   // mirror_hub", which is the single-box case.
   optional string render_node = 40;
+  // The household's weather place: a display name plus coordinates. One
+  // household has one weather city — a second panel holding a different copy
+  // is a disagreement nobody can resolve — so all three are hub-level. Empty
+  // city means weather is off; the coordinates are meaningless then.
+  optional string weather_city = 41;
+  optional double weather_lat = 42;
+  optional double weather_lon = 43;
 }
 
 // Same shape as DisplayState, same optional semantics.

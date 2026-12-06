@@ -324,6 +324,22 @@ object SettingsCatalog {
         Def("auto_timezone", BOOL, "false"),
         Def("auto_location", BOOL, "false"),
 
+        // ---- the household's weather place -----------------------------------
+        // These sat outside the catalog for a while — Android-only keys, absent
+        // from the protocol — and the gap showed immediately once it was looked
+        // for: a joined wall (sub-hub) could not receive the household's city,
+        // a controller could neither read nor set it, and the HUB_LEVEL comment
+        // below already claimed "one weather city" is a household fact. Promoted
+        // so the wire carries what the comment promised.
+        //
+        // All three strings: coordinates round-trip through their text form,
+        // which is how the Android side has always stored them, and one storage
+        // shape across backends is the reason this table stores strings at all.
+        // Empty city means weather is off; the coordinates are meaningless then.
+        Def("weather_city", STR, "", check = { it.length <= 64 }),
+        Def("weather_lat", STR, "", check = { it.isBlank() || it.toDoubleOrNull() != null }),
+        Def("weather_lon", STR, "", check = { it.isBlank() || it.toDoubleOrNull() != null }),
+
         // ---- touch feedback --------------------------------------------------
         // A wall is read from across a room: a touch whose effect is a small,
         // distant change reads as "it didn't register". Sound and a short
@@ -387,6 +403,8 @@ object SettingsCatalog {
         "voice_briefing", "voice_hour", "voice_include_tasks",
         "voice_provider", "voice_remote_endpoint", "voice_remote_key",
         "assistant_endpoint", "assistant_model", "assistant_key", "assistant_skill",
+        // Where the household is: one weather place, not one per panel.
+        "weather_city", "weather_lat", "weather_lon",
         // Remembered position is the wall's own, but it is not something a
         // controller sends per screen: a mirror fetching "/status" does not need
         // the hub's last selected day at all.

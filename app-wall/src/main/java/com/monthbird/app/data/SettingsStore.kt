@@ -121,6 +121,10 @@ class SettingsStore private constructor(private val context: Context) {
         private val KEY_ROLE = stringPreferencesKey("role")
         private val KEY_REMINDERS = booleanPreferencesKey("reminders")
         private val KEY_WIZARD_DONE = booleanPreferencesKey("wizard_done")
+        private val KEY_ONBOARDING = stringPreferencesKey("onboarding")
+
+        /** The single "never again" value of the onboarding record. */
+        const val ONBOARDING_DONE = "done"
         private val KEY_SCREENSAVER = booleanPreferencesKey("screensaver")
         private val KEY_WEATHER_CITY = stringPreferencesKey("weather_city")
         private val KEY_WEATHER_LAT = stringPreferencesKey("weather_lat")
@@ -650,9 +654,42 @@ class SettingsStore private constructor(private val context: Context) {
     val mirrorTierFlow: Flow<String> =
         settingsFlow.map { it["mirror_tier"].orEmpty().ifBlank { "data" } }
 
-    /** First-run wizard completed (only the wall role shows one). */
-    val wizardDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[KEY_WIZARD_DONE] ?: false
+    // ---- onboarding record --------------------------------------------------
+    //
+    // One record, not one boolean per step. `wizardDone` alone could not tell
+    // "skipped" from "filled in" (both wrote the same flag), and the gate was
+    // `!wizardDone && feeds.isEmpty()` — a disjunction that grows unreadable
+    // with every step the wizard gains. Values:
+    //
+    //   ""          not started (or a pre-onboarding install; see the flow)
+    //   "in:<step>" mid-flow, resumable at <step>
+    //   "done"      finished or deliberately skipped — the only state that
+    //               keeps the onboarding from ever showing again
+
+    /** The onboarding record; see the block comment above for the values. */
+    val onboardingFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[KEY_ONBOARDING].orEmpty()
+    }
+
+    /**
+     * True only when onboarding reached "done".
+     *
+     * Installs that finished the old wizard have `KEY_WIZARD_DONE` set and no
+     * record; they are migrated by reading, never rewritten, so an upgrade
+     * does not replay the wizard on a wall that has been running for months.
+     */
+    val onboardingDoneFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_ONBOARDING] == ONBOARDING_DONE ||
+            prefs[KEY_WIZARD_DONE] == true
+    }
+
+    suspend fun setOnboardingDone() {
+        context.dataStore.edit { it[KEY_ONBOARDING] = ONBOARDING_DONE }
+    }
+
+    /** Marks the flow as mid-way so a killed process resumes, not replays. */
+    suspend fun setOnboardingStep(step: String) {
+        context.dataStore.edit { it[KEY_ONBOARDING] = "in:" + step.take(32) }
     }
 
     /** Photo screensaver mode (replaces the calendar grid while on). */
@@ -884,10 +921,6 @@ class SettingsStore private constructor(private val context: Context) {
 
     suspend fun setReminders(enabled: Boolean) {
         context.dataStore.edit { it[KEY_REMINDERS] = enabled }
-    }
-
-    suspend fun setWizardDone() {
-        context.dataStore.edit { it[KEY_WIZARD_DONE] = true }
     }
 
     suspend fun setScreensaver(on: Boolean) {

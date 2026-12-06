@@ -410,6 +410,8 @@ message ReportedState {
   string home_mode = 53;
   // The month view's right agenda card collapse state (a layout memory).
   bool agenda_collapsed = 54;
+  // ViewPager-like glide animation for the month grid's horizontal swipe.
+  bool month_swipe_anim = 55;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -853,6 +855,7 @@ message DesiredSettings {
   optional string current_user = 45;
   optional string home_mode = 46;
   optional bool agenda_collapsed = 47;
+  optional bool month_swipe_anim = 48;
 }
 
 // Same shape as DisplayState, same optional semantics.

@@ -129,6 +129,8 @@ fun CalendarScreen(
     // panel in landscape has width to spare and no height, which is exactly a
     // two-pane shape; it does not need to be as wide as a tablet.
     val twoPane = widthDp >= 960 || (widthDp >= 480 && heightDpNow < 420)
+    // Month grid swipe animation (反馈 2026-12-06): setting-backed, on by default.
+    val swipeAnim by vm.monthSwipeAnim.collectAsState()
     // The list keeps roughly a quarter of a wide screen; on 1080p-and-up
     // panels 320dp left titles truncated while the grid was enormous.
     val listWidth = if (widthDp >= 1600) 420.dp else 320.dp
@@ -361,7 +363,7 @@ fun CalendarScreen(
                     WeekdaysHeader(prefs.firstDayOfWeek)
                     // Wide panel: each cell has the width for real titles —
                     // dots-only wasted it (产品反馈 2026-12-06).
-                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs, swipeAnim = swipeAnim)
                 }
                 if (!agendaCollapsed) {
                     // A visible gutter between the grid and the card (反馈
@@ -387,7 +389,7 @@ fun CalendarScreen(
                 onToday = vm::goToday,
             )
             WeekdaysHeader(prefs.firstDayOfWeek)
-            MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs)
+            MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs, swipeAnim = swipeAnim)
             Spacer(Modifier.height(Spacing.s))
             // The agenda's share of a single column depends on how much
             // height there is, and the split has to be decidable rather than a
@@ -650,6 +652,8 @@ internal fun MonthGrid(
     onPrev: () -> Unit = {},
     onNext: () -> Unit = {},
     prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
+    /** ViewPager-like swipe glide (反馈 2026-12-06), setting-backed. */
+    swipeAnim: Boolean = true,
 ) {
     // "提醒" is what separates a reminder-only task's 08:00 from a slot's start.
     val remindMark = stringResource(R.string.checklist_remind_mark)
@@ -707,9 +711,16 @@ internal fun MonthGrid(
         factory = { context -> MonthGridView(context) },
         update = { view ->
             view.setPalette(palette)
+            view.glideEnabled = swipeAnim
             // Re-set each update so the closure always sees the current month.
             view.listener = object : MonthGridView.Listener {
                 override fun onDaySelected(day: Int) = onSelect(month.atDay(day))
+                // 反馈 2026-12-06: a tap on a dim leading/trailing day turns
+                // the grid to that month with the day selected.
+                override fun onAdjacentDay(date: LocalDate) {
+                    onSelect(date)
+                    if (date < month.atDay(1)) onPrev() else onNext()
+                }
                 override fun onSwipeMonth(direction: Int) {
                     if (direction > 0) onNext() else onPrev()
                 }

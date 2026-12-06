@@ -37,6 +37,13 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         /** Day numbers outside 1..daysInMonth are leading blanks. */
         fun onDaySelected(day: Int)
 
+        /**
+         * A tap on a leading/trailing cell that belongs to an adjacent month
+         * (反馈 2026-12-06): the dim days are real dates, and tapping one
+         * switches the grid to that month with the day selected.
+         */
+        fun onAdjacentDay(date: LocalDate) {}
+
         /** Horizontal fling on the grid: -1 = swipe right (previous), +1 = next. */
         fun onSwipeMonth(direction: Int) {}
     }
@@ -104,7 +111,12 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 velocityX: Float,
                 velocityY: Float,
             ): Boolean {
-                if (kotlin.math.abs(velocityX) > kotlin.math.abs(velocityY) * 1.2f) {
+                // With the glide on, the drag path below owns month changes —
+                // it follows the finger and animates the flip itself, so an
+                // immediate switch here would jump ahead of the slide.
+                if (!glideEnabled &&
+                    kotlin.math.abs(velocityX) > kotlin.math.abs(velocityY) * 1.2f
+                ) {
                     listener?.onSwipeMonth(if (velocityX < 0) 1 else -1)
                     return true
                 }
@@ -169,30 +181,33 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private var scrollY = 0f
 
     /**
-     * Day under a point, or null for blanks / outside the month.
+     * Grid cell under a point, cross-month days included.
      *
      * The hit test is padded to the minimum touch target by growing a cell
      * outwards from its centre — a full-width cell is already far larger than
      * 48 dp, but the last column and the short final row are not guaranteed
      * to be, especially in portrait. Padded cells are then resolved by nearest
      * centre so an ambiguous point between two of them is stable.
+     *
+     * 反馈 2026-12-06: the dim leading/trailing numerals are real dates and
+     * their cells answer taps — callers resolve them via [Listener.onAdjacentDay].
      */
     override fun regionAt(x: Float, y: Float): Int? {
         val m = model ?: return null
         val met = metrics() ?: return null
-        val daysInMonth = m.month.lengthOfMonth()
         val col = (x / met.cellW).toInt().coerceIn(0, COLS - 1)
         val row = ((y + scrollY - met.gridTop) / met.cellH).toInt()
         if (row < 0 || row >= met.usedRows) return null
-        val day = row * COLS + col - m.leadingBlanks + 1
-        return if (day in 1..daysInMonth) day else null
+        return row * COLS + col - m.leadingBlanks + 1
     }
 
     override fun regionBounds(id: Int): Rect? = cellBounds(id)
 
     override fun isRegionClickable(id: Int): Boolean {
         val m = model ?: return false
-        return id in 1..m.month.lengthOfMonth()
+        val met = metrics() ?: return false
+        val index = id + m.leadingBlanks - 1
+        return index in 0 until met.usedRows * COLS
     }
 
     /** Kept as the a11y/hit-test entry point so one geometry serves both. */
@@ -449,7 +464,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         // (Compose's AndroidView host does not clip by default.)
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         canvas.save()
-        canvas.translate(0f, -scrollY)
+        // Glide (反馈 2026-12-06): the page slides horizontally while the
+        // drag or its settle animation runs; 0f at rest.
+        canvas.translate(dragX, -scrollY)
         if (facsimile) {
             rulePaint.color = ruleColor
             rulePaint.strokeWidth = ruleWidth
@@ -500,8 +517,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
 
                 if (!inMonth) {
                     // DESIGN §4: cross-month cells draw their dim numeral and
-                    // nothing else — no events, no tap target (regionAt
-                    // already refuses them).
+                    // nothing else — no events. They do answer taps now (反馈
+                    // 2026-12-06): selectAt resolves them to the adjacent
+                    // month's real date.
                     val dimDay = if (day < 1) day + prevMonthDays else day - daysInMonth
                     if (dimDay in 1..31) {
                         textPaint.typeface = Typeface.DEFAULT
@@ -695,6 +713,67 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private var scrollStart = 0f
     private var verticalDrag = false
 
+    // ---- 月滑动 glide (反馈 2026-12-06) -------------------------------------
+    //
+    // A ViewPager-like horizontal swipe: the page follows the finger, and on
+    // release it either glides the rest of the way (and the new month slides
+    // in from the far side) or rebounds to where it was. Toggleable — off, the
+    // grid keeps the old instant flip on fling.
+
+    /** Setting switch (month_swipe_anim); the Compose side keeps it current. */
+    var glideEnabled = true
+
+    /** Current horizontal page offset in px; drawn via canvas translate. */
+    private var dragX = 0f
+    private var horizontalDrag = false
+    private var glideAnim: android.animation.ValueAnimator? = null
+    /** Low-passed horizontal velocity in px/s, for the release decision. */
+    private var velocityX = 0f
+    private var lastX = 0f
+    private var lastT = 0L
+
+    /**
+     * The page never travels a full viewport: only the neighbouring month is
+     * not composed, so a full slide would reveal blank panel. It rubber-bands
+     * at this cap — enough to read as "the page moves", never a blank void
+     * (反馈 2026-12-06, 滑出来空白的).
+     */
+    private fun dragCap(): Float = width * 0.12f
+
+    /** Commit thresholds: past half the cap, or flicked harder than this. */
+    private val commitVelocityPxS = 1800f
+
+    private fun animateDrag(to: Float, onEnd: (() -> Unit)? = null) {
+        glideAnim?.cancel()
+        glideAnim = android.animation.ValueAnimator.ofFloat(dragX, to).apply {
+            duration = if (kotlin.math.abs(to - dragX) >= width * 0.6f) 180L else 240L
+            interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener {
+                dragX = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : android.animation.Animator.AnimatorListener {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    onEnd?.invoke()
+                }
+                override fun onAnimationStart(animation: android.animation.Animator) {}
+                override fun onAnimationCancel(animation: android.animation.Animator) {}
+                override fun onAnimationRepeat(animation: android.animation.Animator) {}
+            })
+        }.also { it.start() }
+    }
+
+    /** Slide the current page out to [dir] (+1 next, -1 prev), flip, glide in. */
+    private fun glideCommit(dir: Int) {
+        animateDrag(dir * dragCap()) {
+            // Incoming starts offset the opposite way: the new month glides
+            // the last stretch to rest instead of teleporting.
+            dragX = -dir * dragCap() * 0.6f
+            listener?.onSwipeMonth(dir)
+            animateDrag(0f)
+        }
+    }
+
     /** Pressed-cell highlight; also the slide-off and cancel handling. */
     private val press = RegionPressTracker(this, this)
 
@@ -712,6 +791,10 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 dragged = false
                 verticalDrag = false
                 scrollStart = scrollY
+                lastX = event.x
+                lastT = event.eventTime
+                velocityX = 0f
+                glideAnim?.cancel()
                 // Light the cell immediately: on a wall the user's finger is
                 // often the only confirmation that the tap registered.
                 press.onDown(event)
@@ -722,23 +805,52 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 // Fixed-height scheme: vertical drag scrolls the rows under
                 // the fixed weekday header. Once it wins the gesture it stays
                 // won — a scroll must never end by selecting a day.
-                if (!verticalDrag && maxScroll() > 0f &&
+                if (!verticalDrag && !horizontalDrag && maxScroll() > 0f &&
                     kotlin.math.abs(dy) > touchSlop && kotlin.math.abs(dy) > kotlin.math.abs(dx)
                 ) {
                     verticalDrag = true
                     dragged = true
                     press.onCancel()
                 }
-                if (verticalDrag) {
-                    scrollY = (scrollStart - dy).coerceIn(0f, maxScroll())
-                    invalidate()
-                } else {
-                    if (kotlin.math.abs(dx) > touchSlop ||
-                        kotlin.math.abs(dy) > touchSlop
-                    ) {
-                        dragged = true
+                // Glide: a horizontal drag takes the whole page with the
+                // finger. Vertical scroll wins the axis race and stays won.
+                if (!verticalDrag && !horizontalDrag &&
+                    kotlin.math.abs(dx) > touchSlop && kotlin.math.abs(dx) > kotlin.math.abs(dy)
+                ) {
+                    horizontalDrag = true
+                    dragged = true
+                    press.onCancel()
+                }
+                val dt = (event.eventTime - lastT).coerceAtLeast(1)
+                val inst = (event.x - lastX) / dt * 1000f
+                velocityX = velocityX * 0.7f + inst * 0.3f
+                lastX = event.x
+                lastT = event.eventTime
+                when {
+                    verticalDrag -> {
+                        scrollY = (scrollStart - dy).coerceIn(0f, maxScroll())
+                        invalidate()
                     }
-                    press.onMove(event)
+                    horizontalDrag -> {
+                        // Rubber band: free up to the cap, then quarter-speed
+                        // resistance past it.
+                        val cap = dragCap()
+                        dragX = if (kotlin.math.abs(dx) <= cap) {
+                            dx
+                        } else {
+                            val sign = kotlin.math.sign(dx)
+                            sign * (cap + (kotlin.math.abs(dx) - cap) * 0.25f)
+                        }
+                        invalidate()
+                    }
+                    else -> {
+                        if (kotlin.math.abs(dx) > touchSlop ||
+                            kotlin.math.abs(dy) > touchSlop
+                        ) {
+                            dragged = true
+                        }
+                        press.onMove(event)
+                    }
                 }
             }
             android.view.MotionEvent.ACTION_UP -> {
@@ -748,10 +860,26 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 val moved = kotlin.math.abs(event.x - downX) > touchSlop ||
                     kotlin.math.abs(event.y - downY) > touchSlop
                 if (tapped && !dragged && !moved) selectAt(event.x, event.y)
+                if (horizontalDrag) {
+                    val dir = if (dragX < 0f) 1 else -1
+                    val farEnough = kotlin.math.abs(dragX) > dragCap() * 0.55f
+                    val flicked = velocityX != 0f &&
+                        (dragX < 0f) == (velocityX < 0f) &&
+                        kotlin.math.abs(velocityX) > commitVelocityPxS
+                    if (farEnough || flicked) {
+                        glideCommit(dir)
+                    } else {
+                        // Rebound: the page glides back to rest.
+                        animateDrag(0f)
+                    }
+                }
+                horizontalDrag = false
                 verticalDrag = false
             }
             android.view.MotionEvent.ACTION_CANCEL -> {
                 press.onCancel()
+                if (horizontalDrag) animateDrag(0f)
+                horizontalDrag = false
                 verticalDrag = false
             }
         }
@@ -766,8 +894,20 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     }
 
     private fun selectAt(x: Float, y: Float) {
+        val m = model ?: return
         val day = regionAt(x, y) ?: return
-        selectDay(day)
+        if (day in 1..m.month.lengthOfMonth()) {
+            selectDay(day)
+        } else {
+            // A dim leading/trailing numeral is a real date (反馈 2026-12-06):
+            // tap it and the grid turns to that month with the day selected.
+            val date = if (day < 1) {
+                m.month.minusMonths(1).atDay(m.month.minusMonths(1).lengthOfMonth() + day)
+            } else {
+                m.month.plusMonths(1).atDay(day - m.month.lengthOfMonth())
+            }
+            listener?.onAdjacentDay(date)
+        }
         performClick()
     }
 

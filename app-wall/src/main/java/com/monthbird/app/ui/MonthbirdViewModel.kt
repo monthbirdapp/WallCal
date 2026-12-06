@@ -403,6 +403,15 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("agenda_collapsed", collapsed.toString()) }
     }
 
+    /** Month grid swipe animation (反馈 2026-12-06): on by default. */
+    val monthSwipeAnim: StateFlow<Boolean> =
+        settings.settingsFlow.map { it["month_swipe_anim"] != "false" }
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, true)
+
+    fun setMonthSwipeAnim(enabled: Boolean) {
+        viewModelScope.launch { settings.setSetting("month_swipe_anim", enabled.toString()) }
+    }
+
     /** The nav bar's height in dp; the physical floor is the UI's job. */
     val navHeight: StateFlow<Int> = settings.settingsFlow
         .map { it["nav_height"]?.toIntOrNull() ?: 56 }

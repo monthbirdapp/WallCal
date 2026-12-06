@@ -337,6 +337,9 @@ object SettingsCatalog {
         // memory, not a behaviour switch — collapsed shows the expand icon by
         // the 今天 pill until the household expands it again.
         Def("agenda_collapsed", BOOL, "false", attribution = Attribution.SCREEN),
+        // The month grid's swipe animation (反馈 2026-12-06): a ViewPager-like
+        // glide when swiping between months. Off = the old instant flip.
+        Def("month_swipe_anim", BOOL, "true", attribution = Attribution.SCREEN),
 
         // ---- automatic location ---------------------------------------------
         // Two switches, not one, because they answer different questions and a

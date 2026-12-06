@@ -136,11 +136,20 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         val density = resources.displayMetrics.density
         val screenScale = resources.displayMetrics.widthPixels /
             com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
-        val gridH = com.monthbird.app.hub.render.MonthGridLayout.GRID_HEIGHT_DESIGN_PX *
-            screenScale * m.uiScale
+        // 行高 scheme (反馈 2026-12-06): rows are NEVER smaller than the
+        // 4-slot scheme — 3 chips plus a "… +N" slot, i.e. chipTop + 4 chip
+        // pitches ≈ design 180 px (156.8 was the 3-chip row; the overflow
+        // slot owns a full pitch of its own). Beyond the minimum rows fill
+        // the viewport: portrait gets taller rows, short landscape scrolls.
+        val screenUi = screenScale * m.uiScale
+        val minRowH = 180f * screenUi
+        val sizedRows = maxOf(
+            (m.leadingBlanks + m.month.lengthOfMonth() + 6) / 7,
+            com.monthbird.app.hub.render.MonthGridLayout.MIN_SIZED_ROWS,
+        )
         return com.monthbird.app.hub.render.MonthGridLayout.measure(
             widthPx = width,
-            heightPx = gridH.toInt(),
+            heightPx = maxOf(height.toFloat(), sizedRows * minRowH).toInt(),
             leadingBlanks = m.leadingBlanks,
             daysInMonth = m.month.lengthOfMonth(),
             densityPx = density,
@@ -431,9 +440,14 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         //
         // The whole grid draws translated by the scroll offset: the weekday
         // header is fixed chrome above this View, and only the rows slide
-        // under it (设计 2026-12-06, 固定行高 scheme).
-        val scrollActive = maxScroll() > 0f
-        val lastFullRow = if (scrollActive) ((scrollY + height) / cellH).toInt() - 1 else -1
+        // under it (反馈 2026-12-06, 固定行高 scheme). Overflow is announced
+        // by the "… +N" slot inside each cell, not by a viewport pill — the
+        // pill overlapped the chips and the surrender band it needed cost a
+        // chip on every last row.
+        // 反馈 2026-12-06: the scrolled rows must stop at this View's top —
+        // without an explicit clip they slid under the fixed weekday header.
+        // (Compose's AndroidView host does not clip by default.)
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         canvas.save()
         canvas.translate(0f, -scrollY)
         if (facsimile) {
@@ -553,29 +567,29 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                 // every chip would ellipsize to "…" anyway.
                 val wideEnoughForText = cellW >= met.chipTextPx * 8f
                 if (m.showTitles && wideEnoughForText && !events.isNullOrEmpty()) {
-                    // The pill's band: the row the "…" pill lives in gives up
-                    // its last chip slot so the two can never overlap.
-                    var capacity = met.chipCapacity()
-                    if (scrollActive && row == lastFullRow) capacity = (capacity - 1).coerceAtLeast(0)
+                    val capacity = met.chipCapacity()
                     val shownCount = min(events.size, capacity)
-                    val total = m.counts[day] ?: events.size
-                    val hidden = total - shownCount
-                    if (hidden > 0) {
-                        // DESIGN §3: "+N" as 12px type in the cell's bottom
-                        // right corner, spending no chip row.
-                        titlePaint.textSize = (12f * designScale * m.fontScale)
-                            .coerceAtLeast(9f * density)
-                        titlePaint.typeface = Typeface.DEFAULT
-                        titlePaint.textAlign = Paint.Align.RIGHT
-                        titlePaint.color = mutedColor
-                        canvas.drawText("+$hidden", cellR - 12f * designScale, cellB - 6f * designScale, titlePaint)
-                        titlePaint.textAlign = Paint.Align.LEFT
-                    }
                     val chipH = met.chipH
                     val chipGap = met.chipGap
                     val chipL = cellL + 12f * designScale
                     val chipR = cellR - 12f * designScale
                     val chipRadius = 9f * designScale
+                    val total = m.counts[day] ?: events.size
+                    val hidden = total - shownCount
+                    if (hidden > 0) {
+                        // 反馈 2026-12-06 定式：溢出指示完整占一个 chip 槽位
+                        // （第 4 槽）——3 条 chip + 1 条 "… +N" 正好铺满，
+                        // 文字在该槽位内垂直居中，跟 chip 同一节奏。
+                        val slotY = cellT + met.chipTop + shownCount * (chipH + chipGap)
+                        val moreSize = 12f * designScale
+                        val baseline = (slotY + chipH / 2f + moreSize / 3f)
+                            .coerceAtMost(cellB - 2f)
+                        titlePaint.textSize = moreSize
+                        titlePaint.typeface = Typeface.DEFAULT
+                        titlePaint.textAlign = Paint.Align.LEFT
+                        titlePaint.color = mutedColor
+                        canvas.drawText("… +$hidden", chipL + 16f * designScale, baseline, titlePaint)
+                    }
                     var chipT = cellT + met.chipTop
                     events.take(shownCount).forEach { ev ->
                         val feed = dotColors[ev.feedIndex.mod(dotColors.size.coerceAtLeast(1))]
@@ -668,30 +682,6 @@ class MonthGridView(context: Context) : View(context), RegionSource {
             }
         }
         canvas.restore()
-        // Overflow affordance (设计 2026-12-06): when the fixed-height grid
-        // scrolls, the last fully visible row gives up its last chip band to
-        // a small "…" pill — the rows below stay reachable by scrolling, and
-        // the pill never sits *on* a chip (反馈 2026-12-06: 二者重叠).
-        if (scrollActive && lastFullRow in 0 until usedRows) {
-            val pillH = 22f * designScale
-            val pillCx = width / 2f
-            // Bottom of the last fully visible row, inside the band the
-            // row's surrendered chip left free.
-            val pillCy = gridTop + (lastFullRow + 1) * cellH - pillH / 2f - 4f * designScale
-            cellBgPaint.color = onSurfaceColor
-            cellBgPaint.alpha = 31
-            val pillW = 56f * designScale
-            canvas.drawRoundRect(pillCx - pillW / 2f, pillCy - pillH / 2f,
-                pillCx + pillW / 2f, pillCy + pillH / 2f,
-                pillH / 2f, pillH / 2f, cellBgPaint)
-            cellBgPaint.alpha = 255
-            titlePaint.textSize = 12f * designScale * m.fontScale
-            titlePaint.typeface = Typeface.DEFAULT
-            titlePaint.textAlign = Paint.Align.CENTER
-            titlePaint.color = onSurfaceColor
-            canvas.drawText("…", pillCx, pillCy + titlePaint.textSize / 3f, titlePaint)
-            titlePaint.textAlign = Paint.Align.LEFT
-        }
         if (freshModel) {
             PerfTrace.mark("grid-onDraw ${android.os.SystemClock.uptimeMillis() - drawT0}ms")
         }

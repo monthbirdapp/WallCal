@@ -260,11 +260,13 @@ object MonthGridLayout {
         val numberCentre = (DAY_CENTRE_DESIGN_PX * designScale * textScale * uiScale)
             .coerceAtMost(cellH * 0.35f)
             .coerceAtLeast(cellH * 0.10f + dayText * 0.5f)
-        // First chip clears the number disc (Ø43) with a few px to spare —
-        // 反馈 2026-12-06: the disc's bottom edge sat *on* the first chip.
+        // First chip clears the number disc (Ø43). The gap is 2px on purpose:
+        // the fixed row (156.8) must hold three chips AND the "… +N" overflow
+        // slot, and a wider gap pushed that slot into the next row
+        // (反馈 2026-12-06).
         val discR = min(DISC_DESIGN_PX * 0.5f * designScale * textScale * uiScale, cellH * 0.42f)
         val chipTop = (CHIP_TOP_DESIGN_PX * designScale)
-            .coerceAtLeast(numberCentre + discR + 4f * designScale)
+            .coerceAtLeast(numberCentre + discR + 2f * designScale)
             .coerceAtMost(cellH - chipH - chipGap)
 
         return Metrics(

@@ -27,10 +27,18 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
 
     data class Row(val key: String, val title: String, val summary: String)
 
+    /**
+     * A group is one card with a header above it. The headers say what the
+     * grouping *is* (PERSONAL_HOME §3.1: 这个家 / 这块屏 / 本机) — the
+     * boundary already existed in code; the label is what was missing.
+     */
+    data class Group(val title: String, /** Index of the group's first row. */
+                     val start: Int)
+
     data class Model(
         val rows: List<Row>,
-        /** Index of the first row of the second card. */
-        val secondCardStart: Int,
+        /** Groups in display order; starts must be ascending, first = 0. */
+        val groups: List<Group>,
         val cardColor: Int,
         val fontScale: Float = 1.0f,
         val uiScale: Float = 1.0f,
@@ -39,6 +47,21 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
     var listener: Listener? = null
 
     private var model: Model? = null
+
+    /**
+     * The row whose section is open beside the index (two-column layout, or a
+     * returning sub-page). Highlighted so "where am I" survives the scroll —
+     * the index stays visible while the right column changes.
+     */
+    private var selectedRow: Int = -1
+
+    fun setSelected(row: Int?) {
+        val next = row ?: -1
+        if (selectedRow != next) {
+            selectedRow = next
+            invalidate()
+        }
+    }
 
     private var textColor = 0xFF1C1B1F.toInt()
     private var mutedColor = 0xFF6B675E.toInt()
@@ -101,42 +124,57 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
         return min(preferred, total / m.rows.size).coerceAtLeast(minRowH)
     }
 
+    /** Header band above each group card, in px. */
+    private fun headerH(): Float = 26f * density
+
+    /**
+     * Where group [g]'s card starts: every earlier group contributes its rows
+     * plus a header band and the inter-card gap/padding.
+     */
+    private fun groupTop(g: Int, rh: Float, pad: Float): Float {
+        val m = model ?: return 0f
+        var top = pad
+        for (i in 0 until g) {
+            top += (m.groups[i + 1].start - m.groups[i].start) * rh +
+                gap() + pad + headerH()
+        }
+        return top
+    }
+
+    private fun groupAt(y: Float, rh: Float, pad: Float): Int {
+        val m = model ?: return -1
+        for (g in m.groups.indices) {
+            val top = groupTop(g, rh, pad)
+            val rows = (if (g + 1 < m.groups.size) m.groups[g + 1].start else m.rows.size) -
+                m.groups[g].start
+            if (y >= top + headerH() && y < top + headerH() + pad * 2f + rh * rows) return g
+        }
+        return -1
+    }
+
     private fun rowAt(y: Float): Int {
         val m = model ?: return -1
         if (m.rows.isEmpty()) return -1
         val rh = rowH()
-        val firstCardRows = m.secondCardStart
-        val secondCardRows = m.rows.size - firstCardRows
-
-        var top = 0f
-        for (i in 0 until m.rows.size) {
-            if (i == 0) {
-                top = cardPad()
-            } else if (i == firstCardRows) {
-                top += gap() + cardPad()
-            }
-            if (y >= top && y < top + rh) return i
-            top += rh
-        }
-        return -1
+        val pad = cardPad()
+        val g = groupAt(y, rh, pad)
+        if (g < 0) return -1
+        val within = ((y - groupTop(g, rh, pad) - headerH() - pad) / rh).toInt()
+        val row = m.groups[g].start + within
+        val end = if (g + 1 < m.groups.size) m.groups[g + 1].start else m.rows.size
+        return if (row in m.groups[g].start until end) row else -1
     }
 
     private fun cardBounds(): List<RectF> {
         val m = model ?: return emptyList()
         val rh = rowH()
-        val first = m.secondCardStart
-        val second = m.rows.size - first
         val pad = cardPad()
-        val left = 0f
-        val right = width.toFloat()
-        val firstTop = 0f
-        val firstBottom = pad * 2f + rh * first
-        val secondTop = firstBottom + gap()
-        val secondBottom = secondTop + pad * 2f + rh * second
-        return listOf(
-            RectF(left, firstTop, right, firstBottom),
-            RectF(left, secondTop, right, secondBottom),
-        )
+        return m.groups.indices.map { g ->
+            val rows = (if (g + 1 < m.groups.size) m.groups[g + 1].start else m.rows.size) -
+                m.groups[g].start
+            val top = groupTop(g, rh, pad) + headerH()
+            RectF(0f, top, width.toFloat(), top + pad * 2f + rh * rows)
+        }
     }
 
     // ---- input -------------------------------------------------------------
@@ -152,12 +190,11 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
         val m = model ?: return null
         if (id !in m.rows.indices) return null
         val rh = rowH()
-        // Closed form matching rowAt(): the first card starts at cardPad(),
-        // and crossing into the second card adds the gap plus that card's own
-        // top padding. Written as arithmetic rather than as a second walk so
-        // the two can only disagree by changing this one line.
-        val top = cardPad() + id * rh +
-            if (id >= m.secondCardStart) gap() + cardPad() else 0f
+        val pad = cardPad()
+        // The group holding [id], then the row's offset inside that card —
+        // the same walk rowAt() does, so hit test and highlight cannot drift.
+        val g = m.groups.indexOfLast { it.start <= id }
+        val top = groupTop(g, rh, pad) + headerH() + pad + (id - m.groups[g].start) * rh
         return Rect(0, top.toInt(), width, (top + rh).toInt())
     }
 
@@ -220,13 +257,29 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
             canvas.drawRoundRect(bounds, 16f * d, 16f * d, cardPaint)
         }
 
-        val firstCardRows = m.secondCardStart
-        var top = pad
+        for (g in m.groups.indices) {
+            summaryPaint.textSize = (12f * d * m.fontScale).coerceAtLeast(10.5f * d)
+            summaryPaint.color = mutedColor
+            canvas.drawText(
+                m.groups[g].title, pad + 14f * d,
+                groupTop(g, rh, pad) + summaryPaint.textSize,
+                summaryPaint,
+            )
+        }
+
         for (i in m.rows.indices) {
-            if (i == firstCardRows) top += gap() + pad
+            val g = m.groups.indexOfLast { it.start <= i }
+            var top = groupTop(g, rh, pad) + headerH() + pad + (i - m.groups[g].start) * rh
             val row = m.rows[i]
             val centerY = top + rh / 2f
 
+            val isSelected = i == selectedRow
+            if (isSelected && !press.isPressed(i)) {
+                cardPaint.color = pressBg
+                canvas.drawRoundRect(
+                    pad / 2f, top, width - pad / 2f, top + rh, 12f * d, 12f * d, cardPaint,
+                )
+            }
             if (press.isPressed(i)) {
                 cardPaint.color = pressBg
                 canvas.drawRoundRect(
@@ -234,9 +287,10 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
                 )
             }
 
-            // Leading accent tick, no icon font or vector drawable.
+            // Leading accent tick, no icon font or vector drawable. The open
+            // section's tick is full-accent and thicker; the rest stay quiet.
             cardPaint.color = accentColor
-            val tickW = 3f * d
+            val tickW = if (isSelected) 4.5f * d else 3f * d
             val tickH = 18f * d
             canvas.drawRoundRect(
                 pad + 14f * d, centerY - tickH / 2f,
@@ -262,7 +316,8 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
             canvas.drawText("\u203A", width - pad - 14f * d, centerY + 6f * d, chevronPaint)
             chevronPaint.textAlign = Paint.Align.LEFT
 
-            if (i != m.rows.size - 1 && i != firstCardRows - 1) {
+            val groupEnd = if (g + 1 < m.groups.size) m.groups[g + 1].start else m.rows.size
+            if (i != groupEnd - 1) {
                 hairlinePaint.color = mutedColor
                 hairlinePaint.alpha = 0x26
                 hairlinePaint.strokeWidth = 1f
@@ -271,7 +326,6 @@ class SettingsIndexView(context: Context) : View(context), RegionSource {
                 )
                 hairlinePaint.alpha = 0xFF
             }
-            top += rh
         }
     }
 

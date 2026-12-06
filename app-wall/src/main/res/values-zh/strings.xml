@@ -257,6 +257,10 @@
     <string name="bt_on">蓝牙已开启</string>
     <string name="bt_off">蓝牙已关闭</string>
     <string name="back_cd">返回</string>
+    <string name="settings_group_home">这个家</string>
+    <string name="settings_group_screen">这块屏</string>
+    <string name="settings_group_device">本机</string>
+    <string name="settings_pick_section">从左侧选择一项</string>
     <string name="settings_title">设置</string>
     <string name="message_board_empty">手机控制端发来的留言会显示在这里和屏保上。</string>
     <string name="capability_title">本设备能力</string>

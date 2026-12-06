@@ -265,6 +265,10 @@
     <string name="bt_on">Bluetooth on</string>
     <string name="bt_off">Bluetooth off</string>
     <string name="back_cd">Back</string>
+    <string name="settings_group_home">This household</string>
+    <string name="settings_group_screen">This screen</string>
+    <string name="settings_group_device">This device</string>
+    <string name="settings_pick_section">Pick a section on the left</string>
     <string name="settings_title">Settings</string>
     <string name="message_board_empty">Notes from phone controllers appear here and on the screensaver.</string>
     <string name="capability_title">What this device can do</string>

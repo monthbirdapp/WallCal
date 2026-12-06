@@ -6,6 +6,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1123,23 +1124,79 @@ private fun SettingsScreen(
             }
     ) {
         SettingsHeader(title, onBack = goBack)
-        Box(
+        BoxWithConstraints(
             Modifier.weight(1f).imePadding().fillMaxWidth(),
             contentAlignment = Alignment.TopCenter,
         ) {
-        Column(
-            Modifier
-                .widthIn(max = 900.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-        ) {
-            when (page) {
-                null -> SettingsIndex(onOpen = { target ->
-                    val mark = "settings:$target"
-                    com.monthbird.app.perf.PerfBaseline.interactionStart(mark)
-                    pendingPageMark[0] = mark
-                    onOpenPage(target)
-                })
+        // Two columns on a wide screen (PERSONAL_HOME §3.2): the decision is
+        // measured available width, not orientation — the same panel turned
+        // 90° can cross the threshold, and a fixed-dp guess is the same class
+        // of mistake as fixed margins.
+        val twoColumn = maxWidth >= 960.dp
+        if (twoColumn) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(340.dp)) {
+                    SettingsIndex(
+                        onOpen = onOpenPage,
+                        selected = page,
+                    )
+                }
+                Box(Modifier.weight(1f)) {
+                    if (page == null) {
+                        Text(
+                            stringResource(R.string.settings_pick_section),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    } else {
+                        Column(
+                            Modifier
+                                .widthIn(max = 900.dp)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            SettingsBody(page, vm, role, reminders, onRunPerf, pendingPageMark)
+                            Spacer(Modifier.height(Spacing.l))
+                        }
+                    }
+                }
+            }
+        } else if (page == null) {
+            SettingsIndex(onOpen = { target ->
+                val mark = "settings:$target"
+                com.monthbird.app.perf.PerfBaseline.interactionStart(mark)
+                pendingPageMark[0] = mark
+                onOpenPage(target)
+            })
+        } else {
+            Column(
+                Modifier
+                    .widthIn(max = 900.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                SettingsBody(page, vm, role, reminders, onRunPerf, pendingPageMark)
+                Spacer(Modifier.height(Spacing.l))
+            }
+        }
+    }
+    }
+}
+
+/** The section bodies, shared by both layouts. [page] == null is the caller's
+ *  problem — the narrow layout shows the index, the wide one a placeholder. */
+@Composable
+private fun SettingsBody(
+    page: String?,
+    vm: MonthbirdViewModel,
+    role: String?,
+    reminders: Boolean,
+    onRunPerf: (String) -> Unit,
+    pendingPageMark: Array<String?>,
+) {
+    when (page) {
+                null -> {}
                 "calendar" -> FeedsScreen(vm)
                 "display" -> {
                     DisplaySettings(vm)
@@ -1178,16 +1235,12 @@ private fun SettingsScreen(
                     com.monthbird.app.ui.RelaySection()
                 }
                 "about" -> AboutSettings(vm)
-                else -> {
-                    val displayZone by vm.timezone.collectAsState()
-                    com.monthbird.app.ui.SelfCheckSection(role, displayZone)
-                    com.monthbird.app.ui.GeoFixSection(vm)
-                    CrashCard(vm)
-                    PerfBaselineCard(onRun = onRunPerf)
-                }
-            }
-            Spacer(Modifier.height(Spacing.l))
-        }
+        else -> {
+            val displayZone by vm.timezone.collectAsState()
+            com.monthbird.app.ui.SelfCheckSection(role, displayZone)
+            com.monthbird.app.ui.GeoFixSection(vm)
+            CrashCard(vm)
+            PerfBaselineCard(onRun = onRunPerf)
         }
     }
 }
@@ -1282,12 +1335,45 @@ private fun RoleFooter(role: String?, onChangeRole: (String) -> Unit) {
 }
 
 @Composable
-private fun SettingsIndex(onOpen: (String) -> Unit) {
+private fun SettingsIndex(
+    onOpen: (String) -> Unit,
+    selected: String? = null,
+) {
+    // Top-level groups come from the catalog's attribution dimension
+    // (PERSONAL_HOME §3.1): 这个家 are facts the whole household shares,
+    // 这块屏 are per-panel, 本机 is pairing/diagnostics/about.
     val rows = listOf(
+        // ---- 这个家: whole-household facts (Attribution.HUB) ----
         com.monthbird.app.ui.SettingsIndexView.Row(
             "calendar",
             stringResource(R.string.feeds_title),
             stringResource(R.string.settings_calendar_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "voice",
+            stringResource(R.string.voice_title),
+            stringResource(R.string.settings_voice_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "assistant",
+            stringResource(R.string.assistant_title),
+            stringResource(R.string.settings_assistant_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "weather",
+            stringResource(R.string.weather),
+            stringResource(R.string.settings_weather_summary),
+        ),
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "message",
+            stringResource(R.string.message_board),
+            stringResource(R.string.settings_message_summary),
+        ),
+        // ---- 这块屏: per-panel (Attribution.SCREEN) ----
+        com.monthbird.app.ui.SettingsIndexView.Row(
+            "layout",
+            stringResource(R.string.home_layout_title),
+            stringResource(R.string.settings_home_layout_summary),
         ),
         com.monthbird.app.ui.SettingsIndexView.Row(
             "display",
@@ -1299,31 +1385,7 @@ private fun SettingsIndex(onOpen: (String) -> Unit) {
             stringResource(R.string.screensaver_title),
             stringResource(R.string.settings_screensaver_summary),
         ),
-        com.monthbird.app.ui.SettingsIndexView.Row(
-            "voice",
-            stringResource(R.string.voice_title),
-            stringResource(R.string.settings_voice_summary),
-        ),
-        com.monthbird.app.ui.SettingsIndexView.Row(
-            "layout",
-            stringResource(R.string.home_layout_title),
-            stringResource(R.string.settings_home_layout_summary),
-        ),
-        com.monthbird.app.ui.SettingsIndexView.Row(
-            "assistant",
-            stringResource(R.string.assistant_title),
-            stringResource(R.string.settings_assistant_summary),
-        ),
-        com.monthbird.app.ui.SettingsIndexView.Row(
-            "message",
-            stringResource(R.string.message_board),
-            stringResource(R.string.settings_message_summary),
-        ),
-        com.monthbird.app.ui.SettingsIndexView.Row(
-            "weather",
-            stringResource(R.string.weather),
-            stringResource(R.string.settings_weather_summary),
-        ),
+        // ---- 本机 ----
         com.monthbird.app.ui.SettingsIndexView.Row(
             "device",
             stringResource(R.string.device_section),
@@ -1351,11 +1413,16 @@ private fun SettingsIndex(onOpen: (String) -> Unit) {
     val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
     val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
     val cardColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f).toArgb()
+    val groupTitles = listOf(
+        stringResource(R.string.settings_group_home),
+        stringResource(R.string.settings_group_screen),
+        stringResource(R.string.settings_group_device),
+    )
 
     // Classic View: nine rows are ~45 Compose text nodes, which measured the
     // largest chunk of the settings-open frame on the reference panel.
     AndroidView(
-        modifier = Modifier.fillMaxWidth().height(604.dp),
+        modifier = Modifier.fillMaxWidth().height(760.dp),
         factory = { context -> com.monthbird.app.ui.SettingsIndexView(context) },
         update = { view ->
             view.setPalette(palette)
@@ -1365,10 +1432,17 @@ private fun SettingsIndex(onOpen: (String) -> Unit) {
                     com.monthbird.app.perf.PerfBaseline.interactionStart("settings:$key")
                 }
             }
+            view.setSelected(
+                rows.indexOfFirst { it.key == selected }.takeIf { it >= 0 },
+            )
             view.setModel(
                 com.monthbird.app.ui.SettingsIndexView.Model(
                     rows = rows,
-                    secondCardStart = 4,
+                    groups = groupTitles.mapIndexed { g, t ->
+                        com.monthbird.app.ui.SettingsIndexView.Group(
+                            t, intArrayOf(0, 5, 8)[g],
+                        )
+                    },
                     cardColor = cardColor,
                     fontScale = fontScale,
                     uiScale = uiScale,

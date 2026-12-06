@@ -61,11 +61,23 @@ object SettingsCatalog {
      *                range or a set (a timezone id, a ratio, a packed record).
      *                Returns true when the value is acceptable.
      */
+    /**
+     * Who a setting belongs to (PERSONAL_HOME §3.1): the settings page's
+     * top-level sections are generated from this, not from hand-written
+     * grouping code. HUB = a fact about the household, SCREEN = per-panel,
+     * DEVICE = private to this machine (never travels the protocol),
+     * ACCOUNT = follows the person (arrives with the account batch).
+     */
+    enum class Attribution { HUB, SCREEN, DEVICE, ACCOUNT }
+
     data class Def(
         val id: String,
         val type: Type,
         val default: String,
         val scope: Scope = Scope.SETTINGS,
+        /** Which experimental feature owns this setting, if any (§3.1.1). */
+        val feature: String? = null,
+        val attribution: Attribution = Attribution.HUB,
         val range: IntRange? = null,
         val allowed: Set<String> = emptySet(),
         val reported: Boolean = true,
@@ -118,15 +130,15 @@ object SettingsCatalog {
 
     val ALL: List<Def> = listOf(
         // ---- wall behaviour -------------------------------------------------
-        Def("keep_screen_on", BOOL, "true"),
-        Def("brightness", INT, "100", range = 1..100),
-        Def("view_mode", ENUM, "month", allowed = setOf("month", "week", "timeline", "table")),
+        Def("keep_screen_on", BOOL, "true", attribution = Attribution.SCREEN),
+        Def("brightness", INT, "100", attribution = Attribution.SCREEN, range = 1..100),
+        Def("view_mode", ENUM, "month", attribution = Attribution.SCREEN, allowed = setOf("month", "week", "timeline", "table")),
         // The home screen as a widget board: which widgets, where, and how big.
         // Stored in grid cells (12x8), not pixels, so an arrangement survives a
         // panel-resolution change. Blank means "use the default for this panel",
         // and an unreadable value falls back to the default rather than blanking
         // the wall — see WidgetGrid.parse.
-        Def("home_layout", STR, ""),
+        Def("home_layout", STR, "", attribution = Attribution.SCREEN),
         // Where a mirror panel gets its calendar data.
         //
         // Empty means "this device owns its own calendar", which is the wall
@@ -135,14 +147,14 @@ object SettingsCatalog {
         // ordinary configuration so a phone can point one panel at a hub without
         // walking to it, and it is stored as text because a mirror may be behind
         // a tunnel where the address is not a LAN IP.
-        Def("mirror_hub", STR, ""),
+        Def("mirror_hub", STR, "", attribution = Attribution.SCREEN),
         // Whether this panel draws locally from data (the normal mirror) or only
         // shows the hub's rendered frame.
         //
         // A capability, not a preference, is what decides it — but which one this
         // panel chose has to be *visible*, because "the picture is a bit soft" and
         // "this screen is on the fallback path" are otherwise indistinguishable.
-        Def("mirror_tier", ENUM, "data", allowed = setOf("data", "frame")),
+        Def("mirror_tier", ENUM, "data", attribution = Attribution.SCREEN, allowed = setOf("data", "frame")),
         // Where a FRAME-tier panel gets its pixels.
         //
         // Render is a node, not a feature of the hub: it can run on a NAS while
@@ -154,85 +166,85 @@ object SettingsCatalog {
         // A render node authenticates through the same protocol as every other
         // client — /render is a resource on a hub, whichever process serves it —
         // so moving the renderer to another machine is a setting, not a rebuild.
-        Def("render_node", STR, "", check = { raw ->
+        Def("render_node", STR, "", attribution = Attribution.HUB, check = { raw ->
             raw.isBlank() || (raw.length <= 253 && raw.none { it.isWhitespace() })
         }),
-        Def("skin", ENUM, "classic", allowed = SKINS),
-        Def("reminders", BOOL, "true"),
+        Def("skin", ENUM, "classic", attribution = Attribution.SCREEN, allowed = SKINS),
+        Def("reminders", BOOL, "true", attribution = Attribution.HUB),
         // Full-screen alert when a reminder fires. On for a wall: the panel is in
         // a room and nobody is looking at the notification shade, so a shade-only
         // reminder is not a reminder. Off on a phone that happens to run the app.
-        Def("alarm_fullscreen", BOOL, "true"),
+        Def("alarm_fullscreen", BOOL, "true", attribution = Attribution.HUB),
         // How often an unacknowledged alert rings again. 0 means once, which is
         // a legitimate choice for a bedroom wall — repeating at 06:00 in a room
         // someone is asleep in is a complaint, not a feature.
-        Def("alarm_repeat_min", INT, "5", range = 0..60),
+        Def("alarm_repeat_min", INT, "5", attribution = Attribution.HUB, range = 0..60),
         // The snooze button's interval, fixed rather than a picker: one number a
         // person can learn, and a dialog at 06:00 for the snooze duration is a
         // worse interaction than the one it replaces.
-        Def("alarm_snooze_min", INT, "10", range = 1..120),
+        Def("alarm_snooze_min", INT, "10", attribution = Attribution.HUB, range = 1..120),
         // Spoken morning briefing. Three settings, because the three questions
         // are genuinely separate: whether it speaks at all, at what hour, and
         // whether it also reads the day's tasks or only calendar events. A
         // single "voice on" would force one answer to all three.
-        Def("voice_briefing", BOOL, "false"),
-        Def("voice_hour", INT, "7", range = 0..23),
-        Def("voice_include_tasks", BOOL, "true"),
+        Def("voice_briefing", BOOL, "false", attribution = Attribution.HUB),
+        Def("voice_hour", INT, "7", attribution = Attribution.HUB, range = 0..23),
+        Def("voice_include_tasks", BOOL, "true", attribution = Attribution.HUB),
         // Which engine speaks. "device" uses whatever the panel ships and costs
         // nothing; "remote" uses a configured HTTPS endpoint. Neither is a
         // build-time constant: the panel may have no engine, and a product must
         // not compile a subscription key into itself.
-        Def("voice_provider", ENUM, "device", allowed = setOf("device", "remote")),
+        Def("voice_provider", ENUM, "device", attribution = Attribution.HUB, allowed = setOf("device", "remote")),
         // The two halves of a remote provider. Both blank by default, and both
         // required before "remote" can be chosen — an empty key is "not
         // configured" rather than a silent failure at 7 a.m.
-        Def("voice_remote_endpoint", STR, "", check = { raw ->
+        Def("voice_remote_endpoint", STR, "", attribution = Attribution.HUB, check = { raw ->
             raw.isBlank() || raw.startsWith("https://") || raw.startsWith("http://")
         }),
         // A credential, so it is not reported in `/status`: a phone does not need
         // it back, and echoing a key is how it ends up in a log.
-        Def("voice_remote_key", STR, "", reported = false),
+        Def("voice_remote_key", STR, "", attribution = Attribution.HUB, reported = false),
         // ---- assistant (experimental) ------------------------------------
         // An OpenAI-compatible chat endpoint. Endpoint, model and key are all
         // configuration; none is compiled in, and the key is write-only. With any
         // of them blank the assistant is "not set up", which the UI says plainly
         // rather than failing at the first question.
-        Def("assistant_endpoint", STR, "", check = { raw ->
+        Def("assistant_endpoint", STR, "", feature = "assistant", attribution = Attribution.HUB, check = { raw ->
             raw.isBlank() || raw.startsWith("https://") || raw.startsWith("http://")
         }),
-        Def("assistant_model", STR, ""),
-        Def("assistant_key", STR, "", reported = false),
+        Def("assistant_model", STR, "", feature = "assistant", attribution = Attribution.HUB),
+        Def("assistant_key", STR, "", feature = "assistant", attribution = Attribution.HUB, reported = false),
         // Free text appended to the system prompt: house rules, preferred names,
         // anything the household wants the assistant to know. No default, because
         // a shipped example would read as guidance we endorse.
-        Def("assistant_skill", STR, ""),
+        Def("assistant_skill", STR, "", feature = "assistant", attribution = Attribution.HUB),
         // ---- voice input (experimental) -----------------------------------
         // Wake word, then speech recognition, then the text goes to the
         // assistant. Off by default and **foreground only**: the listener exists
         // while the month screen is visible and is destroyed when it is not, so
         // the wall is not a listening device in an empty room. That limit is not
         // a setting — it is what makes the feature offerable at all.
-        Def("voice_wake", BOOL, "false"),
+        Def("voice_wake", BOOL, "false", feature = "voice_wake", attribution = Attribution.SCREEN),
         // Extra wake phrases, comma-separated, on top of the language defaults.
         // Stored as text rather than a list because the catalog is one flat table
         // of strings and a household's phrase may contain anything; splitting is
         // the matcher's job.
-        Def("voice_wake_phrases", STR, ""),
+        Def("voice_wake_phrases", STR, "", feature = "voice_wake", attribution = Attribution.SCREEN),
         // ---- screensaver, sleep and video ----------------------------------
         // These sat under the voice-input heading for a while because the
         // heading was added for the wake word and everything after it drifted
         // into it. A section comment that is wrong is worse than none: it is
         // how a reader concludes the catalog has a grouping and stops looking.
-        Def("screensaver", BOOL, "false"),
-        Def("ss_interval_s", INT, "300", range = 15..3600),
-        Def("ss_idle_min", INT, "5", range = 1..60),
-        Def("ss_mode", ENUM, "sequence", allowed = setOf("sequence", "shuffle")),
+        Def("screensaver", BOOL, "false", attribution = Attribution.SCREEN),
+        Def("ss_interval_s", INT, "300", attribution = Attribution.SCREEN, range = 15..3600),
+        Def("ss_idle_min", INT, "5", attribution = Attribution.SCREEN, range = 1..60),
+        Def("ss_mode", ENUM, "sequence", attribution = Attribution.SCREEN, allowed = setOf("sequence", "shuffle")),
         // Whether the screensaver also plays the video clips in the wall's media
         // folder. Off by default: a panel with no hardware H.264 decoder cannot
         // play them at all, and even one that can should not start decoding
         // video because a default was convenient. The settings UI disables the
         // switch when the decoder is missing rather than hiding it.
-        Def("ss_video", BOOL, "false"),
+        Def("ss_video", BOOL, "false", attribution = Attribution.SCREEN),
         // Where to get frames when this panel has a JPEG decoder but no H.264.
         //
         // A host name or address, not a device id: the transcoding device is
@@ -241,7 +253,7 @@ object SettingsCatalog {
         // Empty means "play locally or not at all", which is the right default —
         // sending video across a household's network must be opted into, not
         // discovered. Experimental: see the settings page's own wording.
-        Def("ss_video_transcode_from", STR, "", check = { raw ->
+        Def("ss_video_transcode_from", STR, "", attribution = Attribution.SCREEN, check = { raw ->
             // Host[:port], or empty. Deliberately loose: a hostname may contain
             // almost anything, and a bad one fails at connect with a message
             // that is more useful than a rejection here.
@@ -250,33 +262,30 @@ object SettingsCatalog {
         // Sleep is not the screensaver: the screensaver shows photos, sleep goes
         // dark. Both are idle-triggered, with separate thresholds, because a
         // household may want photos after 5 minutes and darkness after 40.
-        Def("sleep_enabled", BOOL, "false"),
-        Def("sleep_after_min", INT, "30", range = 1..240),
-        Def("sleep_brightness", INT, "0", range = 0..10),
+        Def("sleep_enabled", BOOL, "false", attribution = Attribution.SCREEN),
+        Def("sleep_after_min", INT, "30", attribution = Attribution.SCREEN, range = 1..240),
+        Def("sleep_brightness", INT, "0", attribution = Attribution.SCREEN, range = 0..10),
 
         // ---- display and localisation ---------------------------------------
-        Def("font_scale", ENUM, "1.0", scope = Scope.DISPLAY, allowed = FONT_SCALES),
-        Def(
-            "ui_scale", STR, "1.0", scope = Scope.DISPLAY,
+        Def("font_scale", ENUM, "1.0", attribution = Attribution.SCREEN, scope = Scope.DISPLAY, allowed = FONT_SCALES),
+        Def("ui_scale", STR, "1.0", attribution = Attribution.SCREEN, scope = Scope.DISPLAY,
             check = { it.toFloatOrNull()?.let { f -> f in 1.0f..4.0f } == true },
         ),
-        Def("language", ENUM, "", scope = Scope.DISPLAY, allowed = LANGUAGES),
-        Def(
-            "timezone", STR, "", scope = Scope.DISPLAY,
+        Def("language", ENUM, "", attribution = Attribution.SCREEN, scope = Scope.DISPLAY, allowed = LANGUAGES),
+        Def("timezone", STR, "", attribution = Attribution.SCREEN, scope = Scope.DISPLAY,
             // "" means "follow the device"; anything else must be a real id.
             check = { it.isBlank() || runCatching { java.time.ZoneId.of(it) }.isSuccess },
         ),
-        Def("clock_24", BOOL, "true", scope = Scope.DISPLAY),
-        Def("week_start", ENUM, "", scope = Scope.DISPLAY, allowed = WEEK_START),
-        Def("temp_unit", ENUM, "C", scope = Scope.DISPLAY, allowed = setOf("C", "F")),
-        Def("motion", ENUM, "", scope = Scope.DISPLAY, allowed = MOTION),
+        Def("clock_24", BOOL, "true", attribution = Attribution.SCREEN, scope = Scope.DISPLAY),
+        Def("week_start", ENUM, "", attribution = Attribution.SCREEN, scope = Scope.DISPLAY, allowed = WEEK_START),
+        Def("temp_unit", ENUM, "C", attribution = Attribution.SCREEN, scope = Scope.DISPLAY, allowed = setOf("C", "F")),
+        Def("motion", ENUM, "", attribution = Attribution.SCREEN, scope = Scope.DISPLAY, allowed = MOTION),
         // Which table the wall shows when view_mode is "table". A blank id is
         // not an error: it means "the first table in menu order", so switching
         // the mode alone always shows something. The character set matches what
         // the table routes accept, because the id becomes a filename on the
         // headless host.
-        Def(
-            "table_id", STR, "", scope = Scope.DISPLAY,
+        Def("table_id", STR, "", attribution = Attribution.SCREEN, scope = Scope.DISPLAY,
             check = { raw ->
                 raw.isEmpty() || (raw.length <= 64 &&
                     raw.all { it.isLetterOrDigit() || it == '_' || it == '-' })
@@ -284,8 +293,7 @@ object SettingsCatalog {
         ),
         // Same id rules as table_id: it becomes a filename on a headless host and
         // a path segment on the wire.
-        Def(
-            "checklist_id", STR, "", scope = Scope.DISPLAY,
+        Def("checklist_id", STR, "", attribution = Attribution.SCREEN, scope = Scope.DISPLAY,
             check = { raw ->
                 raw.isEmpty() || (raw.length <= 64 &&
                     raw.all { it.isLetterOrDigit() || it == '_' || it == '-' })
@@ -294,8 +302,7 @@ object SettingsCatalog {
         // Four values in one record ("l,t,r,b"): they describe one rectangle and
         // a half-applied set would move content twice. Packed records are the
         // reason [check] exists.
-        Def(
-            "edge_insets", STR, "", scope = Scope.DISPLAY,
+        Def("edge_insets", STR, "", attribution = Attribution.SCREEN, scope = Scope.DISPLAY,
             check = { raw ->
                 if (raw.isBlank()) return@Def true
                 val parts = raw.split(',').mapNotNull { it.trim().toIntOrNull() }
@@ -306,7 +313,7 @@ object SettingsCatalog {
         // ---- forced orientation ---------------------------------------------
         // `auto` follows the panel; a number pins the surface. For panels with
         // no accelerometer, or one mounted sideways, `auto` is wrong.
-        Def("rotation", ENUM, "auto", allowed = ROTATIONS),
+        Def("rotation", ENUM, "auto", attribution = Attribution.SCREEN, allowed = ROTATIONS),
 
         // ---- shell navigation bar (SHELL_NAV §1.1) ---------------------------
         // The household's chosen chrome height, in dp. The range starts at the
@@ -314,20 +321,18 @@ object SettingsCatalog {
         // panel is more than 48dp) is enforced where the bar draws, because the
         // catalog stores what a controller wrote and the panel knows its own
         // density.
-        Def("nav_height", INT, "56", range = 48..120),
+        Def("nav_height", INT, "56", attribution = Attribution.SCREEN, range = 48..120),
         // Who is acting on this wall right now (a UserNode id, empty = none).
         // Not access control — the wall is a shared device and this picks the
         // default author and task completer — so any controller may set it,
         // but it must still travel the protocol so every client sees the same
         // "who".
-        Def("current_user", STR, "", check = { it.length <= 64 }),
-    // Which view the Home screen fixes on (产品决定 2026-12-06): month /
-    // week / timeline. Home decouples from the app list's calendar pages —
-    // they share the event set and selected date, not the view choice.
-    // "widget" (the component board) joins once it is a real view.
-    // "board" is the 12x8 widget board (组件模式) — a full home option,
-    // not just a wide-screen bonus.
-    Def("home_mode", ENUM, "month", allowed = setOf("month", "week", "timeline", "board")),
+        Def("current_user", STR, "", attribution = Attribution.HUB, check = { it.length <= 64 }),
+        // Which view the Home screen fixes on (产品决定 2026-12-06): month /
+        // week / timeline / board. Home decouples from the app list's
+        // calendar pages — they share the event set and selected date, not
+        // the view choice.
+    Def("home_mode", ENUM, "month", attribution = Attribution.SCREEN, allowed = setOf("month", "week", "timeline", "board")),
 
         // ---- automatic location ---------------------------------------------
         // Two switches, not one, because they answer different questions and a
@@ -342,8 +347,8 @@ object SettingsCatalog {
         // Both off by default. A wall that silently rewrites its clock because
         // its owner carried it to another country is a surprise; the panel opts
         // in, and a manually chosen zone or city always wins over the network.
-        Def("auto_timezone", BOOL, "false"),
-        Def("auto_location", BOOL, "false"),
+        Def("auto_timezone", BOOL, "false", attribution = Attribution.SCREEN),
+        Def("auto_location", BOOL, "false", attribution = Attribution.HUB),
 
         // ---- the household's weather place -----------------------------------
         // These sat outside the catalog for a while — Android-only keys, absent
@@ -357,9 +362,9 @@ object SettingsCatalog {
         // which is how the Android side has always stored them, and one storage
         // shape across backends is the reason this table stores strings at all.
         // Empty city means weather is off; the coordinates are meaningless then.
-        Def("weather_city", STR, "", check = { it.length <= 64 }),
-        Def("weather_lat", STR, "", check = { it.isBlank() || it.toDoubleOrNull() != null }),
-        Def("weather_lon", STR, "", check = { it.isBlank() || it.toDoubleOrNull() != null }),
+        Def("weather_city", STR, "", attribution = Attribution.HUB, check = { it.length <= 64 }),
+        Def("weather_lat", STR, "", attribution = Attribution.HUB, check = { it.isBlank() || it.toDoubleOrNull() != null }),
+        Def("weather_lon", STR, "", attribution = Attribution.HUB, check = { it.isBlank() || it.toDoubleOrNull() != null }),
 
         // ---- touch feedback --------------------------------------------------
         // A wall is read from across a room: a touch whose effect is a small,
@@ -373,18 +378,18 @@ object SettingsCatalog {
         // Whether the hardware *can* do it, and whether the system is currently
         // muted, are two other questions that must not be folded in here: see
         // Capabilities (exists at all) and the settings UI (user's choice).
-        Def("tap_sound", BOOL, "false"),
-        Def("tap_volume", INT, "60", range = 0..100),
-        Def("tap_haptic", BOOL, "false"),
+        Def("tap_sound", BOOL, "false", attribution = Attribution.SCREEN),
+        Def("tap_volume", INT, "60", attribution = Attribution.SCREEN, range = 0..100),
+        Def("tap_haptic", BOOL, "false", attribution = Attribution.SCREEN),
 
         // ---- remembered state ------------------------------------------------
         // Written by the wall, never by a controller: these are "where I was",
         // not "how to behave". They ride the same path so a restart restores
         // them from one store instead of a second, half-migrated one.
-        Def("last_month", STR, "", reported = false, writable = false, check = { raw ->
+        Def("last_month", STR, "", attribution = Attribution.DEVICE, reported = false, writable = false, check = { raw ->
             raw.isBlank() || runCatching { java.time.YearMonth.parse(raw) }.isSuccess
         }),
-        Def("last_selected", STR, "", reported = false, writable = false, check = { raw ->
+        Def("last_selected", STR, "", attribution = Attribution.DEVICE, reported = false, writable = false, check = { raw ->
             raw.isBlank() || runCatching { java.time.LocalDate.parse(raw) }.isSuccess
         }),
 
@@ -396,9 +401,9 @@ object SettingsCatalog {
         //
         // Empty means "this hub owns its data", which is the normal state; the
         // relay branch does not exist at all then.
-        Def("relay_parent", STR, "", reported = false, writable = false),
-        Def("relay_parent_sign", STR, "", reported = false, writable = false),
-        Def("relay_parent_seal", STR, "", reported = false, writable = false),
+        Def("relay_parent", STR, "", attribution = Attribution.DEVICE, reported = false, writable = false),
+        Def("relay_parent_sign", STR, "", attribution = Attribution.DEVICE, reported = false, writable = false),
+        Def("relay_parent_seal", STR, "", attribution = Attribution.DEVICE, reported = false, writable = false),
     )
 
     private val byId: Map<String, Def> = ALL.associateBy { it.id }

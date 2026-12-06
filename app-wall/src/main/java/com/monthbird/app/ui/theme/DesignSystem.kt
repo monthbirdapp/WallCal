@@ -194,6 +194,12 @@ data class PaletteSpec(
     val gridTextDim: Color = Color.Unspecified,
     /** Today block hairline; CLAY light needs it, most surfaces do not. */
     val gridTodayStroke: Color = Color.Unspecified,
+    /**
+     * Draw selected/today as rounded blocks instead of circles around the
+     * numeral (CLAY_SPEC §3). A flag like [facsimile]: renderers learn the
+     * style from the palette they are already handed.
+     */
+    val gridBlockCells: Boolean = false,
     /** Feed dot colors, index-stable across skins. */
     val feedDots: List<Color>,
     /**
@@ -272,6 +278,7 @@ private object Skins {
         gridTextDim = Color(r.gridTextDim.toInt()),
         gridTodayStroke = Color(r.gridTodayStroke.toInt()),
         feedDots = r.feedDots.map { Color(it.toInt()) },
+        gridBlockCells = true,
     )
 
     val clay = SkinSpec(
@@ -484,6 +491,8 @@ data class GridPalette(
     val todayStroke: Int,
     /** Printed facsimile: serif numerals and rules between cells. */
     val facsimile: Boolean = false,
+    /** Rounded-block selected/today cells instead of circles. */
+    val blockCells: Boolean = false,
 )
 
 fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
@@ -498,5 +507,6 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
     outline = p.outline.toArgb(),
     dim = p.gridTextDim.takeOrElse { p.onSurfaceVariant }.toArgb(),
     todayStroke = p.gridTodayStroke.takeOrElse { p.gridToday }.toArgb(),
+    blockCells = p.gridBlockCells,
     facsimile = p.facsimile,
 )

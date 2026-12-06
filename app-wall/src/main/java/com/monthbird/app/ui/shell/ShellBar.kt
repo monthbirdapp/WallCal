@@ -40,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -584,38 +586,42 @@ private fun PinnedSlot(
             .fillMaxHeight(),
         contentAlignment = Alignment.Center,
     ) {
-        // Same press language as every other slot: the ripple hugs the glyph
-        // in a 48dp rounded square (产品决定 2026-12-06), not the column.
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(MaterialTheme.shapes.small)
-                .combinedClickable(
-                    // Edit mode owns the slot: a tap there must not launch
-                    // the page under the editor (产品决定 2026-12-06).
-                    enabled = !editMode,
-                    onClick = onOpen,
-                    onLongClick = onLongClick,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            EntryIcon(
-                entry,
-                size = 26.dp,
-                tint = MaterialTheme.colorScheme.onSurface,
-                contentDescription = entry.title,
-            )
+        // Anchor WITHOUT clip: the × chip straddles the icon's corner and
+        // must not be cut by the press box's rounded clip (found on device —
+        // the badge lost its overhanging half).
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            // Same press language as every other slot: the ripple hugs the
+            // glyph in a 48dp rounded square (产品决定 2026-12-06).
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(MaterialTheme.shapes.small)
+                    .combinedClickable(
+                        // Edit mode owns the slot: a tap there must not
+                        // launch the page under the editor (产品决定
+                        // 2026-12-06).
+                        enabled = !editMode,
+                        onClick = onOpen,
+                        onLongClick = onLongClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                EntryIcon(
+                    entry,
+                    size = 26.dp,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    contentDescription = entry.title,
+                )
+            }
             // Edit mode: the × sits ON the icon's corner, straddling half of
-            // it (产品决定 2026-12-06) — same chip as the picker's +, so the
-            // linear glyph doesn't float orphaned beside the clay art.
+            // it (产品决定 2026-12-06), outside the clipped press box.
             if (editMode) {
                 SlotBadge(
-                    iconRes = drawable.linear_act_close,
-                    tint = MaterialTheme.colorScheme.error,
+                    remove = true,
                     contentDescription = entry.title + " " + "×",
                     modifier = Modifier.align(Alignment.TopEnd),
-                    offsetX = 6.dp,
-                    offsetY = (-4).dp,
+                    offsetX = 5.dp,
+                    offsetY = (-5).dp,
                     onClick = onUnpin,
                 )
             }
@@ -811,9 +817,7 @@ private fun EntryCell(
                 // glyph stays legible on the clay art.
                 if (editMode) {
                     SlotBadge(
-                        iconRes = drawable.linear_act_add,
-                        tint = if (entry.def.available && !full) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        remove = false,
                         contentDescription = stringResource(R.string.shell_edit_pin_cd),
                         modifier = Modifier.align(Alignment.TopEnd),
                     )
@@ -841,42 +845,61 @@ private fun EntryCell(
 }
 
 /**
- * A small chip (surface disc + hairline) holding a linear glyph, parked on
- * an icon's top-end corner: the linear × / + would otherwise look orphaned
- * next to the clay art. The disc lets it straddle half off the icon and
- * still read.
+ * The edit badge: a **solid white disc** with a bold + (pin, success green)
+ * or × (unpin, error red), parked on an icon's top-end corner straddling
+ * half of it (产品决定 2026-12-06). No third colour and no hairline: white
+ * disc, one glyph colour. The glyph keeps an edge ring inside the disc
+ * about as thick as the glyph's own stroke — it never touches the rim.
+ *
+ * The glyph is drawn, not an icon asset: the 2dp-stroke linear set reads
+ * skinny at this size, and the spec asks for a bold stroke.
  */
 @Composable
 private fun SlotBadge(
-    iconRes: Int,
-    tint: androidx.compose.ui.graphics.Color,
+    remove: Boolean,
     contentDescription: String,
     modifier: Modifier = Modifier,
     offsetX: androidx.compose.ui.unit.Dp = 8.dp,
     offsetY: androidx.compose.ui.unit.Dp = (-8).dp,
     onClick: (() -> Unit)? = null,
 ) {
+    // Success green echoes the tasks clay plate (#35C77A family); the error
+    // red stays on the theme's error role.
+    val glyphColor = if (remove) MaterialTheme.colorScheme.error
+    else androidx.compose.ui.graphics.Color(0xFF2FA966)
     Box(
         modifier
             .offset(x = offsetX, y = offsetY)
             .size(20.dp)
-            .background(MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape)
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                androidx.compose.foundation.shape.CircleShape,
-            )
+            // Pure white solid disc, no hairline (产品决定 2026-12-06).
+            .background(androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.CircleShape)
+            .semantics { this.contentDescription = contentDescription }
             .then(
                 if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(12.dp),
-        )
+        androidx.compose.foundation.Canvas(
+            // (20-13)/2 = 3.5dp white rim ≈ the 2.5dp stroke: the glyph
+            // never touches the disc's edge.
+            Modifier.size(13.dp)
+        ) {
+            val s = size.width
+            val stroke = 2.5.dp.toPx()
+            val inset = stroke * 0.9f
+            val cap = androidx.compose.ui.graphics.StrokeCap.Round
+            if (remove) {
+                drawLine(glyphColor, androidx.compose.ui.geometry.Offset(inset, inset),
+                    androidx.compose.ui.geometry.Offset(s - inset, s - inset), stroke, cap)
+                drawLine(glyphColor, androidx.compose.ui.geometry.Offset(s - inset, inset),
+                    androidx.compose.ui.geometry.Offset(inset, s - inset), stroke, cap)
+            } else {
+                drawLine(glyphColor, androidx.compose.ui.geometry.Offset(s / 2, inset),
+                    androidx.compose.ui.geometry.Offset(s / 2, s - inset), stroke, cap)
+                drawLine(glyphColor, androidx.compose.ui.geometry.Offset(inset, s / 2),
+                    androidx.compose.ui.geometry.Offset(s - inset, s / 2), stroke, cap)
+            }
+        }
     }
 }
 

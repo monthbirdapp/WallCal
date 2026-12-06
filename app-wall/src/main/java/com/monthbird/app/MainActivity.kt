@@ -795,8 +795,9 @@ private fun WallRoleScreen(
             screen.startsWith("calendar:") -> com.monthbird.app.hub.lan.ViewMode.valueOf(
                 screen.removePrefix("calendar:").uppercase(),
             )
+            // board is not a ViewMode; Home renders MONTH through forceBoard.
             screen == "home" -> com.monthbird.app.hub.lan.ViewMode.valueOf(
-                homeMode.uppercase(),
+                (if (homeMode == "board") "month" else homeMode).uppercase(),
             )
             else -> viewMode
         }
@@ -1157,7 +1158,7 @@ private fun SettingsScreen(
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
                         ) {
-                            SettingsBody(page, vm, role, reminders, onRunPerf, pendingPageMark)
+                            SettingsBody(page, vm, role, reminders, onRunPerf, pendingPageMark, onOpenPage)
                             Spacer(Modifier.height(Spacing.l))
                         }
                     }
@@ -1177,7 +1178,7 @@ private fun SettingsScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                SettingsBody(page, vm, role, reminders, onRunPerf, pendingPageMark)
+                SettingsBody(page, vm, role, reminders, onRunPerf, pendingPageMark, onOpenPage)
                 Spacer(Modifier.height(Spacing.l))
             }
         }
@@ -1195,11 +1196,15 @@ private fun SettingsBody(
     reminders: Boolean,
     onRunPerf: (String) -> Unit,
     pendingPageMark: Array<String?>,
+    onOpenPage: (String) -> Unit = {},
 ) {
     when (page) {
                 null -> {}
                 "calendar" -> FeedsScreen(vm)
-                "members" -> com.monthbird.app.ui.MembersCard(vm)
+                "members" -> com.monthbird.app.ui.MembersCard(
+                    vm,
+                    onOpenCalendars = { onOpenPage("calendar") },
+                )
                 "display" -> {
                     DisplaySettings(vm)
                     RemindersSwitch(reminders) { vm.setReminders(it) }

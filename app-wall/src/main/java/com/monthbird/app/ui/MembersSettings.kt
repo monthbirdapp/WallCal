@@ -47,7 +47,7 @@ import com.monthbird.app.ui.theme.Spacing
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun MembersCard(vm: MonthbirdViewModel) {
+fun MembersCard(vm: MonthbirdViewModel, onOpenCalendars: () -> Unit = {}) {
     val users by vm.users.collectAsState()
     val subscriptions by vm.subscriptions.collectAsState()
     val calendarNodes by vm.calendarNodes.collectAsState()
@@ -157,6 +157,9 @@ fun MembersCard(vm: MonthbirdViewModel) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    TextButton(onClick = onOpenCalendars) {
+                        Text(stringResource(R.string.members_open_calendars))
+                    }
                     Row {
                         TextButton(onClick = { editing = user }) {
                             Text(stringResource(R.string.members_edit))

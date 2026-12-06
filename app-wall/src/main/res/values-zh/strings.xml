@@ -273,6 +273,7 @@
     <string name="members_devices">设备</string>
     <string name="members_calendars">日历</string>
     <string name="members_none">无</string>
+    <string name="members_open_calendars">去日历订阅设置属主</string>
     <string name="members_bind_hint">日历按设备归属：属主在「日历订阅」页设置。</string>
     <string name="members_remove">移除</string>
     <string name="members_remove_title">移除 %1$s？</string>

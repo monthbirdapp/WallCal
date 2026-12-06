@@ -281,6 +281,7 @@
     <string name="members_devices">Devices</string>
     <string name="members_calendars">Calendars</string>
     <string name="members_none">None</string>
+    <string name="members_open_calendars">Set calendar owners</string>
     <string name="members_bind_hint">Calendars bind by device: set the subscription owner on the calendar page.</string>
     <string name="members_remove">Remove</string>
     <string name="members_remove_title">Remove %s?</string>

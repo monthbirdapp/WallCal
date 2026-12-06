@@ -418,11 +418,14 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                             cellBgPaint.color = selectedBg
                             canvas.drawRoundRect(blockL, blockT, blockR, blockB, cellRadiusPx, cellRadiusPx, cellBgPaint)
                             if (isToday) {
-                                // selected + today: a small page-coloured dot at
-                                // the block's lower right says both at once.
-                                val dotR = 3f * density
-                                cellBgPaint.color = todayBg
-                                canvas.drawCircle(blockR - dotR * 1.6f, blockB - dotR * 1.6f, dotR, cellBgPaint)
+                                // selected + today: the today ring rides on the
+                                // selected block, around the number — same shape
+                                // as an alone-today, so the two states compose
+                                // instead of inventing a third one (产品反馈
+                                // 2026-12-06).
+                                ringPaint.color = if (todayStroke != todayBg) todayStroke else accentColor
+                                ringPaint.strokeWidth = density
+                                canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
                             }
                         } else {
                             cellBgPaint.color = selectedBg
@@ -432,17 +435,15 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                         textPaint.color = onBg
                     }
                     isToday -> {
-                        if (blockCells) {
-                            cellBgPaint.color = todayBg
-                            canvas.drawRoundRect(blockL, blockT, blockR, blockB, cellRadiusPx, cellRadiusPx, cellBgPaint)
-                            if (todayStroke != todayBg) {
-                                ringPaint.color = todayStroke
-                                ringPaint.strokeWidth = density
-                                canvas.drawRoundRect(blockL, blockT, blockR, blockB, cellRadiusPx, cellRadiusPx, ringPaint)
-                            }
-                        } else {
-                            ringPaint.color = accentColor
-                            canvas.drawCircle(cx, numberCy, ringRadius, ringPaint)
+                        // 产品反馈 2026-12-06: today is the small circle around
+                        // the date again — a whole-cell block read as "selected"
+                        // and fought the selection's rounded shape.
+                        cellBgPaint.color = todayBg
+                        canvas.drawCircle(cx, numberCy, selRadius, cellBgPaint)
+                        if (todayStroke != todayBg) {
+                            ringPaint.color = todayStroke
+                            ringPaint.strokeWidth = density
+                            canvas.drawCircle(cx, numberCy, selRadius, ringPaint)
                         }
                         textPaint.typeface = if (facsimile) serifBold else Typeface.DEFAULT_BOLD
                         textPaint.color = baseColor
@@ -477,12 +478,17 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                     val total = m.counts[day] ?: events.size
                     val hidden = total - shownCount
                     if (hidden > 0) {
+                        // 产品反馈 2026-12-06: the badge sat above the number's
+                        // baseline near the cell's raw edge — outside the
+                        // block on selected days and colliding with the grid
+                        // line. It now shares the number's baseline and keeps
+                        // a 6dp inset from the cell edge.
                         titlePaint.textAlign = Paint.Align.RIGHT
                         titlePaint.color = mutedColor
                         canvas.drawText(
                             "+$hidden",
-                            (col + 0.94f) * cellW,
-                            gridTop + row * cellH + cellH * 0.10f + textSize * 0.18f,
+                            (col + 1f) * cellW - 6f * density,
+                            numberCy + textSize / 3f,
                             titlePaint,
                         )
                         titlePaint.textAlign = Paint.Align.LEFT

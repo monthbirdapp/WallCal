@@ -93,9 +93,9 @@ class WeekListView(context: Context) : View(context) {
         baseColor = p.text
         mutedColor = p.muted
         accentColor = p.accent
-        // WEEK v1.1 #6: group separators are onSurfaceVariant @18%, not the
-        // full outline — outline read as a hard rule between groups.
-        dividerColor = p.muted and 0x00FFFFFF or (0x2E shl 24)
+        // WEEK v1.2: hairline floor is 1.4:1 — @40% (1.50:1). The @18% I
+        // first shipped measured 1.13:1, indistinguishable from divider.
+        dividerColor = p.muted and 0x00FFFFFF or (0x66 shl 24)
         surfaceColor = p.surface
         feedColors = p.dots.toIntArray()
         textPaint.color = baseColor
@@ -118,10 +118,15 @@ class WeekListView(context: Context) : View(context) {
     private fun density(): Float =
         resources.displayMetrics.density * (model?.uiScale ?: 1f)
 
-    /** Design px → px on the 1920 canvas, same rule as the month grid. */
+    /**
+     * Design px → px on the view's OWN design width: the week list sits
+     * beside the 448 panel, so its canvas is 1448, not 1920 (设计复核 A,
+     * 2026-12-07 — the 1920 denominator scaled everything to 0.75× while
+     * the panel's designPx stayed 1.0, two scales on one screen).
+     */
     private fun designScale(): Float {
         val dm = resources.displayMetrics
-        return minOf(width / 1920f, height / 1080f)
+        return minOf(width / 1448f, height / 1080f)
             .coerceAtLeast(0.5f) * (model?.uiScale ?: 1f)
     }
 

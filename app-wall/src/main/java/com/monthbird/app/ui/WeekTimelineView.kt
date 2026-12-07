@@ -151,7 +151,9 @@ class WeekTimelineView(context: Context) : View(context) {
     }
 
     private fun designScale(): Float =
-        minOf(width / 1920f, height / 1080f).coerceAtLeast(0.5f) *
+        // The timeline shares the row with the 448 panel: its design canvas
+        // is 1448 wide (设计复核 A, 2026-12-07), not the full 1920.
+        minOf(width / 1448f, height / 1080f).coerceAtLeast(0.5f) *
             (model?.uiScale ?: 1f)
 
     private fun computeGeometry() {

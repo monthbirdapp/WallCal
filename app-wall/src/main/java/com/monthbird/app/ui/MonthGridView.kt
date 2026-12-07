@@ -427,9 +427,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         textPaint.color = baseColor
         dotColors = p.dots.toIntArray()
         mutedColor = p.muted
-        // WEEK v1.1 #6 note: month row lines follow the same softening —
-        // onSurfaceVariant @18% instead of full outline.
-        ruleColor = p.muted and 0x00FFFFFF or (0x2E shl 24)
+        // WEEK v1.2: month row lines follow the hairline floor — @40%
+        // (1.50:1), the @18% variant measured below 1.2:1 and read as none.
+        ruleColor = p.muted and 0x00FFFFFF or (0x66 shl 24)
         facsimile = p.facsimile
         blockCells = p.blockCells
         weekendSurface = p.surface

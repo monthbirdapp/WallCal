@@ -681,6 +681,9 @@ fun CalendarScreen(
         // to ignore both.
         if (viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
             viewMode != ViewMode.MONTH && viewMode != ViewMode.YEAR &&
+            // WEEK/DAY (设计复核 C, 2026-12-07): their strip B already owns
+            // [今天]; the floating twin only covered the footer.
+            viewMode != ViewMode.WEEK && viewMode != ViewMode.DAY &&
             selected != today
         ) {
             androidx.compose.material3.Surface(

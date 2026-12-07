@@ -148,7 +148,7 @@ class DayTimelineView(context: Context) : View(context) {
         mutedColor = p.muted
         accentColor = p.accent
         outlineColor = p.outline
-        dividerColor = p.muted and 0x00FFFFFF or (0x2E shl 24)
+        dividerColor = p.outline
         surfaceColor = p.surface
         bg = p.paper
         feedColors = p.dots.toIntArray()
@@ -624,18 +624,30 @@ fun DayTimelinePage(
                 )
                 continue
             }
+            // 3.5 (v1.1): laneCount is the cluster's ACTUAL parallelism -
+            // first-fit greedy on intervals uses exactly max-active lanes -
+            // capped at maxLanes. Handing every cluster the cap 3 carved two
+            // events into thirds with a permanently dead lane (design review
+            // B, 2026-12-07): the cap is a capability, not a size.
             val laneEnd = FloatArray(maxLanes) { Float.NEGATIVE_INFINITY }
+            val clusterLanes = mutableListOf<Pair<Int, Pair<Occurrence, Pair<Float, Float>>>>()
+            var usedLanes = 0
             for (o in c) {
                 val s = minutesOf(o, false)
                 val e = minutesOf(o, true).coerceAtLeast(s + 0.25f)
                 val lane = (0 until maxLanes).firstOrNull { laneEnd[it] <= s }
                 if (lane != null) {
                     laneEnd[lane] = e
-                    blocks += blockOf(o, s, e, lane, maxLanes)
+                    usedLanes = maxOf(usedLanes, lane + 1)
+                    clusterLanes += lane to (o to (s to e))
                 } else {
                     hidden += o
                     hiddenEnd = hiddenEnd.coerceAtLeast(e)
                 }
+            }
+            for ((lane, payload) in clusterLanes) {
+                val (o, span) = payload
+                blocks += blockOf(o, span.first, span.second, lane, usedLanes)
             }
         }
         val overflow = if (hidden.isEmpty()) null else DayTimelineView.Overflow(
@@ -725,7 +737,9 @@ fun DaySwitcherBar(
     val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
     val d = { v: Float -> (v * scale).dp }
     val hit = { v: Float -> maxOf(v * scale, 48f).dp }
-    val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+    // v1.1 review E: SHORT weekday - FULL reads near 400 wide at 44 and
+    // German/Russian FULL names run 30% longer again.
+    val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     val title = stringResource(R.string.day_weekday_fmt, "${date.monthValue}月${date.dayOfMonth}日", weekday)
     Row(
         Modifier.fillMaxWidth().height(d(92f)),
@@ -752,6 +766,19 @@ fun DaySwitcherBar(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )
+        // v1.1 review E: the trailing arrow pairs with the leading one -
+        // swipe-to-flip is invisible, a lone left arrow whispers "backwards
+        // only".
+        Spacer(Modifier.width(d(6f)))
+        Box(
+            Modifier.size(hit(48f)).clickable(onClick = onNext),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "›", fontSize = d(24f).value.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         Spacer(Modifier.weight(1f))
         val ghost = selectedIsToday
         Surface(
@@ -804,6 +831,13 @@ fun DayPanel(
     val tomorrow = date.plusDays(1)
     val tomorrowOccs = occurrences.filter { it.day == tomorrow }
         .sortedBy { o -> LocalDateTime.ofInstant(o.startInstant ?: java.time.Instant.EPOCH, prefs.zone) }
+    val zone = prefs.zone
+    fun minutesOf(o: Occurrence, end: Boolean): Float {
+        val instant = if (end) o.endInstant ?: o.startInstant else o.startInstant
+            ?: return if (end) 24f else 0f
+        val t = LocalDateTime.ofInstant(instant, zone)
+        return t.hour + t.minute / 60f
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -828,48 +862,82 @@ fun DayPanel(
                 fun hm(o: Occurrence) = LocalDateTime.ofInstant(o.startInstant, zone).format(fmt)
                 val rows = buildList {
                     if (timed.isNotEmpty()) {
+                        // 4.1 (v1.1): the LAST item reads its END time -
+                        // "09:15 采购周补" next to a gap starting 10:15 reads
+                        // as if the day ended at 09:15.
                         add(stringResource(R.string.day_first) to "${hm(timed.first())}  ${timed.first().title}")
-                        add(stringResource(R.string.day_last) to "${hm(timed.last())}  ${timed.last().title}")
+                        val endInstant = timed.last().endInstant
+                        val endText = if (endInstant != null) {
+                            " · " + stringResource(
+                                R.string.day_until,
+                                LocalDateTime.ofInstant(endInstant, zone).format(fmt),
+                            )
+                        } else ""
+                        add(
+                            stringResource(R.string.day_last) to
+                                "${timed.last().title}$endText"
+                        )
                         // §8.1 (研发倾向, 待设计追认): the gap is computed
                         // INSIDE [first start, last end] — the night before
                         // the first event is not a "gap", an 18h answer
                         // reads as a bug.
-                        var bestGap: Pair<Occurrence, Occurrence>? = null
-                        var bestSpan = 0L
-                        for (i in 0 until timed.size - 1) {
-                            val span = java.time.Duration.between(
-                                timed[i].endInstant, timed[i + 1].startInstant,
-                            ).toMinutes()
-                            if (span > bestSpan) {
-                                bestSpan = span
-                                bestGap = timed[i] to timed[i + 1]
+                        // 4.1 (v1.1): the gap lives in the ACTIVE WINDOW
+                        // [07:00, 23:00] - nights do not count, but the run
+                        // before the first event and after the last one DO
+                        // ("排满" means the whole day has no room; two
+                        // back-to-back mornings left 12h of afternoon that
+                        // the first-cut algorithm called "almost full").
+                        val winStart = 7f
+                        val winEnd = 23f
+                        var bestStart = Float.NaN
+                        var bestEnd = Float.NaN
+                        var best = 0f
+                        fun consider(a: Float, b: Float) {
+                            val span = b - a
+                            if (span > best) {
+                                best = span
+                                bestStart = a
+                                bestEnd = b
                             }
                         }
-                        if (bestGap != null) {
-                            val (a, b) = bestGap
-                            val value = if (bestSpan < 60) {
-                                stringResource(R.string.day_gap_full)
-                            } else {
-                                val h = bestSpan / 60
-                                "${hm(a)} – ${hm(b)} · " +
-                                    stringResource(R.string.day_hours, h.toInt())
+                        if (timed.isEmpty()) {
+                            consider(winStart, winEnd)
+                        } else {
+                            consider(winStart, minutesOf(timed.first(), false).coerceAtLeast(winStart))
+                            for (i in 0 until timed.size - 1) {
+                                consider(
+                                    minutesOf(timed[i], true),
+                                    minutesOf(timed[i + 1], false),
+                                )
                             }
-                            add(stringResource(R.string.day_gap) to value)
-                        } else if (timed.size >= 2) {
-                            // No positive gap at all: events are back-to-back
-                            // or overlapping — the §4.1 "<1h" reading.
-                            add(
-                                stringResource(R.string.day_gap) to
-                                    stringResource(R.string.day_gap_full)
-                            )
+                            consider(minutesOf(timed.last(), true).coerceAtMost(winEnd), winEnd)
                         }
+                        val value = if (best < 0.5f || bestStart.isNaN()) {
+                            stringResource(R.string.day_gap_full)
+                        } else {
+                            fun hmF(v: Float): String {
+                                val h = floor(v).toInt()
+                                val m = ((v - h) * 60).toInt()
+                                return "%02d:%02d".format(h, m)
+                            }
+                            val totalMin = (best * 60).toInt()
+                            val h = totalMin / 60
+                            val m = totalMin % 60
+                            val spanText = when {
+                                m == 0 -> stringResource(R.string.day_hours, h)
+                                h == 0 -> "$m 分钟"
+                                else -> "$h 小时 $m 分钟"
+                            }
+                            "${hmF(bestStart)} – ${hmF(bestEnd)} · $spanText"
+                        }
+                        add(stringResource(R.string.day_gap) to value)
                     } else {
                         add(stringResource(R.string.day_first) to allDay.first().title)
                     }
                 }
                 rows.forEach { (label, value) ->
                     Row(
-                        Modifier.fillMaxWidth().height(56.dp),
+                        Modifier.fillMaxWidth().height(com.monthbird.app.ui.theme.designPx(56f)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Spacer(Modifier.width(24.dp))

@@ -914,4 +914,17 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="nextup_tomorrow">Tomorrow</string>
     <string name="nextup_just_passed">Just passed</string>
     <string name="nextup_today">Today</string>
+    <string name="add_a_location">Add a location</string>
+    <string name="no_weather_data">No weather data</string>
+    <string name="w_feels_like">Feels like</string>
+    <string name="w_humidity">Humidity</string>
+    <string name="w_wind">Wind</string>
+    <string name="w_rain">Rain</string>
+    <string name="w_uv">UV index</string>
+    <string name="w_sun">Sun</string>
+    <string name="w_hourly">Hourly</string>
+    <string name="w_next_12h">next 12 hours</string>
+    <string name="w_seven_day">7 days</string>
+    <string name="w_now">Now</string>
+    <string name="w_today">Today</string>
 </resources>

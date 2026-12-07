@@ -37,6 +37,25 @@ val BrandCoral = Color(0xFFFF8A4C)
  */
 val ScreensaverVignette = Color(0xFF08080C)
 
+/**
+ * WEATHER_PAGE v1.0 palette — 占位待设计 (DESIGN_REQUESTS #14): the page's
+ * range-bar gradient / track and the geometric icon hues, parked here until
+ * the designer folds them into the skin tokens.
+ */
+object WeatherPalette {
+    /** Hourly precipitation-percentage text. */
+    val pop = Color(0xFF6EA0D7)
+    /** 7-day range bar gradient, cold → warm (week-relative scale). */
+    val rangeCold = Color(0xFF7FB2E5)
+    val rangeWarm = Color(0xFFFF9E6B)
+    /** Range bar track behind the gradient segment. */
+    val rangeTrack = Color(0xFFEEE8E0)
+    /** Geometric Canvas icons (§6 — never glyphs). */
+    val iconCloud = Color(0xFFD6DCE6)
+    val iconRain = Color(0xFF5A96DC)
+    val iconThunder = Color(0xFFF2B33D)
+}
+
 /** Spacing / shape tokens (dp). Screens take values from here, not literals. */
 object Spacing {
     val xs: Dp = 4.dp

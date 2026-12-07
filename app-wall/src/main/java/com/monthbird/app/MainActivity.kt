@@ -987,6 +987,14 @@ private fun WallRoleScreen(
                     }
                 }
             }
+        } else if (screen == "weather") {
+            // WEATHER_PAGE v1.0: a singleton page inside the shell — the bar
+            // stays, so the page owns only the content band. Back (edge or
+            // header) lands home.
+            androidx.activity.compose.BackHandler { screen = "home" }
+            Box(Modifier.weight(1f)) {
+                com.monthbird.app.ui.WeatherPage(vm)
+            }
         } else {
             // Weighted, not fillMaxSize: settings is now a sibling of the shell
             // bar, and an unweighted fillMaxSize child is measured before the
@@ -1106,6 +1114,7 @@ private fun WallRoleScreen(
             nextUp = nextUpState,
             navInfoTemp = shellInfoTemp,
             navInfoGlyph = shellInfoGlyph,
+            onOpenWeather = { screen = "weather" },
             gap = navGap,
             applistSlot = navApplistSlot,
             onSwapCell = { a, b -> vm.swapShellCell(a, b) },

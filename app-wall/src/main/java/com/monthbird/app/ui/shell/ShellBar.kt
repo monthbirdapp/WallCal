@@ -138,6 +138,9 @@ fun ShellBar(
     // missing reading renders `--` and keeps the block.
     navInfoDate: String? = null,
     navInfoTemp: String? = null,
+    // 2026-12-07 产品补充: the anchor now OPENS the weather page (was
+    // display-only in §7); still never recorded into recents.
+    onOpenWeather: () -> Unit = {},
     // Weather glyph character (v1.6 §7): an icon, so it scales with
     // sqrt(fontScale), not the text rule.
     navInfoGlyph: String? = null,
@@ -337,7 +340,11 @@ fun ShellBar(
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(designPx(12)),
-                    ) {
+                        // 2026-12-07: tap opens the weather page. press
+                        // feedback per the interaction rule (every target
+                        // responds visibly).
+                        onClick = onOpenWeather,
+                    ) { 
                         Row(
                             Modifier
                                 .width(designPx(com.monthbird.app.hub.settings.BarTiers.NAV_INFO_W[tier]))

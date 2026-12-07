@@ -51,6 +51,46 @@ class WeatherStore private constructor(private val context: Context) {
         val glyph: String,
         val max: Int,
         val min: Int,
+        /** WMO code kept so richer surfaces can draw a real icon. */
+        val code: Int = -1,
+        // WEATHER_PAGE §3 (v1.0) six metrics; missing = null → that grid shows --.
+        val apparent: Int? = null,
+        val humidity: Int? = null,
+        /** km/h; the surface converts for imperial. */
+        val windSpeed: Double? = null,
+        /** 16-point compass (N, NE, …) from degrees; null = calm/unknown. */
+        val windDir: String? = null,
+        val precipitationChance: Int? = null,
+        val uvIndex: Double? = null,
+        val sunrise: String? = null,
+        val sunset: String? = null,
+        /** City name, for the page's location line. */
+        val place: String = "",
+        /** Epoch ms of this reading; the page dots it when > 30 min old. */
+        val at: Long = 0L,
+        // WEATHER_PAGE §4: the next 12 hours.
+        val hourly: List<Hour> = emptyList(),
+        // WEATHER_PAGE §5: 7 days.
+        val week: List<Day> = emptyList(),
+    )
+
+    data class Hour(
+        /** Epoch ms, for the time label. */
+        val at: Long,
+        val temperature: Int,
+        val code: Int,
+        /** Precipitation probability %, 0-100. */
+        val pop: Int,
+        val isNow: Boolean = false,
+    )
+
+    data class Day(
+        val date: java.time.LocalDate,
+        val code: Int,
+        val pop: Int,
+        val max: Int,
+        val min: Int,
+        val isToday: Boolean = false,
     )
 
     data class CityHit(val name: String, val region: String, val lat: Double, val lon: Double)
@@ -78,17 +118,85 @@ class WeatherStore private constructor(private val context: Context) {
             return@withContext cached
         }
         runCatching {
+            // WEATHER_PAGE v1.0: one request feeds the whole page — current
+            // with the six metrics, the next 12 hours, and 7 days. Sunrise/
+            // sunset are REQUIRED for overseas (§3.1).
+            val zone = java.time.ZoneId.systemDefault()
+            val now = java.time.LocalDateTime.now(zone)
             val url = "$FORECAST?latitude=$lat&longitude=$lon" +
-                "&current=temperature_2m,weather_code" +
-                "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"
+                "&current=temperature_2m,weather_code,apparent_temperature," +
+                "relative_humidity_2m,wind_speed_10m,wind_direction_10m" +
+                "&hourly=temperature_2m,weather_code,precipitation_probability" +
+                "&daily=temperature_2m_max,temperature_2m_min,weather_code," +
+                "precipitation_probability_max,uv_index_max,sunrise,sunset" +
+                "&forecast_days=8&timezone=auto&wind_speed_unit=kmh"
             val body = get(url)
             val current = body.getJSONObject("current")
-            val daily = body.optJSONObject("daily")
+            val daily = body.getJSONObject("daily")
+            val hourly = body.getJSONObject("hourly")
+            fun arr(o: JSONObject, k: String) = o.optJSONArray(k)
+            fun dbl(o: JSONObject, k: String) = o.optDouble(k, Double.NaN)
+            fun intOr(o: JSONObject, k: String) =
+                o.optDouble(k, Double.NaN).takeUnless { it.isNaN() }?.toInt()
+            val hTime = arr(hourly, "time")!!
+            val hTemp = arr(hourly, "temperature_2m")!!
+            val hCode = arr(hourly, "weather_code")!!
+            val hPop = arr(hourly, "precipitation_probability")
+            val dTime = arr(daily, "time")!!
+            val dMax = arr(daily, "temperature_2m_max")!!
+            val dMin = arr(daily, "temperature_2m_min")!!
+            val dCode = arr(daily, "weather_code")!!
+            val dPop = arr(daily, "precipitation_probability_max")
+            val dUv = arr(daily, "uv_index_max")
+            val dRise = arr(daily, "sunrise")
+            val dSet = arr(daily, "sunset")
+            val today = now.toLocalDate()
+            // Next 12 hours: the first slot at/after now.
+            val startH = (0 until hTime.length()).firstOrNull { idx ->
+                java.time.LocalDateTime.parse(hTime.getString(idx), HOUR_FMT) >= now
+            } ?: 0
+            val hours = (startH until minOf(startH + 12, hTime.length())).map { idx ->
+                val t = java.time.LocalDateTime.parse(hTime.getString(idx), HOUR_FMT)
+                Hour(
+                    at = t.atZone(zone).toInstant().toEpochMilli(),
+                    temperature = hTemp.optDouble(idx, 0.0).toInt(),
+                    code = hCode.optInt(idx, -1),
+                    pop = hPop?.optInt(idx, 0) ?: 0,
+                    isNow = idx == startH,
+                )
+            }
+            val days = (0 until minOf(7, dTime.length())).map { idx ->
+                val date = java.time.LocalDate.parse(dTime.getString(idx))
+                Day(
+                    date = date,
+                    code = dCode.optInt(idx, -1),
+                    pop = dPop?.optInt(idx, 0) ?: 0,
+                    max = dMax.optDouble(idx, 0.0).toInt(),
+                    min = dMin.optDouble(idx, 0.0).toInt(),
+                    isToday = date == today,
+                )
+            }
+            fun hhmm(a: org.json.JSONArray?, idx: Int): String? =
+                a?.optString(idx, "")?.takeIf { it.length >= 16 }?.substring(11, 16)
+            val windDeg = dbl(current, "wind_direction_10m")
             val weather = Weather(
                 temperature = current.getDouble("temperature_2m").toInt(),
                 glyph = glyphFor(current.optInt("weather_code", -1)),
-                max = daily?.getJSONArray("temperature_2m_max")?.optDouble(0, 0.0)?.toInt() ?: 0,
-                min = daily?.getJSONArray("temperature_2m_min")?.optDouble(0, 0.0)?.toInt() ?: 0,
+                max = dMax.optDouble(0, 0.0).toInt(),
+                min = dMin.optDouble(0, 0.0).toInt(),
+                code = current.optInt("weather_code", -1),
+                apparent = intOr(current, "apparent_temperature"),
+                humidity = intOr(current, "relative_humidity_2m"),
+                windSpeed = dbl(current, "wind_speed_10m").takeUnless { it.isNaN() },
+                windDir = windDeg.takeUnless { it.isNaN() }?.let { compass(it) },
+                precipitationChance = hPop?.optInt(startH, -1)?.takeIf { it >= 0 },
+                uvIndex = dUv?.optDouble(0, Double.NaN)?.takeUnless { it.isNaN() },
+                sunrise = hhmm(dRise, 0),
+                sunset = hhmm(dSet, 0),
+                place = settings.weatherCityFlow.first().ifBlank { "" },
+                at = System.currentTimeMillis(),
+                hourly = hours,
+                week = days,
             )
             _current.value = weather
             lastFetch = System.currentTimeMillis()
@@ -113,6 +221,18 @@ class WeatherStore private constructor(private val context: Context) {
                 )
             }
         }.getOrDefault(emptyList())
+    }
+
+    private val HOUR_FMT = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME
+
+    /** Degrees → 16-point compass label. */
+    private fun compass(deg: Double): String {
+        val names = arrayOf(
+            "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+        )
+        val idx = (((deg % 360) + 360) % 360 / 22.5).toInt()
+        return names[idx % 16]
     }
 
     private fun get(url: String): JSONObject {

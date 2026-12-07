@@ -38,6 +38,21 @@ class SeedReceiver : BroadcastReceiver() {
         val pending = goAsync()
         val year = intent.getIntExtra("year", LocalDate.now().year)
         val month = intent.getIntExtra("month", LocalDate.now().monthValue)
+        // Weather demo (WEATHER_PAGE 验收): set a city then fetch.
+        if (intent.getStringExtra("city") != null) {
+            val store0 = SettingsStore.get(context)
+            CoroutineScope(Dispatchers.IO).launch {
+                store0.setWeatherLocation(
+                    intent.getStringExtra("city")!!,
+                    intent.getStringExtra("lat")?.toDoubleOrNull() ?: 0.0,
+                    intent.getStringExtra("lon")?.toDoubleOrNull() ?: 0.0,
+                )
+                com.monthbird.app.data.WeatherStore.get(context)
+                    .refreshIfNeeded(force = true)
+            }
+            pending.finish()
+            return
+        }
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 seed(SettingsStore.get(context), year, month)

@@ -159,7 +159,9 @@ object EntryRegistry {
                 Entry("page.weather", EntryKind.PAGE, EntryTier.ADVANCED, feature = "weather"),
                 title = weatherTitle,
                 icon = WallIcons.Weather,
-                target = "settings:weather",
+                // WEATHER_PAGE v1.0 (产品 2026-12-07): the appList 天气按钮
+                // opens the real weather PAGE, not the weather settings.
+                target = "weather",
             )
         )
         add(

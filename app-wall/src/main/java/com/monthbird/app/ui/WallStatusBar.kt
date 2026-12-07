@@ -103,6 +103,9 @@ fun WallStatusBar(
     actionEntries: List<com.monthbird.app.ui.shell.ResolvedEntry> = emptyList(),
     onRunAction: (com.monthbird.app.ui.shell.ResolvedEntry) -> Unit = {},
     onEditActions: () -> Unit = {},
+    // MODULE_SYSTEM: one window, no dialogs — the user panel is a Z-layer
+    // overlay composed in the shell's overlay host; the avatar only raises it.
+    onEditUser: () -> Unit = {},
 ) {
     val prefs by vm.displayPrefs.collectAsState()
     // BAR_HEIGHT_MODES §1/§2.3: the status bar's own tier (56/72/96) drives
@@ -200,7 +203,7 @@ fun WallStatusBar(
                     .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AvatarChip(vm)
+                AvatarChip(vm, onEditUser)
                 Spacer(Modifier.weight(1f))
                 DynamicIsland(now = now, message = islandMessage)
                 Spacer(Modifier.weight(1f))
@@ -250,7 +253,7 @@ fun WallStatusBar(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AvatarChip(vm)
+                AvatarChip(vm, onEditUser)
                 if (!compact) {
                     Spacer(Modifier.width(Spacing.s))
                     ConnectivityBadge()
@@ -503,11 +506,10 @@ private fun ConnectivityBadge() {
  * household has users (an empty state teaches nothing).
  */
 @Composable
-private fun AvatarChip(vm: MonthbirdViewModel) {
+private fun AvatarChip(vm: MonthbirdViewModel, onEditUser: () -> Unit = {}) {
     val users by vm.users.collectAsState()
     val currentId by vm.currentUser.collectAsState()
     if (users.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
     val current = users.firstOrNull { it.id == currentId } ?: users.first()
     val color = com.monthbird.app.ui.theme.avatarColor(
         current.colorIndex.takeIf { it >= 0 }
@@ -518,7 +520,7 @@ private fun AvatarChip(vm: MonthbirdViewModel) {
             .padding(start = designPx(20))
             .size(designPx(40))
             .background(color, androidx.compose.foundation.shape.CircleShape)
-            .clickable { open = true }
+            .clickable(onClick = onEditUser)
             .semantics { contentDescription = current.name },
         contentAlignment = Alignment.Center,
     ) {
@@ -529,61 +531,7 @@ private fun AvatarChip(vm: MonthbirdViewModel) {
             fontWeight = FontWeight.SemiBold,
         )
     }
-    if (open) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(stringResource(R.string.current_user_switch)) },
-            text = {
-                Column {
-                    users.forEach { user ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    vm.setCurrentUser(user.id)
-                                    open = false
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // Same grammar as the anchor: a small disc in the
-                            // user's color (32-color palette, §2.2).
-                            Box(
-                                Modifier.size(designPx(20)).background(
-                                    com.monthbird.app.ui.theme.avatarColor(
-                                        user.colorIndex.takeIf { it >= 0 }
-                                            ?: user.id.hashCode()
-                                    ),
-                                    androidx.compose.foundation.shape.CircleShape,
-                                ),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                user.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                            )
-                            if (user.id == currentId) {
-                                Text(
-                                    stringResource(R.string.current_user_is),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { open = false }) {
-                    Text(stringResource(R.string.done))
-                }
-            },
-        )
-    }
 }
-
 
 /**
  * The status bar's action slots: up to [ShellLogic.ACTION_MAX] fixed

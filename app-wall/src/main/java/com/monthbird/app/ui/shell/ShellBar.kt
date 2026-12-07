@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
@@ -531,6 +532,14 @@ fun ShellPanels(
     onHomeModeEditChange: (Boolean) -> Unit = {},
     homeMode: String = "month",
     onHomeModeSelect: (String) -> Unit = {},
+    // STATUSBAR_CONTENT §2.4: the user panel, hanging from the status bar's
+    // bottom edge, left-aligned with the avatar. MODULE_SYSTEM: no dialogs —
+    // same scrim + anchored Surface grammar as the Home panel, mirrored.
+    userEdit: Boolean = false,
+    onUserEditChange: (Boolean) -> Unit = {},
+    users: List<com.monthbird.app.hub.model.UserNode> = emptyList(),
+    currentUserId: String = "",
+    onSelectUser: (String) -> Unit = {},
 ) {
     // Refusals are a sentence over the bar for a moment, not a dialog: the
     // fix ("remove one first") is obvious and the wall must not nag.
@@ -656,6 +665,82 @@ fun ShellPanels(
                                     .weight(1f)
                                     .padding(start = 14.dp),
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (userEdit && users.isNotEmpty()) {
+        androidx.activity.compose.BackHandler(onBack = { onUserEditChange(false) })
+        Box(
+            // The scrim starts BELOW the status bar: the panel grows out of
+            // it, so the bar itself stays visible and touchable (层级).
+            Modifier.fillMaxSize()
+                .padding(top = statusInset)
+                .background(Color.Black.copy(alpha = 0.35f))
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { onUserEditChange(false) })
+                },
+        ) {
+            // §2.4: width 240, bottom corners 24, TOP edge square — it reads
+            // as a sheet slid down from under the status bar, left-aligned
+            // with the avatar at x=20.
+            Surface(
+                tonalElevation = 4.dp,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                    bottomStart = designPx(24), bottomEnd = designPx(24),
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .width(designPx(240)),
+            ) {
+                Column(Modifier.padding(vertical = designPx(8))) {
+                    users.forEach { user ->
+                        val selected = user.id == currentUserId
+                        val color = com.monthbird.app.ui.theme.avatarColor(
+                            user.colorIndex.takeIf { it >= 0 } ?: user.id.hashCode(),
+                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = designPx(56))
+                                // §2.3: switching only re-points default
+                                // authorship — one tap, no confirmation.
+                                .combinedClickable(onClick = { onSelectUser(user.id) })
+                                .padding(horizontal = designPx(16)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(designPx(32))
+                                    .background(color, androidx.compose.foundation.shape.CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    user.name.firstOrNull()?.toString() ?: "?",
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    fontSize = designPx(14).toSp(),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                user.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else null,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f).padding(start = designPx(12)),
+                                maxLines = 1,
+                            )
+                            if (selected) {
+                                Text(
+                                    "✓",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                     }
                 }

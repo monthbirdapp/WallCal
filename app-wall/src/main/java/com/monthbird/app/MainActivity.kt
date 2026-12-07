@@ -725,6 +725,9 @@ private fun WallRoleScreen(
     val shellInfoGlyph = shellWeather?.glyph
     val navGap by vm.navGap.collectAsState()
     val navApplistSlot by vm.navApplistSlot.collectAsState()
+    var shellUserEdit by remember { mutableStateOf(false) }
+    val shellUsers by vm.users.collectAsState()
+    val shellCurrentUserId by vm.currentUser.collectAsState()
     val navHeightDp by vm.navHeight.collectAsState()
     LaunchedEffect(Unit) { vm.refreshShell() }
     val tables by vm.tables.collectAsState()
@@ -1055,6 +1058,14 @@ private fun WallRoleScreen(
                 vm.setHomeMode(mode)
                 shellHomeModeEdit = false
             },
+            userEdit = shellUserEdit,
+            onUserEditChange = { shellUserEdit = it },
+            users = shellUsers,
+            currentUserId = shellCurrentUserId,
+            onSelectUser = { id ->
+                vm.setCurrentUser(id)
+                shellUserEdit = false
+            },
         )
         // Status bar, top layer (层级): drawn after the panels so the scrim
         // runs below it; the calendar scrolls behind the glass. Its measured
@@ -1071,6 +1082,7 @@ private fun WallRoleScreen(
             // Quick controls do not record into recents (产品决定).
             onRunAction = { runAction(it) },
             onEditActions = { shellActionEdit = true },
+            onEditUser = { shellUserEdit = !shellUserEdit },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(2f)

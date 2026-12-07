@@ -72,6 +72,7 @@ object MonthModelBuilder {
                     feedIndex = it.feedIndex,
                     task = it.isTask,
                     time = time,
+                    occKey = it.uid ?: it.localId ?: it.title,
                 )
             }
         }

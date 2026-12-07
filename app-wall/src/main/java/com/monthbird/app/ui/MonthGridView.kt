@@ -44,6 +44,13 @@ class MonthGridView(context: Context) : View(context), RegionSource {
          */
         fun onAdjacentDay(date: LocalDate) {}
 
+        /**
+         * SIDE_PANEL §5.3 (v1.1): a tap on a drawn chip — the caller selects
+         * the day and asks the side panel to highlight [eventKey]; no
+         * detail window opens from the grid.
+         */
+        fun onChipSelected(day: Int, eventKey: String) {}
+
         /** Horizontal fling on the grid: -1 = swipe right (previous), +1 = next. */
         fun onSwipeMonth(direction: Int) {}
     }
@@ -52,6 +59,12 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     data class DayEvent(
         val title: String,
         val feedIndex: Int,
+        /**
+         * Identity for the §5.3 highlight (SIDE_PANEL v1.1): a chip tap
+         * selects the day AND washes this row in the side panel for 1s —
+         * no detail window. uid/localId/title so either store feeds it.
+         */
+        val occKey: String = "",
         /** A scheduled checklist; its dot is a square, same as the agenda. */
         val task: Boolean = false,
         /** "09:00" (or "09:00 提醒") drawn in the chip's time colour; empty for all-day. */
@@ -973,7 +986,36 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private fun selectAt(x: Float, y: Float) {
         val m = model ?: return
         val day = regionAt(x, y) ?: return
-        if (day in 1..m.month.lengthOfMonth()) {
+        // SIDE_PANEL §5.3 (v1.1): a chip is a finer target than its cell —
+        // same selection, plus the panel highlight. Same geometry as the
+        // draw pass (chipL/R, chipTop, pitch), so hit and art never drift.
+        val met = metrics()
+        if (day in 1..m.month.lengthOfMonth() && met != null) {
+            val evs = m.events[day]
+            if (m.showTitles && !evs.isNullOrEmpty()) {
+                val index = m.leadingBlanks + day - 1
+                val col = index % COLS
+                val row = index / COLS
+                // Same scale the draw pass uses: screen width ÷ 1920 × uiScale.
+                val dm = realDisplayMetrics(resources)
+                val designScale = com.monthbird.app.hub.render.DesignBaseline
+                    .designScale(dm.widthPx, dm.heightPx) * m.uiScale
+                val cellT = met.gridTop + row * met.cellH
+                val chipL = col * met.cellW + 12f * designScale
+                val chipR = (col + 1) * met.cellW - 12f * designScale
+                val capacity = met.chipCapacity()
+                val shown = min(evs.size, capacity)
+                var chipT = cellT + met.chipTop
+                for (i in 0 until shown) {
+                    if (y >= chipT && y < chipT + met.chipH) {
+                        val key = evs[i].occKey
+                        selectDay(day)
+                        if (key.isNotEmpty()) listener?.onChipSelected(day, key)
+                        return
+                    }
+                    chipT += met.chipH + met.chipGap
+                }
+            }
             selectDay(day)
         } else {
             // A dim leading/trailing numeral is a real date (反馈 2026-12-06):

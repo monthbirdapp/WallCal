@@ -418,6 +418,14 @@ fun CalendarScreen(
             // expand icon takes the 今天 pill's right, and the state is a
             // catalog setting so it survives a reboot.
             val agendaCollapsed by vm.agendaCollapsed.collectAsState()
+            // §5.3 (v1.1): the chip the wall tapped, washed in the panel for 1s.
+            var chipHighlight by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            androidx.compose.runtime.LaunchedEffect(chipHighlight) {
+                if (chipHighlight != null) {
+                    kotlinx.coroutines.delay(1000)
+                    chipHighlight = null
+                }
+            }
             // SIDE_PANEL §2 (v1.0, 采纳 2026-12-07): the panel is a FIXED
             // 448 design px wide with a 24 design px right margin — its right
             // edge co-linear with the nav bar's weather anchor (1896), not a
@@ -462,7 +470,13 @@ fun CalendarScreen(
                     MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = { day ->
                         vm.select(day)
                         if (agendaCollapsed) vm.setAgendaCollapsed(false)
-                    }, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs, swipeAnim = swipeAnim)
+                    }, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs, swipeAnim = swipeAnim, onChipSelected = { day, key ->
+                        // §5.3 (SIDE_PANEL v1.1): select + panel wash, no
+                        // detail window. The highlight clears itself.
+                        vm.select(day)
+                        if (agendaCollapsed) vm.setAgendaCollapsed(false)
+                        chipHighlight = key
+                    })
                 }
                 if (!agendaCollapsed) {
                     DayList(
@@ -471,6 +485,7 @@ fun CalendarScreen(
                         onEventClick = onOpenDetail,
                         prefs = prefs,
                         onCollapse = { vm.setAgendaCollapsed(true) },
+                        highlightKey = chipHighlight,
                     )
                 }
             }
@@ -768,6 +783,8 @@ internal fun MonthGrid(
     prefs: com.monthbird.app.data.DisplayPrefs = com.monthbird.app.data.DisplayPrefs.DEFAULT,
     /** ViewPager-like swipe glide (反馈 2026-12-06), setting-backed. */
     swipeAnim: Boolean = true,
+    /** SIDE_PANEL §5.3 (v1.1): chip tap = select + panel highlight, no detail. */
+    onChipSelected: (LocalDate, String) -> Unit = { _, _ -> },
 ) {
     // "提醒" is what separates a reminder-only task's 08:00 from a slot's start.
     val remindMark = stringResource(R.string.checklist_remind_mark)
@@ -806,6 +823,7 @@ internal fun MonthGrid(
                     feedIndex = it.feedIndex,
                     task = it.isTask,
                     time = time,
+                    occKey = it.uid ?: it.localId ?: it.title,
                 )
             }
         }
@@ -856,6 +874,8 @@ internal fun MonthGrid(
                 override fun onSwipeMonth(direction: Int) {
                     if (direction > 0) onNext() else onPrev()
                 }
+                override fun onChipSelected(day: Int, eventKey: String) =
+                    onChipSelected(month.atDay(day), eventKey)
             }
             // One definition of the snapshot (MonthModelBuilder.assemble),
             // shared with /render's offscreen path. The maps above are the
@@ -1050,6 +1070,8 @@ private fun DayList(
     prefs: com.monthbird.app.data.DisplayPrefs,
     /** Non-null: a collapse icon shows at the card's top-left (反馈 2026-12-06). */
     onCollapse: (() -> Unit)? = null,
+    /** §5.3 (v1.1): occurrence key to wash 1s (a month-grid chip was tapped). */
+    highlightKey: String? = null,
 ) {
     val remindMark = stringResource(R.string.checklist_remind_mark)
     androidx.compose.material3.Surface(
@@ -1160,7 +1182,14 @@ private fun DayList(
                 val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
                 val surfaceArgb = MaterialTheme.colorScheme.surface.toArgb()
                 val allDay = stringResource(R.string.agenda_all_day)
-                val rows = remember(occurrences, prefs, allDay) {
+                // §4.5 (v1.1): the now-line lives on the past/future GROUP
+                // boundary (产品口径). Groups are compared by their minute of
+                // day — all-day never counts as past (it runs all day).
+                val nowMinute = java.time.LocalTime.now(prefs.zone).let {
+                    it.hour * 60 + it.minute
+                }
+                val isToday = day == LocalDate.now(prefs.zone)
+                val built = remember(occurrences, prefs, allDay, isToday) {
                     // SIDE_PANEL §4 (v1.0): sort by start time, merge equal
                     // starts into one group — the time label draws once per
                     // group and a feed-coloured line runs through it. All-day
@@ -1169,7 +1198,9 @@ private fun DayList(
                         val sortKey: Long, val time: String,
                         val occ: Occurrence, val timeText: String,
                         val title: String, val sub: String,
+                        val endText: String, val startMinute: Int,
                     )
+                    val fmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
                     val keyed = occurrences.map { occ ->
                         val remind = occ.taskRemindMinute
                         val sortKey = when {
@@ -1178,6 +1209,19 @@ private fun DayList(
                             else -> occ.startInstant?.toEpochMilli() ?: Long.MAX_VALUE / 2
                         }
                         val time = OccurrenceText.time(occ, prefs)
+                        // §4.6: "→ HH:mm" only when a real, different end exists.
+                        val endText = occ.endInstant
+                            ?.atZone(prefs.zone)?.format(fmt)
+                            ?.takeIf {
+                                !occ.allDay && time.isNotEmpty() && it != time
+                            } ?: ""
+                        val startMinute = when {
+                            occ.allDay && remind == null -> -1
+                            remind != null -> remind
+                            else -> occ.startInstant?.atZone(prefs.zone)?.let {
+                                it.hour * 60 + it.minute
+                            } ?: -1
+                        }
                         Keyed(
                             sortKey,
                             if (occ.allDay && remind == null) allDay else time,
@@ -1185,15 +1229,30 @@ private fun DayList(
                             occ.title,
                             listOf(occ.taskProgress, occ.taskAssigneeName)
                                 .filter { it.isNotEmpty() }.joinToString(" · "),
+                            endText, startMinute,
                         )
                     }.sortedBy { it.sortKey }
                     val capped = keyed.take(MAX_AGENDA_ROWS)
-                    capped.mapIndexed { i, k ->
+                    // §4.5: past = TIMED group with start <= now (all-day
+                    // groups run all day and never dim).
+                    val pastByGroup = mutableMapOf<Int, Boolean>()
+                    var scanGroup = -1
+                    for ((i, k) in capped.withIndex()) {
+                        val head = i == 0 || capped[i - 1].sortKey != k.sortKey ||
+                            capped[i - 1].timeText != k.timeText
+                        if (head) scanGroup++
+                        if (k.startMinute >= 0 && k.startMinute <= nowMinute) {
+                            pastByGroup[scanGroup] = true
+                        }
+                    }
+                    var group = -1
+                    val rows = capped.mapIndexed { i, k ->
                         val head = i == 0 || capped[i - 1].sortKey != k.sortKey ||
                             capped[i - 1].timeText != k.timeText
                         val tail = i == capped.size - 1 ||
                             capped[i + 1].sortKey != k.sortKey ||
                             capped[i + 1].timeText != k.timeText
+                        if (head) group++
                         AgendaListView.Row(
                             label = OccurrenceText.label(k.occ, prefs, remindMark),
                             feedIndex = k.occ.feedIndex,
@@ -1206,9 +1265,26 @@ private fun DayList(
                             showTime = head,
                             lineTop = head,
                             lineBottom = tail,
+                            groupIndex = group,
+                            endTime = k.endText,
+                            past = pastByGroup[group] == true,
                         )
                     }
+                    // §4.5 (产品口径 2026-12-07): the now-line sits on the
+                    // past/future GROUP boundary. "Past" = a TIMED group whose
+                    // start <= now; all-day groups run all day and never dim.
+                    // The dim flag rides each row; the line y rides the first
+                    // future row (or the list end when everything is past).
+                    // The line sits on the first not-past row's top, or the
+                    // list end when everything is already over.
+                    val lineRow = when {
+                        !isToday -> -1
+                        rows.all { it.past } -> rows.size
+                        else -> rows.indexOfFirst { !it.past }.takeIf { it >= 0 } ?: rows.size
+                    }
+                    rows to lineRow
                 }
+                val (rows, lineRow) = built
                 androidx.compose.ui.viewinterop.AndroidView(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     factory = { context -> AgendaListView(context) },
@@ -1220,6 +1296,10 @@ private fun DayList(
                             override fun onEventClick(occurrence: Occurrence) =
                                 onEventClick(occurrence)
                         }
+                        // §5.3 (v1.1): a grid chip tap lands here as a 1s wash.
+                        if (highlightKey != null) {
+                            view.highlight(highlightKey)
+                        }
                         view.setModel(
                             AgendaListView.Model(
                                 rows = rows,
@@ -1227,6 +1307,7 @@ private fun DayList(
                                 more = null,
                                 fontScale = fontScale,
                                 uiScale = uiScale,
+                                nowGroupIndex = lineRow,
                             )
                         )
                     },

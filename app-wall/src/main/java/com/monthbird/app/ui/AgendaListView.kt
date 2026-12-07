@@ -59,6 +59,12 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         val lineTop: Boolean = true,
         /** This row ENDS a group (line stops mid-row, not at the border). */
         val lineBottom: Boolean = true,
+        /** 0-based group ordinal, for the §4.5 now-line split. */
+        val groupIndex: Int = 0,
+        /** §4.6 (v1.1): "→ 09:20" inline after the title; empty = none. */
+        val endTime: String = "",
+        /** §4.5: this row's group is already over — draws at 55%. */
+        val past: Boolean = false,
     )
 
     data class Model(
@@ -69,11 +75,49 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         val more: String?,
         val fontScale: Float = 1.0f,
         val uiScale: Float = 1.0f,
+        /**
+         * §4.5 (v1.1): 0-based ordinal of the FIRST group that starts after
+         * "now" (产品 2026-12-07: the now-line sits on the GROUP boundary,
+         * not a time-proportional interpolation — the timeline is a grouped
+         * list, not a scaled axis). Groups with a smaller index draw at 55%.
+         * -1 = selected day is not today: no line, no dimming.
+         */
+        val nowGroupIndex: Int = -1,
     )
 
     var listener: Listener? = null
 
     private var model: Model? = null
+
+    // §5.3 (v1.1): a month-grid chip tap lands here — the row gets a 12%
+    // primary wash for one second and the list scrolls it into view. The
+    // ONLY confirmation; no detail window opens from the grid.
+    private var highlightKey: String? = null
+    private var highlightUntil = 0L
+
+    /** Scroll [key]'s row into view and wash it for 1s. */
+    fun highlight(key: String) {
+        val m = model ?: return
+        if (key == highlightKey && System.currentTimeMillis() < highlightUntil) return
+        highlightKey = key
+        highlightUntil = System.currentTimeMillis() + 1000
+        val (_, rowH, _) = metrics() ?: return
+        m.rows.indexOfFirst { occurrenceKey(it.occurrence) == key }.takeIf { it >= 0 }?.let { i ->
+            val top = i * rowH
+            scrollY = when {
+                top < scrollY -> top
+                top + rowH > scrollY + height -> top + rowH - height
+                else -> scrollY
+            }
+        }
+        invalidate()
+        postInvalidateDelayed(1100)
+    }
+
+    private fun occurrenceKey(o: Occurrence): String = o.uid ?: o.localId ?: o.title
+
+    private fun highlightActive(): Boolean =
+        highlightKey != null && System.currentTimeMillis() < highlightUntil
 
     private var baseColor = 0xFF1C1B1F.toInt()
     private var mutedColor = 0xFF6B675E.toInt()
@@ -291,12 +335,26 @@ class AgendaListView(context: Context) : View(context), RegionSource {
             return
         }
 
+        // §5.3 highlight wash: a 12% primary band behind the tapped chip's
+        // row, drawn before the row content like the press wash.
+        val hlActive = highlightActive()
+        val hlRow = if (hlActive) {
+            m.rows.indexOfFirst { occurrenceKey(it.occurrence) == highlightKey }
+        } else -1
+        // §4.5: groups before the now-group sit at 55% (线上方透明度 55%).
+        val dimPaintAlpha = (255 * 0.55f).toInt()
+        var nowLineY = -1f
+        if (m.nowGroupIndex >= 0) {
+            val first = m.rows.indexOfFirst { it.groupIndex == m.nowGroupIndex }
+            nowLineY = if (first >= 0) first * rowH else m.rows.size * rowH
+        }
         for ((i, row) in m.rows.withIndex()) {
             val rowTop = i * rowH
             val centerY = rowTop + rowH / 2f
+            val dimmed = row.past
             // Pressed-row wash: same rectangle the tracker invalidates, so a
             // slide-off only repaints this band rather than the whole list.
-            if (press.isPressed(i)) {
+            if (press.isPressed(i) || i == hlRow) {
                 cellBgPaint.color = pressBg
                 canvas.drawRect(0f, rowTop, width.toFloat(), rowTop + rowH, cellBgPaint)
             }
@@ -310,7 +368,9 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                 val ringR = textSize * 0.28f
                 ringPaint.strokeWidth = (1.4f * density).coerceAtLeast(1f)
                 ringPaint.color = accentColor
+                if (dimmed) ringPaint.alpha = dimPaintAlpha
                 canvas.drawCircle(right - ringR, centerY, ringR, ringPaint)
+                ringPaint.alpha = 255
                 textRight = right - ringR * 3f
             }
             if (row.title.isNotEmpty()) {
@@ -321,14 +381,17 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                 if (row.showTime) {
                     timePaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
                     timePaint.color = mutedColor
+                    if (dimmed) timePaint.alpha = dimPaintAlpha
                     val timeBaseline = rowTop + rowH / 2f -
                         (timePaint.descent() + timePaint.ascent()) / 2f
                     canvas.drawText(row.time, left, timeBaseline, timePaint)
+                    timePaint.alpha = 255
                 }
                 // The group's vertical line: 3px, rounded, feed colour of the
                 // group head, drawn as one segment spanning this row's part
                 // of the group — mid-row ends leave the §4 group gap.
                 dotPaint.color = feed
+                if (dimmed) dotPaint.alpha = dimPaintAlpha
                 val lineL = railX
                 val lineR = railX + 3f * density
                 val lineT = rowTop + if (row.lineTop) rowH * 0.2f else 0f
@@ -337,10 +400,30 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                     lineL, lineT, lineR, lineB,
                     1.5f * density, 1.5f * density, dotPaint,
                 )
+                dotPaint.alpha = 255
                 val titleBaseline = rowTop + textSize * 1.25f
                 textPaint.typeface = if (facsimile) serifRegular else android.graphics.Typeface.DEFAULT
                 textPaint.color = baseColor
-                drawEllipsized(canvas, row.title, textX, titleBaseline, textRight - textX)
+                if (dimmed) textPaint.alpha = dimPaintAlpha
+                // §4.6 (v1.1): the end time rides IN the title line —
+                // "→ 09:20" at the sub size, muted, never a second row.
+                val endTag = if (row.endTime.isNotEmpty()) "\u2192 " + row.endTime else ""
+                val endSize = subSize
+                val endW = if (endTag.isNotEmpty()) {
+                    textPaint.textSize = endSize
+                    textPaint.measureText(endTag) + 6f * density
+                } else 0f
+                textPaint.textSize = textSize
+                val titleW = drawEllipsized(
+                    canvas, row.title, textX, titleBaseline,
+                    (textRight - textX - endW).coerceAtLeast(0f),
+                )
+                if (endTag.isNotEmpty()) {
+                    textPaint.textSize = endSize
+                    textPaint.color = mutedColor
+                    canvas.drawText(endTag, textX + titleW + 6f * density, titleBaseline, textPaint)
+                    textPaint.textSize = textSize
+                }
                 if (row.sub.isNotEmpty()) {
                     textPaint.textSize = subSize
                     textPaint.color = mutedColor
@@ -350,14 +433,56 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                     )
                     textPaint.textSize = textSize
                 }
+                textPaint.alpha = 255
             } else {
                 // One-line fallback (callers that only supply label).
                 textPaint.color = baseColor
+                if (dimmed) textPaint.alpha = dimPaintAlpha
                 val baseline = centerY - (textPaint.descent() + textPaint.ascent()) / 2f
                 drawEllipsized(canvas, row.label, textX, baseline, textRight - textX)
+                textPaint.alpha = 255
             }
         }
+        // §4.5 (v1.1): the now-line — 1px across the event column at the
+        // past/future GROUP boundary (产品口径 2026-12-07), Ø6 primary dot on
+        // the left end. Drawn in content space so it scrolls with the day.
+        if (nowLineY >= 0f) {
+            ringPaint.style = Paint.Style.FILL
+            ringPaint.color = accentColor
+            canvas.drawRect(railX, nowLineY, right, nowLineY + density, ringPaint)
+            canvas.drawCircle(railX + 3f * density, nowLineY, 3f * density, ringPaint)
+            ringPaint.style = Paint.Style.STROKE
+        }
         canvas.restore()
+        // §4.4 (v1.1): the sticky time label — CONDITIONAL render. Only when
+        // the viewport-top group's own label has scrolled out of view; a
+        // 26px CARD-solid band with a 1px 20% bottom rule, no shadow, no
+        // animation. Replaced when the next group's head reaches the pin.
+        if (scrollY > 0f) {
+            var pinned: AgendaListView.Row? = null
+            var headIdx = -1
+            for ((i, row) in m.rows.withIndex()) {
+                if (row.showTime) {
+                    if (i * rowH <= scrollY) {
+                        pinned = row
+                        headIdx = i
+                    } else break
+                }
+            }
+            if (pinned != null && headIdx >= 0) {
+                val pinH = 26f * density
+                val bgPaint = cellBgPaint
+                bgPaint.color = bgColor
+                canvas.drawRect(0f, 0f, width.toFloat(), pinH, bgPaint)
+                bgPaint.color = (mutedColor and 0x00FFFFFF) or (0x33 shl 24)
+                canvas.drawRect(0f, pinH - density, width.toFloat(), pinH, bgPaint)
+                timePaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                timePaint.color = mutedColor
+                timePaint.textSize = textSize
+                val baseline = pinH / 2f - (timePaint.descent() + timePaint.ascent()) / 2f
+                canvas.drawText(pinned.time, left, baseline, timePaint)
+            }
+        }
         // §4.3: 8px fade bands top and bottom — surface colour fading to
         // transparent, two gradient rects drawn AFTER the restore so they pin
         // to the viewport, not the scrolled content. Paint, not blur.
@@ -393,22 +518,23 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         }
     }
 
-    /** Draw one line, ellipsized at [maxWidth] without allocating substrings. */
+    /** Draw one line, ellipsized at [maxWidth]; returns the DRAWN width. */
     private fun drawEllipsized(
         canvas: Canvas,
         text: String,
         x: Float,
         baseline: Float,
         maxWidth: Float,
-    ) {
-        if (maxWidth <= 0f) return
+    ): Float {
+        if (maxWidth <= 0f) return 0f
         if (textPaint.measureText(text) <= maxWidth) {
             canvas.drawText(text, x, baseline, textPaint)
-            return
+            return textPaint.measureText(text)
         }
         val ellipsis = "\u2026"
         val chars = textPaint.breakText(text, true, maxWidth - textPaint.measureText(ellipsis), null)
         if (chars > 0) canvas.drawText(text, 0, chars, x, baseline, textPaint)
         canvas.drawText(ellipsis, x + textPaint.measureText(text, 0, chars), baseline, textPaint)
+        return textPaint.measureText(text, 0, chars) + textPaint.measureText(ellipsis)
     }
 }

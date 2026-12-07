@@ -264,8 +264,12 @@ fun WallStatusBar(
                 // sense on content the household typed in. The month's
                 // pager moved into the content switcher bar (DESIGN §6/§9.2),
                 // so MONTH shows neither arrows nor title here.
+                // WEEK/TIMELINE grew their own strip B (WEEK_VIEW_DESIGN
+                // §2, 周视图合并 2026-12-07) — the bar keeps only the clock
+                // for them, same as MONTH/YEAR.
                 val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
-                    viewMode != ViewMode.MONTH && viewMode != ViewMode.YEAR
+                    viewMode != ViewMode.MONTH && viewMode != ViewMode.YEAR &&
+                    viewMode != ViewMode.WEEK && viewMode != ViewMode.TIMELINE
                 if (dateMode) {
                     NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
                 }

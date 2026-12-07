@@ -1,5 +1,6 @@
 package com.monthbird.app.ui
 
+import com.monthbird.app.ui.theme.LocalMotion
 import com.monthbird.app.hub.model.LocalEvents
 
 import androidx.compose.foundation.BorderStroke
@@ -270,22 +271,90 @@ fun CalendarScreen(
         // the mode-switch row was 130 px of chrome saying where you are, twice.
         // The grid now starts immediately below the bar.
 
-        if (viewMode == ViewMode.TIMELINE) {
-            TimelineWeekView(
+        // WEEK_VIEW_DESIGN v1.0 (周视图合并 2026-12-07): WEEK and TIMELINE
+        // are ONE page now. Strip B carries ‹ title › + the [列表│时间轴]
+        // segmented toggle + [今天]; the mode rides the GLOBAL `week_mode`
+        // setting (a legacy fixed-home "timeline" still reads as timeline).
+        // The old separate 周时间轴 page is retired.
+        val isWeekish = viewMode == ViewMode.WEEK || viewMode == ViewMode.TIMELINE
+        if (isWeekish) {
+            val weekModeSetting by vm.weekMode.collectAsState()
+            val effectiveMode = if (viewMode == ViewMode.TIMELINE) "timeline" else weekModeSetting
+            val todayW = LocalDate.now(prefs.zone)
+            // The anchor week is today's week when today lands inside it.
+            val selectedIsTodayW = !todayW.isBefore(week) &&
+                !todayW.isAfter(week.plusDays(6))
+            // §7.6: the side panel is the month's — same 448+24, same
+            // collapse. Without it the list/timeline would stretch full width
+            // and the middle of every row would be dead space (产品 2026-12-07).
+            val agendaCollapsedW by vm.agendaCollapsed.collectAsState()
+            val agendaWidthW = designPx(448f)
+            Row(Modifier.weight(1f).padding(end = designPx(24f))) {
+                Column(Modifier.weight(1f)) {
+            WeekSwitcherBar(
                 weekStart = week,
-                occurrences = occurrences,
-                subscriptions = subscriptions,
-                members = members,
-                today = LocalDate.now(prefs.zone),
-                onSelectDay = vm::select,
-                onSelectEvent = onOpenDetail,
-                // weight(), not fillMaxSize(): inside a Column, fillMaxSize asks
-                // for the full parent height *after* the header has already
-                // taken its share, and the View was measured to zero — which is
-                // why the timeline never laid out and never anchored its scroll.
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                prefs = prefs,
+                mode = effectiveMode,
+                selectedIsToday = selectedIsTodayW,
+                onModeChange = { mode ->
+                    vm.setWeekMode(mode)
+                    // A legacy fixed-home TIMELINE leaves that mode for WEEK
+                    // when the user reads it as a list — the setting is the
+                    // source of truth from then on.
+                    if (viewMode == ViewMode.TIMELINE) vm.setViewMode(ViewMode.WEEK)
+                },
+                onPrev = vm::prevWeek,
+                onNext = vm::nextWeek,
+                onToday = vm::goToday,
             )
+            if (effectiveMode == "timeline") {
+                // §6: the SPEED tier bans the lane split (later paint covers
+                // earlier + the ⋯N block), 4h gridlines, line-only now mark.
+                val perfTier = if (LocalMotion.current.transitionsEnabled) 0 else 2
+                WeekTimelinePage(
+                    weekStart = week,
+                    occurrences = occurrences,
+                    selected = selected,
+                    today = todayW,
+                    onSelectDay = { day ->
+                        vm.select(day)
+                        if (agendaCollapsedW) vm.setAgendaCollapsed(false)
+                    },
+                    onSelectEvent = onOpenDetail,
+                    onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
+                    perfTier = perfTier,
+                    prefs = prefs,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            } else {
+                WeekListPage(
+                    weekStart = week,
+                    occurrences = occurrences,
+                    selected = selected,
+                    today = todayW,
+                    onSelectDay = { day ->
+                        vm.select(day)
+                        if (agendaCollapsedW) vm.setAgendaCollapsed(false)
+                    },
+                    onSelectEvent = onOpenDetail,
+                    onSwipe = { dir -> if (dir > 0) vm.nextWeek() else vm.prevWeek() },
+                    prefs = prefs,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+            }
+                }
+                if (!agendaCollapsedW) {
+                    // §5.3.1: a row tap opens the detail (full-page route);
+                    // a day HEADER tap expands the panel via vm.select in
+                    // the views' onDaySelected — re-point that here.
+                    DayList(
+                        selected, occurrences.filter { it.day == selected },
+                        Modifier.width(agendaWidthW).fillMaxHeight(),
+                        onEventClick = onOpenDetail,
+                        prefs = prefs,
+                        onCollapse = { vm.setAgendaCollapsed(true) },
+                    )
+                }
+            }
         } else if (viewMode == ViewMode.YEAR) {
             // 年视图 (反馈 2026-12-06): the switcher bar like the month's, the
             // year in place of the month name, no right sidebar. Twelve mini

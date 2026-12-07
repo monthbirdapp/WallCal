@@ -929,4 +929,10 @@ NanoHTTPD - BSD 3-Clause
     <string name="nextup_src_any">自动（最近的）</string>
     <string name="nextup_item_all">全部</string>
     <string name="nextup_no_items">还没有倒数日</string>
+    <string name="week_mode_list">列表</string>
+    <string name="week_mode_timeline">时间轴</string>
+    <string name="week_this_week">本周</string>
+    <string name="week_no_events">无安排</string>
+    <string name="week_item_suffix">项</string>
+    <string name="week_overflow">⋯%1$d 项</string>
 </resources>

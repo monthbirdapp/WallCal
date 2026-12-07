@@ -314,6 +314,16 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun refreshShell() {
         viewModelScope.launch {
+            // WEEK_VIEW_DESIGN v1.0 (2026-12-07): page.timeline retired —
+            // the merged week page replaces it. Repair the store, not just
+            // the render (the page.calendar precedent): a surviving pin
+            // would occupy a slot as a ghost.
+            runCatching {
+                settings.shellPinned().filter { it == "page.timeline" }.forEach {
+                    settings.removeShellPinned(it)
+                    settings.addShellPinned("page.week")
+                }
+            }
             _shellRecents.value = runCatching { settings.shellRecents() }.getOrDefault(emptyList())
             if (!settings.shellPinnedSeeded()) {
                 com.monthbird.app.ui.shell.EntryRegistry.DEFAULT_PINNED.forEach {
@@ -1627,6 +1637,14 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     /** "C" or "F". */
     val tempUnit: StateFlow<String> = settings.tempUnitFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "C")
+
+    /** WEEK_VIEW_DESIGN §2.1: the week page's presentation (global pref). */
+    val weekMode: StateFlow<String> =
+        settings.settingsFlow.map { (it["week_mode"] ?: "list").lowercase() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "list")
+
+    fun setWeekMode(mode: String) =
+        viewModelScope.launch { settings.setSetting("week_mode", mode) }
 
     /**
      * Frame occlusion for this wall as left/top/right/bottom dp. Empty until

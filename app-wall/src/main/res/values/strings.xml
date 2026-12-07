@@ -934,4 +934,10 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="nextup_src_any">Automatic (nearest)</string>
     <string name="nextup_item_all">All</string>
     <string name="nextup_no_items">No countdowns yet</string>
+    <string name="week_mode_list">List</string>
+    <string name="week_mode_timeline">Timeline</string>
+    <string name="week_this_week">This week</string>
+    <string name="week_no_events">Nothing planned</string>
+    <string name="week_item_suffix">events</string>
+    <string name="week_overflow">⋯%1$d more</string>
 </resources>

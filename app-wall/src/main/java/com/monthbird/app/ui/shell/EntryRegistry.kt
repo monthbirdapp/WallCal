@@ -91,14 +91,10 @@ object EntryRegistry {
                 target = "mode:week",
             )
         )
-        add(
-            ResolvedEntry(
-                Entry("page.timeline", EntryKind.PAGE, EntryTier.ADVANCED, feature = "timeline_view"),
-                title = timelineTitle,
-                icon = WallIcons.TableGrid,
-                target = "mode:timeline",
-            )
-        )
+        // page.timeline is RETIRED (WEEK_VIEW_DESIGN v1.0 2026-12-07: 周视图
+        // 合并 —— list/timeline 是同一页的两种读法, 页内切换). Legacy pins
+        // carrying page.timeline still resolve: the alias below keeps the
+        // def alive but out of the app list — it routes to the merged page.
         add(
             ResolvedEntry(
                 Entry("page.year", EntryKind.PAGE, EntryTier.ADVANCED, feature = "year_view"),

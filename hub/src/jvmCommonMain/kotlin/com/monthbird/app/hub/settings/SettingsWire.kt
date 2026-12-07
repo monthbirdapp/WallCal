@@ -62,6 +62,7 @@ object SettingsWire {
         }
         if (settings.hasSsClockPos()) put("ss_clock_pos", settings.ssClockPos.trim())
         if (settings.hasNavNextupItem()) put("nav_nextup_item", settings.navNextupItem.trim())
+        if (settings.hasWeekMode()) put("week_mode", settings.weekMode.lowercase())
         if (settings.hasNavNextupSource()) {
             put("nav_nextup_source", settings.navNextupSource.lowercase())
         }
@@ -202,6 +203,7 @@ object SettingsWire {
             .setNavNextupSource(get("nav_nextup_source").trim().lowercase())
             .setSsClockPos(get("ss_clock_pos"))
             .setNavNextupItem(get("nav_nextup_item"))
+            .setWeekMode(get("week_mode"))
             .setCurrentUser(get("current_user"))
             .setHomeMode(get("home_mode").trim().ifEmpty { "month" })
             .setAgendaCollapsed(get("agenda_collapsed").toBoolean())

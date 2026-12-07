@@ -374,6 +374,14 @@ object SettingsCatalog {
         // calendar pages — they share the event set and selected date, not
         // the view choice.
     Def("home_mode", ENUM, "month", attribution = Attribution.SCREEN, allowed = setOf("month", "week", "timeline", "board", "year")),
+        // WEEK_VIEW_DESIGN §2.1 (v1.0): the week page's presentation —
+        // GLOBAL by ruling: "I read a week as a list" is a stable personal
+        // preference, the same at every entrance. Default list (§2.1: the
+        // 1-3 m viewing distance reads 17 sp, not 12-15 sp).
+        Def(
+            "week_mode", ENUM, "list", attribution = Attribution.ACCOUNT,
+            allowed = setOf("list", "timeline"),
+        ),
         // The month view's right-hand agenda card (反馈 2026-12-06): a layout
         // memory, not a behaviour switch — collapsed shows the expand icon by
         // the 今天 pill until the household expands it again.

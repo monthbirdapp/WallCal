@@ -29,6 +29,7 @@ class MonthGridLayoutTest {
         densityPx: Float = 2f,
         uiScale: Float = 1f,
         fontScale: Float = 1f,
+        designScale: Float = DesignBaseline.designScale(widthPx, heightPx),
     ) = MonthGridLayout.measure(
         widthPx = widthPx,
         heightPx = heightPx,
@@ -37,6 +38,7 @@ class MonthGridLayoutTest {
         densityPx = densityPx,
         uiScale = uiScale,
         fontScale = fontScale,
+        designScale = designScale,
     )
 
     @Test
@@ -81,9 +83,12 @@ class MonthGridLayoutTest {
     fun `the 1080p reference frame hits the design values`() {
         // MONTH_VIEW_DESIGN §2–3: grid 784 px tall → 156.8 / 130.7 rows and
         // chip capacities 3 / 2. 1:1 on the design canvas (scale = 1).
+        // The grid pane is 784 tall but its scale comes from the SCREEN
+        // (DESIGN_BASELINE §4) — here the simulated screen is the 1920x1080
+        // baseline itself, so scale 1.
         val five = MonthGridLayout.measure(
             widthPx = 1920, heightPx = 784, leadingBlanks = 0, daysInMonth = 30,
-            densityPx = 2f, uiScale = 1f, fontScale = 1f,
+            densityPx = 2f, uiScale = 1f, fontScale = 1f, designScale = 1f,
         )!!
         assertEquals(156.8f, five.cellH, 0.01f)
         assertEquals(0f, five.gridTop)
@@ -95,7 +100,7 @@ class MonthGridLayoutTest {
 
         val six = MonthGridLayout.measure(
             widthPx = 1920, heightPx = 784, leadingBlanks = 5, daysInMonth = 31,
-            densityPx = 2f, uiScale = 1f, fontScale = 1f,
+            densityPx = 2f, uiScale = 1f, fontScale = 1f, designScale = 1f,
         )!!
         assertEquals(784f / 6f, six.cellH, 0.01f)
         assertEquals(2, six.chipCapacity())
@@ -106,7 +111,10 @@ class MonthGridLayoutTest {
         val m = frame()!!
         // 1280/1920 x 30 = 20 px; the dp floor is a preference now, capped
         // inside the cell ceilings as before.
-        assertEquals(1280f / MonthGridLayout.DESIGN_WIDTH * MonthGridLayout.DAY_TEXT_DESIGN_PX, m.dayTextPx, 0.01f)
+        assertEquals(
+            MonthGridLayout.DAY_TEXT_DESIGN_PX * DesignBaseline.designScale(1280, 800),
+            m.dayTextPx, 0.01f,
+        )
         assertTrue(m.dayTextPx <= m.cellW * MonthGridLayout.DAY_TEXT_MAX_OF_WIDTH)
     }
 
@@ -261,7 +269,10 @@ class MonthGridLayoutTest {
         // and the grid was unreadable. A floor is a preference; the cell is the
         // limit.
         val m = frame(widthPx = 800, heightPx = 79, leadingBlanks = 2, daysInMonth = 31,
-                      densityPx = 1.5f)!!
+                      densityPx = 1.5f,
+                      // Pane frame: scale comes from its 800x480 screen
+                      // (DESIGN_BASELINE §4), not from the 79 px pane height.
+                      designScale = DesignBaseline.designScale(800, 480))!!
         assertTrue(
             m.dayTextPx <= m.cellH * MonthGridLayout.DAY_TEXT_MAX_OF_CELL + 0.01f,
             "dayTextPx=${m.dayTextPx} must fit cellH=${m.cellH}",
@@ -280,7 +291,7 @@ class MonthGridLayoutTest {
         // scales with width, so a 1280x600 frame reads 20 px, not 13 sp.
         val m = frame(widthPx = 1280, heightPx = 600, densityPx = 2f)!!
         assertTrue(
-            m.dayTextPx >= MonthGridLayout.DAY_TEXT_DESIGN_PX * 1280f / MonthGridLayout.DESIGN_WIDTH - 0.01f,
+            m.dayTextPx >= MonthGridLayout.DAY_TEXT_DESIGN_PX * DesignBaseline.designScale(1280, 600) - 0.01f,
             "dayTextPx=${m.dayTextPx} should be at least the design-scaled glyph",
         )
     }

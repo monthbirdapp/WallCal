@@ -5,6 +5,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -63,6 +65,7 @@ import com.monthbird.app.ui.theme.AppType
 import com.monthbird.app.ui.theme.LocalFontScale
 import com.monthbird.app.ui.theme.Spacing
 import com.monthbird.app.ui.theme.Touch
+import com.monthbird.app.ui.theme.designPx
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -167,7 +170,12 @@ fun WallStatusBar(
     Box(modifier.fillMaxWidth()) {
     Column(
         Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+            // BARS_SPEC §1: fixed 72 design px, never content-driven; the
+            // four fontScale tiers only scale the glyphs inside (DESIGN_BASE
+            // LINE §3: no reflow). Compact/stacked keeps its own two-row flow.
+            .height(designPx(72))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
+        verticalArrangement = Arrangement.Center,
     ) {
         if (stacked) {
             // Row one: the clock alone, with the whole width. The date and the
@@ -407,7 +415,9 @@ private fun ClockBlock(
         Row(modifier, verticalAlignment = Alignment.Bottom) {
             Text(
                 prefs.timeText(now),
-                style = MaterialTheme.typography.headlineSmall,
+                // tabular figures: `09:59 -> 10:00` must not shift the line
+                style = MaterialTheme.typography.headlineSmall
+                    .copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
                 maxLines = 1,
@@ -429,12 +439,16 @@ private fun ClockBlock(
         // 2026-12-06: 状态栏高度太高，把年月日星期拿掉); the bar keeps time only.
         Text(
             prefs.timeText(now),
-            style = MaterialTheme.typography.headlineSmall,
+            // tabular figures (BARS_SPEC §1) + the design's 200px time zone
+            // (12:59 PM / de-DE forms must not squeeze the right half).
+            style = MaterialTheme.typography.headlineSmall
+                .copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
             // Title role (18-22sp): a 27sp clock competes with the month name
             // instead of leading the bar.
             fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
             maxLines = 1,
+            modifier = Modifier.widthIn(min = designPx(200)),
         )
     }
 }

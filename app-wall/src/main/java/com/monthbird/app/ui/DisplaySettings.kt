@@ -104,7 +104,7 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
                 contentDescription = null,
                 modifier = Modifier
                     .size(32.dp)
-                    .clickable { vm.setNavHeight((navHeight - 4).coerceAtLeast(48)) }
+                    .clickable { vm.setNavHeight((navHeight - 8).coerceAtLeast(88)) }
                     .padding(4.dp),
             )
             Text(
@@ -117,7 +117,7 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
                 contentDescription = null,
                 modifier = Modifier
                     .size(32.dp)
-                    .clickable { vm.setNavHeight((navHeight + 4).coerceAtMost(120)) }
+                    .clickable { vm.setNavHeight((navHeight + 8).coerceAtMost(120)) }
                     .padding(4.dp),
             )
         }

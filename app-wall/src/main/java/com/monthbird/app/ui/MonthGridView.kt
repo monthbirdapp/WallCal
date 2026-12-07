@@ -150,8 +150,11 @@ class MonthGridView(context: Context) : View(context), RegionSource {
 
     private fun metricsFor(m: Model): com.monthbird.app.hub.render.MonthGridLayout.Metrics? {
         val density = resources.displayMetrics.density
-        val screenScale = resources.displayMetrics.widthPixels /
-            com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
+        // DESIGN_BASELINE §4: the scale is a *screen* quantity — a pane must
+        // not shrink the picture because its own box is shorter.
+        val dm = resources.displayMetrics
+        val screenScale = com.monthbird.app.hub.render.DesignBaseline
+            .designScale(dm.widthPixels, dm.heightPixels)
         // 行高 scheme (反馈 2026-12-06): rows are NEVER smaller than the
         // 4-slot scheme — 3 chips plus a "… +N" slot, i.e. chipTop + 4 chip
         // pitches ≈ design 180 px (156.8 was the 3-chip row; the overflow
@@ -490,8 +493,11 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         // the 1920 design canvas (a two-pane column must not shrink it),
         // times the UI-scale picker; every design-px constant below goes
         // through it.
-        val screenScale = resources.displayMetrics.widthPixels /
-            com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
+        // DESIGN_BASELINE §4: the scale is a *screen* quantity — a pane must
+        // not shrink the picture because its own box is shorter.
+        val dm = resources.displayMetrics
+        val screenScale = com.monthbird.app.hub.render.DesignBaseline
+            .designScale(dm.widthPixels, dm.heightPixels)
         val designScale = screenScale * m.uiScale
         val prevMonthDays = m.month.minusMonths(1).lengthOfMonth()
         if (facsimile) {

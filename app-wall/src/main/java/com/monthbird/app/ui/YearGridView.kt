@@ -118,8 +118,9 @@ class YearGridView(context: Context) : View(context) {
     private fun metrics(): YearGridLayout.Metrics {
         geometry?.let { if (it.cellW == width / cols.toFloat()) return it }
         val m = model
-        val screenScale = resources.displayMetrics.widthPixels /
-            com.monthbird.app.hub.render.YearGridLayout.DESIGN_WIDTH
+        val dm = resources.displayMetrics
+        val screenScale = com.monthbird.app.hub.render.DesignBaseline
+            .designScale(dm.widthPixels, dm.heightPixels)
         val g = com.monthbird.app.hub.render.YearGridLayout.measure(
             widthPx = width,
             heightPx = height,

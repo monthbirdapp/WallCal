@@ -414,8 +414,8 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The nav bar's height in dp; the physical floor is the UI's job. */
     val navHeight: StateFlow<Int> = settings.settingsFlow
-        .map { it["nav_height"]?.toIntOrNull() ?: 56 }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 56)
+        .map { (it["nav_height"]?.toIntOrNull() ?: 88).coerceIn(88, 120) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 88)
 
     fun setNavHeight(value: Int) {
         viewModelScope.launch { settings.setSetting("nav_height", value.toString()) }

@@ -174,7 +174,7 @@ object SettingsWire {
             .setSleepAfterMin(get("sleep_after_min").toIntOrNull() ?: 30)
             .setSleepBrightness(get("sleep_brightness").toIntOrNull() ?: 0)
             .setRotation(get("rotation"))
-            .setNavHeight(get("nav_height").toIntOrNull() ?: 56)
+            .setNavHeight((get("nav_height").toIntOrNull() ?: 88).coerceIn(88, 120))
             .setCurrentUser(get("current_user"))
             .setHomeMode(get("home_mode").trim().ifEmpty { "month" })
             .setAgendaCollapsed(get("agenda_collapsed").toBoolean())

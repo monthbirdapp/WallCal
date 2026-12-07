@@ -15,9 +15,6 @@ object YearGridLayout {
     const val COLS = 4
     const val ROWS = 3
 
-    /** Design canvas, shared with the month grid. */
-    const val DESIGN_WIDTH = 1920f
-
     /** Month label glyph and its band height, design px. */
     const val LABEL_DESIGN_PX = 26f
     const val LABEL_H_DESIGN_PX = 40f
@@ -95,14 +92,14 @@ object YearGridLayout {
      * @param heightPx  viewport height (content may exceed it → scroll)
      * @param uiScale   whole-UI multiplier from the display-size picker
      * @param fontScale user font multiplier
-     * @param designScale screen-width / 1920; defaults derived from [widthPx]
+     * @param designScale [DesignBaseline.designScale]; defaults derived from the canvas
      */
     fun measure(
         widthPx: Int,
         heightPx: Int,
         uiScale: Float = 1f,
         fontScale: Float = 1f,
-        designScale: Float = widthPx / DESIGN_WIDTH,
+        designScale: Float = DesignBaseline.designScale(widthPx, heightPx),
     ): Metrics? {
         if (widthPx <= 0 || heightPx <= 0) return null
         val s = designScale * uiScale

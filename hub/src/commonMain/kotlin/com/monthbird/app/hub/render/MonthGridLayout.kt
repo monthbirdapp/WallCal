@@ -208,7 +208,7 @@ object MonthGridLayout {
          * sizing from its own width would shrink every glyph below the design
          * (the mock is 1:1 on the whole canvas, not on a column).
          */
-        designScale: Float = widthPx / DESIGN_WIDTH,
+        designScale: Float = DesignBaseline.designScale(widthPx, heightPx),
     ): Metrics? {
         if (widthPx <= 0 || heightPx <= 0) return null
         if (daysInMonth <= 0) return null

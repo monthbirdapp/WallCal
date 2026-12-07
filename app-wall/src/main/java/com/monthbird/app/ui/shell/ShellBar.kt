@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.monthbird.app.ui.theme.Spacing
+import com.monthbird.app.ui.theme.designPx
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,8 +75,11 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun shellBarHeight(navHeightDp: Int): Dp {
+    // BARS_SPEC §2 / DESIGN_BASELINE: the setting is in DESIGN PX, converted
+    // by designPx so every panel gets the design's proportion regardless of
+    // density. The 7mm physical floor still wins as the safety net.
     val minH = physicalMinHeightDp()
-    return maxOf(navHeightDp.toFloat(), minH).dp
+    return maxOf(designPx(navHeightDp).value, minH).dp
 }
 
 /** The standalone mode badge (clay key 的符号化缩小版 + 同色相胶囊). */
@@ -197,15 +201,11 @@ fun ShellBar(
                     // column or touches the bar's edges (产品决定 2026-12-06).
                     Box(
                         Modifier
-                            .size(48.dp)
-                            // DESIGN §7: active state = a primaryContainer
-                            // rounded pill behind the art (68×52 r16 at design
-                            // scale; the 48dp press box keeps its own ripple).
-                            .background(
-                                if (atHome) MaterialTheme.colorScheme.primaryContainer
-                                else androidx.compose.ui.graphics.Color.Transparent,
-                                RoundedCornerShape(Spacing.chipRadius),
-                            )
+                            .size(designPx(64))
+                            // BARS_SPEC §2: press box 64x64, ripple clipped
+                            // inside it; the active capsule is a LARGER
+                            // 76x62 behind the art (drawn by the inner Box,
+                            // overflowing the press box by design).
                             .clip(MaterialTheme.shapes.small)
                             .combinedClickable(
                                 // Going home is also "tapping elsewhere": an
@@ -224,7 +224,23 @@ fun ShellBar(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
+                        // BARS_SPEC §2: the active capsule 76x62 r18 sits
+                        // behind the art and may exceed the press box (the
+                        // clip above only bounds the ripple, and this Box is
+                        // outside it on purpose — visual chrome, not a hit
+                        // target).
                         Box {
+                        if (atHome) {
+                            Box(
+                                Modifier
+                                    .size(width = designPx(76), height = designPx(62))
+                                    .align(Alignment.Center)
+                                    .background(
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        RoundedCornerShape(Spacing.homePillRadius),
+                                    ),
+                            )
+                        }
                         // Clay art is the base glyph; the mode badge (the
                         // small primary view icon at the bottom end) stacks on
                         // top exactly as before — only the base changed.
@@ -232,7 +248,7 @@ fun ShellBar(
                             painterResource(drawable.entry_home),
                             contentDescription = stringResource(R.string.shell_home),
                             tint = Color.Unspecified,
-                            modifier = Modifier.size(42.dp),
+                            modifier = Modifier.size(designPx(56)),
                         )
                         // The badge is clay art too (untinted — the PNG is
                         // the colour). board wears the applist art: 组件模式
@@ -249,8 +265,9 @@ fun ShellBar(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 // 产品反馈 2026-12-06: 往右下角再探一点.
+                                // BARS_SPEC §2: badge 18 常态 / 22 编辑态.
                                 .offset(x = 3.dp, y = 2.dp)
-                                .size(20.dp),
+                                .size(designPx(if (editMode) 22 else 18)),
                         )
                         }
                     }
@@ -569,9 +586,9 @@ private fun ShellSlot(
     // The label stays as the content description for accessibility.
     Column(
         modifier
-            .widthIn(min = 56.dp)
+            .widthIn(min = designPx(64))
             .fillMaxHeight()
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = designPx(12)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -579,9 +596,11 @@ private fun ShellSlot(
         // 2026-12-06): the ripple must not flood the slot or touch the bar's
         // top/bottom edges. 48dp keeps the hit-target floor while leaving a
         // visible gap inside the bar.
+        // BARS_SPEC §2: slot 64 wide, icon 44, press box 64 (ripple keeps
+        // hugging the hit square, not the slot).
         Box(
             Modifier
-                .size(48.dp)
+                .size(designPx(64))
                 .clip(MaterialTheme.shapes.small)
                 .combinedClickable(
                     enabled = enabled,
@@ -594,7 +613,7 @@ private fun ShellSlot(
                 icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
                 contentDescription = label,
                 tint = if (untinted) androidx.compose.ui.graphics.Color.Unspecified else tint,
-                modifier = Modifier.size(if (untinted) 34.dp else 26.dp),
+                modifier = Modifier.size(designPx(44)),
             )
         }
     }
@@ -620,14 +639,14 @@ private fun PinnedSlot(
             // child claim the Row's whole remaining width, which pushed the
             // centre group across the screen and over the Home slot (found
             // on device — the bar looked like the sun slot had gone wide).
-            .width(56.dp)
+            .width(designPx(64))
             .fillMaxHeight(),
         contentAlignment = Alignment.Center,
     ) {
         // Anchor WITHOUT clip: the × chip straddles the icon's corner and
         // must not be cut by the press box's rounded clip (found on device —
         // the badge lost its overhanging half).
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(designPx(64)), contentAlignment = Alignment.Center) {
             // Same press language as every other slot: the ripple hugs the
             // glyph in a 48dp rounded square (产品决定 2026-12-06).
             Box(
@@ -646,7 +665,7 @@ private fun PinnedSlot(
             ) {
                 EntryIcon(
                     entry,
-                    size = 26.dp,
+                    size = designPx(44),
                     tint = MaterialTheme.colorScheme.onSurface,
                     contentDescription = entry.title,
                 )
@@ -675,7 +694,7 @@ private fun PinnedSlot(
 private fun EmptySlotBox(editMode: Boolean = false, onClick: () -> Unit = {}) {
     Box(
         // Fixed width for the same reason as PinnedSlot above.
-        Modifier.width(56.dp).fillMaxHeight(),
+        Modifier.width(designPx(64)).fillMaxHeight(),
         contentAlignment = Alignment.Center,
     ) {
         // Same press language as the filled slots: a 48dp rounded square
@@ -686,7 +705,7 @@ private fun EmptySlotBox(editMode: Boolean = false, onClick: () -> Unit = {}) {
         // in the normal state it opens the picker.
         Box(
             Modifier
-                .size(48.dp)
+                .size(designPx(64))
                 .clip(MaterialTheme.shapes.small)
                 .combinedClickable(enabled = !editMode, onClick = onClick),
             contentAlignment = Alignment.Center,

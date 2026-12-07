@@ -1,5 +1,7 @@
 package com.monthbird.app.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -58,6 +60,9 @@ object Spacing {
     val tagRadius: Dp = 8.dp
     /** Small control background: picker rows, voice hint (现状 10dp). */
     val controlSmallRadius: Dp = 10.dp
+    // ---- BARS_SPEC §2 占位档: Home 激活胶囊 76x62 的固定圆角(16 偏方 20 偏圆) ----
+    /** Home active capsule (DESIGN_REQUESTS #6, 占位待设计定稿). */
+    val homePillRadius: Dp = 18.dp
     /** Sheet rising from the bottom edge (appList, picker). */
     val sheetRadius: Dp = 28.dp
     /** Full capsule: island, pill chips. */
@@ -541,3 +546,27 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
     // of the feed hue to read as tinted at all.
     chipAlpha = if (p.background.luminance() < 0.5f) 0.18f else 0.10f,
 )
+
+
+/**
+ * Design-px → dp (DESIGN_BASELINE §1/§4, 决策 2026-12-07: 不依赖设备 dpi).
+ *
+ * The 1920x1080 canvas is the only coordinate system; this converts a design
+ * value into dp by the SCREEN's dp-space scale `min(w/1920, h/1080)`. On a
+ * density-1.0 kiosk board 1 design px renders as 1 px (n designPx == n dp);
+ * on a denser panel the dp-space shrink cancels the density, so the same
+ * proportion holds. No call site may hard-multiply design values by density.
+ */
+@Composable
+fun designPx(n: Float): Dp {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val scale = minOf(
+        cfg.screenWidthDp / 1920f,
+        cfg.screenHeightDp / 1080f,
+    )
+    return (n * scale).dp
+}
+
+/** Integer overload for the common literal call sites. */
+@Composable
+fun designPx(n: Int): Dp = designPx(n.toFloat())

@@ -321,7 +321,7 @@ object SettingsCatalog {
         // panel is more than 48dp) is enforced where the bar draws, because the
         // catalog stores what a controller wrote and the panel knows its own
         // density.
-        Def("nav_height", INT, "56", attribution = Attribution.SCREEN, range = 48..120),
+        Def("nav_height", INT, "88", attribution = Attribution.SCREEN, range = 88..120),
         // Who is acting on this wall right now (a UserNode id, empty = none).
         // Not access control — the wall is a shared device and this picks the
         // default author and task completer — so any controller may set it,

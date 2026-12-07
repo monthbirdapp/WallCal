@@ -19,7 +19,7 @@ class YearGridLayoutTest {
         heightPx: Int = 1080,
         uiScale: Float = 1f,
         fontScale: Float = 1f,
-        designScale: Float = widthPx / YearGridLayout.DESIGN_WIDTH,
+        designScale: Float = DesignBaseline.designScale(widthPx, heightPx),
     ) = YearGridLayout.measure(widthPx, heightPx, uiScale, fontScale, designScale)
 
     @Test
@@ -37,9 +37,12 @@ class YearGridLayoutTest {
         // Content is exactly ROWS cards; the viewport scrolls the excess.
         assertEquals(3 * expected, m.contentH, 0.001f)
         // The 1080 reference viewport fits the board whole (852 < 1080): no
-        // scroll there. Scrolling exists for shorter/zoomed frames:
-        val small = frame(widthPx = 1280, heightPx = 400)!!
-        assertTrue(small.contentH > 400f, "short viewport must scroll")
+        // scroll there. Scrolling exists for shorter frames: scale falls to
+        // min(1280/1920, 400/1080) = 0.37, contentH ~ 316 — still no scroll,
+        // and that is correct: the board itself shrank with the screen. A
+        // real scroll case is a zoomed (uiScale) board on a mid screen.
+        val zoomed = YearGridLayout.measure(1200, 500, uiScale = 1.4f)!!
+        assertTrue(zoomed.contentH > 500f, "zoomed board must scroll (contentH=${zoomed.contentH})")
     }
 
     @Test

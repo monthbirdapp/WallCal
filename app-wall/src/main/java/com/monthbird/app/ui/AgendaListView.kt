@@ -78,6 +78,8 @@ class AgendaListView(context: Context) : View(context), RegionSource {
     private var baseColor = 0xFF1C1B1F.toInt()
     private var mutedColor = 0xFF6B675E.toInt()
     private var accentColor = 0xFF3E5A4B.toInt()
+    /** §4.3 fade bands fade FROM this (the card's surface) to transparent. */
+    private var bgColor = 0xFFFFFFFF.toInt()
 
     private val cellBgPaint = Paint()
     /**
@@ -110,6 +112,12 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         textPaint.typeface = if (facsimile) serifRegular else android.graphics.Typeface.DEFAULT
         textPaint.color = baseColor
         ringPaint.color = accentColor
+        invalidate()
+    }
+
+    /** The card's own surface colour, for the scroll fade bands. */
+    fun setBackground(color: Int) {
+        bgColor = color
         invalidate()
     }
 
@@ -162,6 +170,11 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                 val dy = event.y - downY
                 // 反馈 2026-12-06: the agenda scrolls; once the drag wins the
                 // gesture it never ends in a row tap.
+                // §4.3 (v1.0): the edge resists — up to 24px of overscroll is
+                // visible while the finger holds, then snaps back on release.
+                // A rubber-band transform is banned (per-frame redraw), but a
+                // bounded clamp is one integer that already invalidates.
+                val overscroll = 24f * resources.displayMetrics.density
                 if (!dragged && maxScroll() > 0f &&
                     kotlin.math.abs(dy) > touchSlop
                 ) {
@@ -170,13 +183,25 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                     press.onCancel()
                     invalidate()
                 } else if (dragged) {
-                    scrollY = (scrollStart - dy).coerceIn(0f, maxScroll())
+                    scrollY = when {
+                        scrollStart - dy < 0f ->
+                            (scrollStart - dy).coerceAtLeast(-overscroll)
+                        scrollStart - dy > maxScroll() ->
+                            (scrollStart - dy).coerceAtMost(maxScroll() + overscroll)
+                        else -> scrollStart - dy
+                    }
                     invalidate()
                 } else {
                     press.onMove(event)
                 }
             }
             MotionEvent.ACTION_UP -> {
+                // §4.3: the rebound is a SNAP to the bound, no animator —
+                // same SPEED-tier philosophy as the panel width itself.
+                if (scrollY < 0f || scrollY > maxScroll()) {
+                    scrollY = scrollY.coerceIn(0f, maxScroll())
+                    invalidate()
+                }
                 if (!dragged && press.onUp(event, touchSlop.toFloat())) {
                     val index = regionAt(0f, event.y)
                     val row = index?.let { model?.rows?.getOrNull(it) }
@@ -333,6 +358,39 @@ class AgendaListView(context: Context) : View(context), RegionSource {
             }
         }
         canvas.restore()
+        // §4.3: 8px fade bands top and bottom — surface colour fading to
+        // transparent, two gradient rects drawn AFTER the restore so they pin
+        // to the viewport, not the scrolled content. Paint, not blur.
+        if (m.rows.isNotEmpty() && (scrollY > 0f || scrollY < maxScroll())) {
+            val fade = 8f * density
+            val topOnly = scrollY <= 0f
+            val bottomOnly = scrollY >= maxScroll()
+            val grad = android.graphics.LinearGradient(
+                0f, 0f, 0f, 1f,
+                intArrayOf(bgColor, bgColor and 0x00FFFFFF),
+                floatArrayOf(0f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            val fadePaint = Paint()
+            if (!topOnly) {
+                val g = android.graphics.LinearGradient(
+                    0f, 0f, 0f, fade,
+                    bgColor, bgColor and 0x00FFFFFF,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+                fadePaint.shader = g
+                canvas.drawRect(0f, 0f, width.toFloat(), fade, fadePaint)
+            }
+            if (!bottomOnly) {
+                val g = android.graphics.LinearGradient(
+                    0f, height.toFloat(), 0f, height - fade,
+                    bgColor, bgColor and 0x00FFFFFF,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+                fadePaint.shader = g
+                canvas.drawRect(0f, height - fade, width.toFloat(), height.toFloat(), fadePaint)
+            }
+        }
     }
 
     /** Draw one line, ellipsized at [maxWidth] without allocating substrings. */

@@ -71,6 +71,7 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 import com.monthbird.app.ui.theme.AppType
+import androidx.compose.ui.graphics.toArgb
 import com.monthbird.app.ui.theme.designPx
 
 private val DOT_COLORS = listOf(
@@ -1102,6 +1103,7 @@ private fun DayList(
                 )
                 val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
                 val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
+                val surfaceArgb = MaterialTheme.colorScheme.surface.toArgb()
                 val allDay = stringResource(R.string.agenda_all_day)
                 val rows = remember(occurrences, prefs, allDay) {
                     // SIDE_PANEL §4 (v1.0): sort by start time, merge equal
@@ -1157,6 +1159,8 @@ private fun DayList(
                     factory = { context -> AgendaListView(context) },
                     update = { view ->
                         view.setPalette(palette)
+                        // §4.3: the fade bands fade FROM the card's surface.
+                        view.setBackground(surfaceArgb)
                         view.listener = object : AgendaListView.Listener {
                             override fun onEventClick(occurrence: Occurrence) =
                                 onEventClick(occurrence)

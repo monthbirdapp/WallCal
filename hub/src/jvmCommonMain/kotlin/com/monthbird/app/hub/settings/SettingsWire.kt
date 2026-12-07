@@ -60,6 +60,7 @@ object SettingsWire {
         if (settings.hasNavNextupSource()) {
             put("nav_nextup_source", settings.navNextupSource.lowercase())
         }
+        if (settings.hasSsClockPos()) put("ss_clock_pos", settings.ssClockPos.trim())
         if (settings.hasNavNextupSource()) {
             put("nav_nextup_source", settings.navNextupSource.lowercase())
         }
@@ -198,6 +199,7 @@ object SettingsWire {
             .setNavGap((get("nav_gap").toIntOrNull() ?: 20).coerceIn(8, 48))
             .setNavApplistSlot((get("nav_applist_slot").toIntOrNull() ?: 0).coerceIn(0, 3))
             .setNavNextupSource(get("nav_nextup_source").trim().lowercase())
+            .setSsClockPos(get("ss_clock_pos"))
             .setCurrentUser(get("current_user"))
             .setHomeMode(get("home_mode").trim().ifEmpty { "month" })
             .setAgendaCollapsed(get("agenda_collapsed").toBoolean())

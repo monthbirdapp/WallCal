@@ -30,6 +30,13 @@ import androidx.compose.ui.unit.sp
  */
 val BrandCoral = Color(0xFFFF8A4C)
 
+/**
+ * PHOTO_SCREENSAVER §3 (v1.0): the radial vignette behind the clock block —
+ * near-black with a cold cast, 34% at centre fading to 0 at the gradient
+ * edge. The ALPHA is applied at the call site; the token owns the hue.
+ */
+val ScreensaverVignette = Color(0xFF08080C)
+
 /** Spacing / shape tokens (dp). Screens take values from here, not literals. */
 object Spacing {
     val xs: Dp = 4.dp

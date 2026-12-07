@@ -761,6 +761,16 @@ class SettingsStore private constructor(private val context: Context) {
      * typed keys: writing a Boolean under an Int key throws rather than storing
      * something odd.
      */
+    /** One-shot read of a catalog setting as its stored text. */
+    suspend fun valueOnce(id: String, default: String): String =
+        context.dataStore.data.map { prefs ->
+            when (SettingsCatalog.get(id)?.type) {
+                SettingsCatalog.Type.BOOL -> prefs[booleanPreferencesKey(id)]?.toString()
+                SettingsCatalog.Type.INT -> prefs[intPreferencesKey(id)]?.toString()
+                else -> prefs[stringPreferencesKey(id)]
+            } ?: default
+        }.first()
+
     suspend fun setSetting(id: String, value: String) {
         val def = SettingsCatalog.get(id) ?: return
         if (!def.accepts(value)) return

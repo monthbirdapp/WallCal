@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +35,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import com.monthbird.app.ui.theme.designPx
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -313,27 +321,114 @@ fun ScreensaverScreen(
             )
         }
 
-        Column(Modifier.padding(Spacing.xxl)) {
-            ClockText(
-                prefs = prefs,
-                now = now,
-                fontSize = (AppType.CLOCK * fontScale).sp,
-                color = Color.White,
-                fontWeight = FontWeight.Light,
+        // PHOTO_SCREENSAVER §2/§4 (v1.0): the clock block floats at the
+        // user's position — RELATIVE fractions (left/bottom of screen), so a
+        // rotation or a different panel keeps the same corner (产品
+        // 2026-12-07: 不记死值). Default bottom-left (design 96/96). Drag
+        // the block anywhere; safe inset 48 design px; no snapping; saved on
+        // release. The legibility scrim is a LOCAL radial vignette that
+        // travels with the block (§3) — not a full-edge gradient, not blur.
+        var clockPosF by remember { mutableStateOf(0.05f to 0.91f) }
+        LaunchedEffect(Unit) {
+            val stored = com.monthbird.app.data.SettingsStore.get(context)
+                .valueOnce("ss_clock_pos", "0.05,0.91")
+            val parts = stored.split(',')
+            clockPosF = (
+                (parts.getOrNull(0)?.toFloatOrNull() ?: 0.05f).coerceIn(0f, 1f)
+                ) to (
+                (parts.getOrNull(1)?.toFloatOrNull() ?: 0.91f).coerceIn(0f, 1f)
+                )
+        }
+        var blockPx by remember { mutableStateOf(android.util.Size(1, 1)) }
+        val density = LocalDensity.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wPx = with(density) { maxWidth.toPx() }
+            val hPx = with(density) { maxHeight.toPx() }
+            val blockW = with(density) { blockPx.width.toDp().toPx() }
+            val blockH = with(density) { blockPx.height.toDp().toPx() }
+            val safe = with(density) { designPx(48f).toPx() }
+            // left/top in px from the fractions (bottom anchored).
+            var leftPx = clockPosF.first * wPx
+            var topPx = clockPosF.second * hPx - blockH
+            leftPx = leftPx.coerceIn(safe, (wPx - blockW - safe).coerceAtLeast(safe))
+            topPx = topPx.coerceIn(safe, (hPx - blockH - safe).coerceAtLeast(safe))
+            // §3.3: radial vignette, centre 34% black, elliptical, cached by
+            // the gradient Brush itself — one fill, no blur, travels with
+            // the block.
+            val vigW = blockW * 1.35f
+            val vigH = blockH * 1.15f
+            Box(
+                Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(
+                        (leftPx - (vigW - blockW) / 2f).toInt(),
+                        (topPx - (vigH - blockH) / 2f).toInt(),
+                    ) }
+                    .size(with(density) { vigW.toDp() }, with(density) { vigH.toDp() })
+                    .background(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            0f to com.monthbird.app.ui.theme.ScreensaverVignette.copy(alpha = 0.34f),
+                            1f to com.monthbird.app.ui.theme.ScreensaverVignette.copy(alpha = 0f),
+                        )
+                    ),
             )
-            Text(
-                longDateText(now.toLocalDate()),
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = (AppType.HEAD * fontScale).sp,
-            )
-            if (currentWeather != null) Spacer(Modifier.height(Spacing.s))
-            WeatherText(
-                prefs = prefs,
-                weather = currentWeather,
-                fontSize = (AppType.DISPLAY * fontScale).sp,
-                color = Color.White.copy(alpha = 0.9f),
-                showRange = true,
-            )
+            Column(
+                Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(leftPx.toInt(), topPx.toInt()) }
+                    .onSizeChanged { blockPx = android.util.Size(it.width, it.height) }
+                    .pointerInput(Unit) {
+                        // §4.2: drag = the block follows the finger; release
+                        // saves (fractions, so it survives rotation). No
+                        // snapping — the user is dodging a face, not picking
+                        // a grid cell.
+                        detectDragGestures(
+                            onDragEnd = {
+                                scope.launch {
+                                    com.monthbird.app.data.SettingsStore.get(context)
+                                        .setSetting(
+                                            "ss_clock_pos",
+                                            "%.3f,%.3f".format(
+                                                clockPosF.first, clockPosF.second,
+                                            ),
+                                        )
+                                }
+                            },
+                            onDrag = { change, drag ->
+                                change.consume()
+                                val dx = drag.x
+                                val dy = drag.y
+                                val newL = (leftPx + dx).coerceIn(safe, (wPx - blockW - safe).coerceAtLeast(safe))
+                                val newT = (topPx + dy).coerceIn(safe, (hPx - blockH - safe).coerceAtLeast(safe))
+                                clockPosF = (newL / wPx) to ((newT + blockH) / hPx)
+                            },
+                        )
+                    },
+            ) {
+                ClockText(
+                    prefs = prefs,
+                    now = now,
+                    // §2: 190 design px, weight 200 — the biggest, quietest
+                    // thing on the wall. No seconds.
+                    fontSize = with(density) {
+                        designPx(190f * fontScale).toSp()
+                    },
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraLight,
+                )
+                Text(
+                    longDateText(now.toLocalDate()),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = with(density) { designPx(34f * fontScale).toSp() },
+                )
+                if (currentWeather != null) Spacer(Modifier.height(designPx(20f)))
+                WeatherText(
+                    prefs = prefs,
+                    weather = currentWeather,
+                    fontSize = with(density) { designPx(26f * fontScale).toSp() },
+                    color = Color.White.copy(alpha = 0.9f),
+                    showRange = true,
+                )
+            }
         }
 
         // A remote stream that has not produced a frame yet is not "empty": it

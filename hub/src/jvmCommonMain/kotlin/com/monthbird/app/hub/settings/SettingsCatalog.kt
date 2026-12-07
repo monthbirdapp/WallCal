@@ -238,6 +238,15 @@ object SettingsCatalog {
         Def("screensaver", BOOL, "false", attribution = Attribution.SCREEN),
         Def("ss_interval_s", INT, "300", attribution = Attribution.SCREEN, range = 15..3600),
         Def("ss_idle_min", INT, "5", attribution = Attribution.SCREEN, range = 1..60),
+        // PHOTO_SCREENSAVER §4 (v1.0): the clock block position as RELATIVE
+        // fractions "leftF,bottomF" of the screen (0-1) — never absolute px,
+        // so a rotation or another panel keeps the same corner. Default
+        // bottom-left (design x=96, bottom=96 → 0.05/0.91). Global, not
+        // per-photo; dragged in place, saved on release, no snapping.
+        Def(
+            "ss_clock_pos", STR, "0.05,0.91", attribution = Attribution.SCREEN,
+            check = { it.length <= 20 },
+        ),
         Def("ss_mode", ENUM, "sequence", attribution = Attribution.SCREEN, allowed = setOf("sequence", "shuffle")),
         // Whether the screensaver also plays the video clips in the wall's media
         // folder. Off by default: a panel with no hardware H.264 decoder cannot

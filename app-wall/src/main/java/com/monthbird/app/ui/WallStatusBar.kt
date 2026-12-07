@@ -58,6 +58,8 @@ import androidx.compose.foundation.border
 import com.monthbird.app.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import com.monthbird.app.skin.clay.R.drawable
 import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.data.WeatherStore
@@ -100,6 +102,12 @@ fun WallStatusBar(
     onEditActions: () -> Unit = {},
 ) {
     val prefs by vm.displayPrefs.collectAsState()
+    // BAR_HEIGHT_MODES §1/§2.3: the status bar's own tier (56/72/96) drives
+    // every element; text rides fontScale linearly, hit boxes stay ≥48dp.
+    val statusTier = com.monthbird.app.hub.settings.BarTiers.nearestIndex(
+        vm.statusBarHeight.collectAsState().value,
+        com.monthbird.app.hub.settings.BarTiers.STATUS,
+    )
     val viewMode = displayMode
     val refreshing by vm.refreshing.collectAsState()
     val month by vm.month.collectAsState()
@@ -174,7 +182,7 @@ fun WallStatusBar(
             // BARS_SPEC §1: fixed 72 design px, never content-driven; the
             // four fontScale tiers only scale the glyphs inside (DESIGN_BASE
             // LINE §3: no reflow). Compact/stacked keeps its own two-row flow.
-            .height(designPx(72))
+            .height(designPx(com.monthbird.app.hub.settings.BarTiers.STATUS[statusTier]))
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -188,7 +196,10 @@ fun WallStatusBar(
                     .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ClockBlock(now = now, prefs = prefs, compact = compact, fontScale = fontScale)
+                ClockBlock(
+                    now = now, prefs = prefs, compact = compact,
+                    fontScale = fontScale, timeT0 = com.monthbird.app.hub.settings.BarTiers.STATUS_TIME[statusTier],
+                )
                 Spacer(Modifier.weight(1f))
                 if (!compact) ConnectivityBadge()
                 CurrentUserChip(vm)
@@ -226,8 +237,8 @@ fun WallStatusBar(
                     // A short panel cannot pay 8 dp above and below for one row
                     // of chrome. The bar is 100 px of a 480 px screen; halving
                     // that padding buys 40 px back for the calendar.
-                    top = Spacing.xs,
-                    bottom = Spacing.xs,
+                    top = designPx(com.monthbird.app.hub.settings.BarTiers.STATUS_PAD_V[statusTier]),
+                    bottom = designPx(com.monthbird.app.hub.settings.BarTiers.STATUS_PAD_V[statusTier]),
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -240,6 +251,7 @@ fun WallStatusBar(
                 ClockBlock(
                     now = now, prefs = prefs, compact = compact,
                     fontScale = fontScale, inline = short,
+                    timeT0 = com.monthbird.app.hub.settings.BarTiers.STATUS_TIME[statusTier],
                 )
                 // No view switcher here (产品决定 2026-12-06): views are
                 // independent pages opened from the app list; the bar only
@@ -423,6 +435,8 @@ private fun ClockBlock(
     modifier: Modifier = Modifier,
     /** Date beside the clock rather than above it; for short panels only. */
     inline: Boolean = false,
+    /** The tier's time-glyph base in design px (BAR_HEIGHT_MODES §2.1). */
+    timeT0: Int = 22,
 ) {
     if (inline) {
         Row(modifier, verticalAlignment = Alignment.Bottom) {
@@ -432,7 +446,7 @@ private fun ClockBlock(
                 style = MaterialTheme.typography.headlineSmall
                     .copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.SemiBold,
-                fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
+                fontSize = designPx(timeT0 * fontScale).toSp(),
                 maxLines = 1,
             )
             Spacer(Modifier.width(Spacing.s))
@@ -457,14 +471,17 @@ private fun ClockBlock(
             style = MaterialTheme.typography.headlineSmall
                 .copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
-            // Title role (18-22sp): a 27sp clock competes with the month name
-            // instead of leading the bar.
-            fontSize = (AppType.HEAD * 1.2f * fontScale).sp,
+            // §2.1: T0[19/22/26] x fontScale, linear (text, not icons).
+            fontSize = designPx(timeT0 * fontScale).toSp(),
             maxLines = 1,
             modifier = Modifier.widthIn(min = designPx(200)),
         )
     }
 }
+
+/** Design-px Dp -> TextUnit (sp) for glyph sizes driven by designPx math. */
+@Composable
+private fun Dp.toSp(): TextUnit = with(LocalDensity.current) { this@toSp.toSp() }
 
 /** Paging arrows for the pages that still page from the bar (week etc.). */
 @Composable

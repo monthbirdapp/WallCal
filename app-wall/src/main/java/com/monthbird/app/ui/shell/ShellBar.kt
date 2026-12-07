@@ -55,6 +55,7 @@ import com.monthbird.app.R
 import androidx.compose.ui.res.painterResource
 import com.monthbird.app.skin.clay.R.drawable
 import com.monthbird.app.ui.icons.WallIcons
+import com.monthbird.app.ui.theme.LocalFontScale
 import kotlinx.coroutines.delay
 
 /**
@@ -133,6 +134,12 @@ fun ShellBar(
     // BottomCenter; the layout slot inside the Column is just a Spacer.
     modifier: Modifier = Modifier,
 ) {
+    // BAR_HEIGHT_MODES §2.1: element bases indexed by the nav tier.
+    val tier = com.monthbird.app.hub.settings.BarTiers
+        .nearestIndex(navHeightDp, com.monthbird.app.hub.settings.BarTiers.NAV)
+    // §2.3: icons ride the SQUARE ROOT of the font tier (linear would push
+    // Home past the bar at fontScale 1.30); text rides it linearly.
+    val barIconScale = kotlin.math.sqrt(LocalFontScale.current)
     val barHeight = shellBarHeight(navHeightDp)
     val isNight = (LocalConfiguration.current.uiMode and
         android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -190,7 +197,7 @@ fun ShellBar(
                         // BARS_SPEC §2 (设计回执 2026-12-07): the 76x62 active
                         // capsule overflows the 64 press box on purpose — the
                         // SLOT must reserve 76 or the capsule hits neighbours.
-                        .widthIn(min = designPx(76))
+                        .widthIn(min = designPx(com.monthbird.app.hub.settings.BarTiers.PILL_W[tier]))
                         .fillMaxHeight()
                         .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -201,7 +208,7 @@ fun ShellBar(
                     // column or touches the bar's edges (产品决定 2026-12-06).
                     Box(
                         Modifier
-                            .size(designPx(64))
+                            .size(designPx(com.monthbird.app.hub.settings.BarTiers.HOME_PRESS[tier]))
                             // BARS_SPEC §2: press box 64x64, ripple clipped
                             // inside it; the active capsule is a LARGER
                             // 76x62 behind the art (drawn by the inner Box,
@@ -233,11 +240,14 @@ fun ShellBar(
                         if (atHome) {
                             Box(
                                 Modifier
-                                    .size(width = designPx(76), height = designPx(62))
+                                    .size(
+                                        width = designPx(com.monthbird.app.hub.settings.BarTiers.PILL_W[tier]),
+                                        height = designPx(com.monthbird.app.hub.settings.BarTiers.PILL_H[tier]),
+                                    )
                                     .align(Alignment.Center)
                                     .background(
                                         MaterialTheme.colorScheme.primaryContainer,
-                                        RoundedCornerShape(Spacing.homePillRadius),
+                                        RoundedCornerShape(designPx(com.monthbird.app.hub.settings.BarTiers.pillRadius(tier))),
                                     ),
                             )
                         }
@@ -248,7 +258,11 @@ fun ShellBar(
                             painterResource(drawable.entry_home),
                             contentDescription = stringResource(R.string.shell_home),
                             tint = Color.Unspecified,
-                            modifier = Modifier.size(designPx(56)),
+                            modifier = Modifier.size(
+                                designPx(
+                                    com.monthbird.app.hub.settings.BarTiers.HOME_ICON[tier] * barIconScale,
+                                ),
+                            ),
                         )
                         // The badge is clay art too (untinted — the PNG is
                         // the colour). board wears the applist art: 组件模式
@@ -267,7 +281,7 @@ fun ShellBar(
                                 // 产品反馈 2026-12-06: 往右下角再探一点.
                                 // BARS_SPEC §2: badge 18 常态 / 22 编辑态.
                                 .offset(x = 3.dp, y = 2.dp)
-                                .size(designPx(if (editMode) 22 else 18)),
+                                .size(designPx((if (editMode) com.monthbird.app.hub.settings.BarTiers.BADGE_EDIT else com.monthbird.app.hub.settings.BarTiers.BADGE)[tier])),
                         )
                         }
                     }
@@ -295,6 +309,7 @@ fun ShellBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ShellSlot(
+                        tier = tier,
                         icon = painterResource(drawable.entry_applist),
                         untinted = true,
                         label = stringResource(R.string.shell_apps),
@@ -309,6 +324,7 @@ fun ShellBar(
                     if (recent != null) {
                         VerticalDivider()
                         ShellSlot(
+                        tier = tier,
                             icon = recentEntryPainter(recent),
                             untinted = recent.iconRes != null,
                             label = recent.title,
@@ -326,6 +342,7 @@ fun ShellBar(
                         val entry = pinned.getOrNull(i)?.let { byId[it] }
                         if (entry != null) {
                             PinnedSlot(
+                            tier = tier,
                                 entry = entry,
                                 editMode = editMode,
                                 onOpen = { onOpen(entry) },
@@ -334,6 +351,7 @@ fun ShellBar(
                             )
                         } else {
                             EmptySlotBox(
+                            tier = tier,
                                 editMode = editMode,
                                 // An empty slot is an invitation: tapping it
                                 // opens the picker (the same editor as
@@ -564,6 +582,7 @@ private fun recentEntryPainter(entry: ResolvedEntry): androidx.compose.ui.graphi
 
 @Composable
 private fun ShellSlot(
+    tier: Int = 2,
     icon: androidx.compose.ui.graphics.painter.Painter?,
     /** Clay art carries its own colour; the line vectors need the tint. */
     untinted: Boolean = false,
@@ -586,7 +605,7 @@ private fun ShellSlot(
     // The label stays as the content description for accessibility.
     Column(
         modifier
-            .widthIn(min = designPx(64))
+            .widthIn(min = designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier]))
             .fillMaxHeight()
             .padding(horizontal = designPx(12)),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -596,11 +615,12 @@ private fun ShellSlot(
         // 2026-12-06): the ripple must not flood the slot or touch the bar's
         // top/bottom edges. 48dp keeps the hit-target floor while leaving a
         // visible gap inside the bar.
-        // BARS_SPEC §2: slot 64 wide, icon 44, press box 64 (ripple keeps
-        // hugging the hit square, not the slot).
+        val barIconScale = kotlin.math.sqrt(LocalFontScale.current)
+        // BARS_SPEC §2 + BAR_HEIGHT_MODES §2.1: slot/icon/press are per-tier;
+        // the press box never drops below the 48dp floor (§2.2 line 1).
         Box(
             Modifier
-                .size(designPx(64))
+                .size(designPx(maxOf(48, com.monthbird.app.hub.settings.BarTiers.SLOT_PRESS[tier])))
                 .clip(MaterialTheme.shapes.small)
                 .combinedClickable(
                     enabled = enabled,
@@ -613,7 +633,9 @@ private fun ShellSlot(
                 icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
                 contentDescription = label,
                 tint = if (untinted) androidx.compose.ui.graphics.Color.Unspecified else tint,
-                modifier = Modifier.size(designPx(44)),
+                modifier = Modifier.size(
+                    designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_ICON[tier] * barIconScale),
+                ),
             )
         }
     }
@@ -627,6 +649,7 @@ private fun ShellSlot(
  */
 @Composable
 private fun PinnedSlot(
+    tier: Int = 2,
     entry: ResolvedEntry,
     editMode: Boolean,
     onOpen: () -> Unit,
@@ -639,14 +662,20 @@ private fun PinnedSlot(
             // child claim the Row's whole remaining width, which pushed the
             // centre group across the screen and over the Home slot (found
             // on device — the bar looked like the sun slot had gone wide).
-            .width(designPx(64))
+            .width(designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier]))
             .fillMaxHeight(),
         contentAlignment = Alignment.Center,
     ) {
+        val barIconScale = kotlin.math.sqrt(LocalFontScale.current)
         // Anchor WITHOUT clip: the × chip straddles the icon's corner and
         // must not be cut by the press box's rounded clip (found on device —
         // the badge lost its overhanging half).
-        Box(Modifier.size(designPx(64)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(
+                designPx(maxOf(48, com.monthbird.app.hub.settings.BarTiers.SLOT_PRESS[tier])),
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
             // Same press language as every other slot: the ripple hugs the
             // glyph in a 48dp rounded square (产品决定 2026-12-06).
             Box(
@@ -665,7 +694,7 @@ private fun PinnedSlot(
             ) {
                 EntryIcon(
                     entry,
-                    size = designPx(44),
+                    size = designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_ICON[tier] * barIconScale),
                     tint = MaterialTheme.colorScheme.onSurface,
                     contentDescription = entry.title,
                 )
@@ -691,10 +720,14 @@ private fun PinnedSlot(
  * in the picker above and it lands here".
  */
 @Composable
-private fun EmptySlotBox(editMode: Boolean = false, onClick: () -> Unit = {}) {
+private fun EmptySlotBox(
+    editMode: Boolean = false,
+    tier: Int = 2,
+    onClick: () -> Unit = {},
+) {
     Box(
         // Fixed width for the same reason as PinnedSlot above.
-        Modifier.width(designPx(64)).fillMaxHeight(),
+        Modifier.width(designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier])).fillMaxHeight(),
         contentAlignment = Alignment.Center,
     ) {
         // Same press language as the filled slots: a 48dp rounded square
@@ -705,7 +738,7 @@ private fun EmptySlotBox(editMode: Boolean = false, onClick: () -> Unit = {}) {
         // in the normal state it opens the picker.
         Box(
             Modifier
-                .size(designPx(64))
+                .size(designPx(maxOf(48, com.monthbird.app.hub.settings.BarTiers.SLOT_PRESS[tier])))
                 .clip(MaterialTheme.shapes.small)
                 .combinedClickable(enabled = !editMode, onClick = onClick),
             contentAlignment = Alignment.Center,

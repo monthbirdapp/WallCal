@@ -413,12 +413,46 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The nav bar's height in dp; the physical floor is the UI's job. */
+    /** Nav bar tier in design px (BAR_HEIGHT_MODES §1: 72/88/112). */
     val navHeight: StateFlow<Int> = settings.settingsFlow
-        .map { (it["nav_height"]?.toIntOrNull() ?: 88).coerceIn(88, 120) }
+        .map {
+            com.monthbird.app.hub.settings.BarTiers.snap(
+                it["nav_height"]?.toIntOrNull() ?: 88,
+                com.monthbird.app.hub.settings.BarTiers.NAV,
+            )
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 88)
 
     fun setNavHeight(value: Int) {
-        viewModelScope.launch { settings.setSetting("nav_height", value.toString()) }
+        viewModelScope.launch {
+            settings.setSetting(
+                "nav_height",
+                com.monthbird.app.hub.settings.BarTiers
+                    .snap(value, com.monthbird.app.hub.settings.BarTiers.NAV)
+                    .toString(),
+            )
+        }
+    }
+
+    /** Status bar tier in design px (BAR_HEIGHT_MODES §1: 56/72/96). */
+    val statusBarHeight: StateFlow<Int> = settings.settingsFlow
+        .map {
+            com.monthbird.app.hub.settings.BarTiers.snap(
+                it["status_bar_height"]?.toIntOrNull() ?: 72,
+                com.monthbird.app.hub.settings.BarTiers.STATUS,
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 72)
+
+    fun setStatusBarHeight(value: Int) {
+        viewModelScope.launch {
+            settings.setSetting(
+                "status_bar_height",
+                com.monthbird.app.hub.settings.BarTiers
+                    .snap(value, com.monthbird.app.hub.settings.BarTiers.STATUS)
+                    .toString(),
+            )
+        }
     }
 
     /**

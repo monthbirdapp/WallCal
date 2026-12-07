@@ -54,6 +54,7 @@ object SettingsWire {
         }
         if (settings.hasRotation()) put("rotation", settings.rotation.lowercase())
         if (settings.hasNavHeight()) put("nav_height", settings.navHeight.str())
+        if (settings.hasStatusBarHeight()) put("status_bar_height", settings.statusBarHeight.str())
         if (settings.hasCurrentUser()) put("current_user", settings.currentUser.trim())
         if (settings.hasHomeMode()) put("home_mode", settings.homeMode)
         if (settings.hasAgendaCollapsed()) put("agenda_collapsed", settings.agendaCollapsed.str())
@@ -174,7 +175,18 @@ object SettingsWire {
             .setSleepAfterMin(get("sleep_after_min").toIntOrNull() ?: 30)
             .setSleepBrightness(get("sleep_brightness").toIntOrNull() ?: 0)
             .setRotation(get("rotation"))
-            .setNavHeight((get("nav_height").toIntOrNull() ?: 88).coerceIn(88, 120))
+            .setNavHeight(
+                com.monthbird.app.hub.settings.BarTiers.snap(
+                    get("nav_height").toIntOrNull() ?: 88,
+                    com.monthbird.app.hub.settings.BarTiers.NAV,
+                )
+            )
+            .setStatusBarHeight(
+                com.monthbird.app.hub.settings.BarTiers.snap(
+                    get("status_bar_height").toIntOrNull() ?: 72,
+                    com.monthbird.app.hub.settings.BarTiers.STATUS,
+                )
+            )
             .setCurrentUser(get("current_user"))
             .setHomeMode(get("home_mode").trim().ifEmpty { "month" })
             .setAgendaCollapsed(get("agenda_collapsed").toBoolean())

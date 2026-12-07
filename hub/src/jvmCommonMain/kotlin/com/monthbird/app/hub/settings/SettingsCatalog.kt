@@ -321,7 +321,14 @@ object SettingsCatalog {
         // panel is more than 48dp) is enforced where the bar draws, because the
         // catalog stores what a controller wrote and the panel knows its own
         // density.
-        Def("nav_height", INT, "88", attribution = Attribution.SCREEN, range = 88..120),
+        // BAR_HEIGHT_MODES §1: three discrete tiers in design px (72/88/112).
+        // The range admits in-between writes from old controllers; every
+        // consumer snaps to the nearest tier via [BarTiers].
+        Def("nav_height", INT, "88", attribution = Attribution.SCREEN, range = 72..112),
+        // The status bar's own tier (56/72/96), independent of nav_height —
+        // "thin top + thick bottom" is a legitimate household preference;
+        // the settings UI links them by default.
+        Def("status_bar_height", INT, "72", attribution = Attribution.SCREEN, range = 56..96),
         // Who is acting on this wall right now (a UserNode id, empty = none).
         // Not access control — the wall is a shared device and this picks the
         // default author and task completer — so any controller may set it,

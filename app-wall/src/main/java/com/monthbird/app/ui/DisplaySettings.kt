@@ -26,6 +26,14 @@ import com.monthbird.app.R
 import com.monthbird.app.ui.theme.AppType
 import java.time.ZoneId
 import com.monthbird.app.ui.icons.WallIcons
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.monthbird.app.ui.theme.Spacing
 
 /**
  * The ONE entry for every localization/display knob: font size, language,
@@ -93,36 +101,46 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // Shell bar height (SHELL_NAV §1.1): a household adjustment. The floor
-        // shown here is the dp half of the rule; the physical half (7mm) is
-        // enforced where the bar draws, because only it knows the density.
+        // BAR_HEIGHT_MODES §1: three discrete tiers, both bars linked by
+        // default (thin top + thick bottom is a legit combo — tune each
+        // separately if you must; the chips below set both at once).
         val navHeight by vm.navHeight.collectAsState()
+        val statusBarHeight by vm.statusBarHeight.collectAsState()
+        val tierIdx = com.monthbird.app.hub.settings.BarTiers
+            .nearestIndex(navHeight, com.monthbird.app.hub.settings.BarTiers.NAV)
         SettingLabel(stringResource(R.string.nav_height_title))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Icon(
-                WallIcons.Minus,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clickable { vm.setNavHeight((navHeight - 8).coerceAtLeast(88)) }
-                    .padding(4.dp),
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            val labels = listOf(
+                stringResource(R.string.bar_tier_compact),
+                stringResource(R.string.bar_tier_normal),
+                stringResource(R.string.bar_tier_relaxed),
             )
-            Text(
-                "$navHeight dp",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            androidx.compose.material3.Icon(
-                WallIcons.Plus,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clickable { vm.setNavHeight((navHeight + 8).coerceAtMost(120)) }
-                    .padding(4.dp),
-            )
+            for (i in labels.indices) {
+                val selected = tierIdx == i
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(Spacing.controlSmallRadius))
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        .combinedClickable(onClick = {
+                            // Linked by default: one tap moves both bars.
+                            vm.setNavHeight(com.monthbird.app.hub.settings.BarTiers.NAV[i])
+                            vm.setStatusBarHeight(com.monthbird.app.hub.settings.BarTiers.STATUS[i])
+                        })
+                        .padding(horizontal = Spacing.m, vertical = Spacing.s),
+                ) {
+                    Text(
+                        labels[i],
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
         }
         Text(
-            stringResource(R.string.nav_height_desc),
+            stringResource(R.string.bar_tier_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

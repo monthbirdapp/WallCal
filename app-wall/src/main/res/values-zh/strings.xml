@@ -887,6 +887,10 @@ NanoHTTPD - BSD 3-Clause
     <string name="home_mode_title">首页视图</string>
     <string name="home_mode_desc">首页固定显示的视图；从应用列表打开的日历页面各自记自己的视图，但共享同一份日程和选中日期。</string>
     <string name="nav_height_desc">调高一些，隔着房间也容易按到。</string>
+    <string name="bar_tier_compact">紧凑</string>
+    <string name="bar_tier_normal">标准</string>
+    <string name="bar_tier_relaxed">宽松</string>
+    <string name="bar_tier_desc">三档固定高度（BAR_HEIGHT_MODES）：紧凑 56/72、标准 72/88、宽松 96/112（状态栏/导航栏，设计px）。两栏默认同档，可单独调。</string>
     <string name="current_user_none">未选择</string>
     <string name="current_user_switch">现在是谁在用这块屏？</string>
     <string name="current_user_is">当前</string>

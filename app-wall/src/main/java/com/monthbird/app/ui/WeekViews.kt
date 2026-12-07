@@ -171,7 +171,9 @@ fun WeekTimelinePage(
             timed.map { minutesOf(it, false) to minutesOf(it, true) },
         )
 
-        // §5.2 all-day band: one chip per day (overflow eats the title).
+        // §5.2 (v1.1): the chip shows the FIRST all-day event at a pinned
+        // column width; the rest ride the chip tail as "+N" (silently
+        // dropping entries is data loss, but the band is only one row tall).
         val allDay = inWeek.filter { it.allDay || it.startInstant == null }
             .groupBy { it.day }
             .map { (day, occs) ->
@@ -180,46 +182,94 @@ fun WeekTimelinePage(
                     title = occs.first().title,
                     occurrence = occs.first(),
                     feedIndex = occs.first().feedIndex,
+                    extraCount = occs.size - 1,
                 )
             }
 
-        // §5.5 lanes: greedy 2-lane assignment; on performance tier §6 bans
-        // the split entirely (later paint covers earlier, plus the ⋯N block).
+        // §5.5 (v1.1): lanes are the SOLUTION to overlap, not a default
+        // width. Chain same-day events (start order) into overlapping
+        // clusters; a cluster's width = colW / its max parallelism. A lonely
+        // cluster therefore fills the WHOLE column — the v1.0 unconditional
+        // half-width turned every quiet day into narrow strips with dead
+        // right halves (design review, 严重). Performance tier §6 keeps the
+        // no-split rule: first two events paint over each other, rest → ⋯N.
         data class ColLanes(
-            val pairs: List<Pair<Int, WeekTimelineView.Block>>,
+            val blocks: List<WeekTimelineView.Block>,
             val overflow: WeekTimelineView.Overflow?,
         )
 
+        fun blockOf(o: Occurrence, s: Float, e: Float, lane: Int, laneCount: Int) =
+            WeekTimelineView.Block(
+                occurrence = o,
+                startH = s, endH = e,
+                title = o.title,
+                timeLabel = OccurrenceText.time(o, prefs),
+                feedIndex = o.feedIndex,
+                lane = lane, laneCount = laneCount,
+            )
+
         fun buildColumn(col: Int): ColLanes {
             val date = weekStart.plusDays(col.toLong())
-            val dayEvents = timed.filter { it.day == date }.sortedBy { minutesOf(it, false) }
-            val laneEnd = FloatArray(2) { Float.NEGATIVE_INFINITY }
-            val pairs = mutableListOf<Pair<Int, WeekTimelineView.Block>>()
+            val dayEvents = timed.filter { it.day == date }
+                .sortedBy { minutesOf(it, false) }
+                .map { o ->
+                    val s = minutesOf(o, false)
+                    Triple(o, s, minutesOf(o, true).coerceAtLeast(s + 0.25f))
+                }
+            val blocks = mutableListOf<WeekTimelineView.Block>()
             val hidden = mutableListOf<Occurrence>()
             var hiddenEnd = 0f
-            for (o in dayEvents) {
-                val s = minutesOf(o, false)
-                val e = minutesOf(o, true).coerceAtLeast(s + 0.25f)
-                val lane = if (allowLanes) (0 until 2).firstOrNull { laneEnd[it] <= s } else null
-                if (lane != null) {
-                    laneEnd[lane] = e
-                    pairs += lane to WeekTimelineView.Block(
-                        occurrence = o,
-                        startH = s, endH = e,
-                        title = o.title,
-                        timeLabel = OccurrenceText.time(o, prefs),
-                        feedIndex = o.feedIndex,
-                    )
-                } else {
+
+            if (!allowLanes) {
+                dayEvents.take(2).forEach { (o, s, e) -> blocks += blockOf(o, s, e, 0, 1) }
+                dayEvents.drop(2).forEach { (o, s, e) ->
                     hidden += o
                     hiddenEnd = hiddenEnd.coerceAtLeast(e)
+                }
+            } else {
+                // 1) chain clusters: a run of events where each event starts
+                //    before the running cluster's end.
+                var cluster = mutableListOf<Triple<Occurrence, Float, Float>>()
+                var clusterEnd = Float.NEGATIVE_INFINITY
+                val clusters = mutableListOf<List<Triple<Occurrence, Float, Float>>>()
+                for (item in dayEvents) {
+                    val (_, s, e) = item
+                    if (cluster.isNotEmpty() && s >= clusterEnd) {
+                        clusters += cluster
+                        cluster = mutableListOf()
+                        clusterEnd = Float.NEGATIVE_INFINITY
+                    }
+                    cluster += item
+                    clusterEnd = clusterEnd.coerceAtLeast(e)
+                }
+                if (cluster.isNotEmpty()) clusters += cluster
+
+                // 2) per cluster: singleton → full width; else 2 lanes
+                //    (greedy), the rest of a ≥3 cluster joins ⋯N.
+                for (c in clusters) {
+                    if (c.size == 1) {
+                        val (o, s, e) = c[0]
+                        blocks += blockOf(o, s, e, 0, 1)
+                        continue
+                    }
+                    val laneEnd = FloatArray(2) { Float.NEGATIVE_INFINITY }
+                    for ((o, s, e) in c) {
+                        val lane = (0 until 2).firstOrNull { laneEnd[it] <= s }
+                        if (lane != null) {
+                            laneEnd[lane] = e
+                            blocks += blockOf(o, s, e, lane, 2)
+                        } else {
+                            hidden += o
+                            hiddenEnd = hiddenEnd.coerceAtLeast(e)
+                        }
+                    }
                 }
             }
             val overflow = if (hidden.isEmpty()) null else WeekTimelineView.Overflow(
                 dayIndex = col, endH = hiddenEnd, count = hidden.size,
                 firstHidden = hidden.take(5),
             )
-            return ColLanes(pairs, overflow)
+            return ColLanes(blocks, overflow)
         }
 
         val columns = (0 until 7).map(::buildColumn)
@@ -228,7 +278,7 @@ fun WeekTimelinePage(
             days = days,
             axisStart = axisStart,
             axisEnd = axisEnd,
-            lanes = columns.map { it.pairs },
+            lanes = columns.map { it.blocks },
             overflows = columns.mapNotNull { it.overflow },
             allDay = allDay,
             selected = selected,
@@ -313,7 +363,19 @@ fun WeekSwitcherBar(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
-            Spacer(Modifier.width(d(8f)))
+            // v1.1 #3: the paging `›` rides the title, not the bar's right
+            // edge — it pairs with the leading `‹` as one affordance.
+            Spacer(Modifier.width(d(6f)))
+            Box(
+                Modifier.size(hit(48f)).clickable(onClick = onNext),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "›", fontSize = d(24f).value.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.width(d(10f)))
             Text(
                 if (selectedIsToday) thisWeek else weekStart.year.toString(),
                 fontSize = (28 * scale).sp,

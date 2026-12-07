@@ -34,7 +34,12 @@ class WeekTimelineView(context: Context) : View(context) {
         fun onSwipe(direction: Int)
     }
 
-    /** One drawable block, geometry precomputed by the wrapper. */
+    /**
+     * One drawable block, geometry precomputed by the wrapper. §5.5 (v1.1):
+     * the width comes from the block's own CLUSTER — [laneCount] is that
+     * cluster's max parallelism (1 or 2), so a lonely event fills the whole
+     * column instead of squatting in a half-width strip.
+     */
     data class Block(
         val occurrence: Occurrence,
         /** Fractional hours since midnight. */
@@ -43,6 +48,8 @@ class WeekTimelineView(context: Context) : View(context) {
         val title: String,
         val timeLabel: String,
         val feedIndex: Int,
+        val lane: Int = 0,
+        val laneCount: Int = 1,
     )
 
     /** ⋯N overflow marker at the bottom of lane 2. */
@@ -58,6 +65,8 @@ class WeekTimelineView(context: Context) : View(context) {
         val title: String,
         val occurrence: Occurrence,
         val feedIndex: Int,
+        /** §5.2 (v1.1): the chip is FIRST-only; the rest ride as "+N". */
+        val extraCount: Int = 0,
     )
 
     data class DayColumn(
@@ -73,8 +82,8 @@ class WeekTimelineView(context: Context) : View(context) {
         /** Axis range in fractional hours (§5.3), e.g. 8.0..19.0. */
         val axisStart: Float,
         val axisEnd: Float,
-        /** Per day: blocks already split into ≤2 lanes (lane = 0|1). */
-        val lanes: List<List<Pair<Int, Block>>>,
+        /** Per day: blocks with cluster-width metadata (§5.5 v1.1). */
+        val lanes: List<List<Block>>,
         val overflows: List<Overflow> = emptyList(),
         val allDay: List<AllDayChip> = emptyList(),
         val selected: LocalDate? = null,
@@ -188,13 +197,16 @@ class WeekTimelineView(context: Context) : View(context) {
                         }
                         return true
                     }
-                    // block hit: walk the day's lanes, blocks drawn to >=22px.
+                    // block hit: walk the day's blocks, drawn to >=22px.
                     val col = ((event.x - axisColW) / dayW).toInt()
                     if (col !in 0..6) return true
                     val hour = m.axisStart + (event.y - axisTop) / pxPerHour
                     val laneList = m.lanes.getOrNull(col).orEmpty()
                     var best: Block? = null
-                    for ((_, b) in laneList) {
+                    for (b in laneList) {
+                        val laneW = dayW / b.laneCount.coerceAtLeast(1)
+                        val left = axisColW + col * dayW + b.lane * laneW
+                        if (event.x < left || event.x > left + laneW) continue
                         val drawTop = yOf(b.startH) + 2f * d
                         val rawBottom = yOf(b.endH) - 2f * d
                         val minH = 22f * d
@@ -253,12 +265,14 @@ class WeekTimelineView(context: Context) : View(context) {
             textPaint.typeface = Typeface.DEFAULT_BOLD
             textPaint.color = mutedColor
             canvas.drawText(
-                day.weekday, cx, 22f * d, textPaint,
+                day.weekday, cx, 20f * d, textPaint,
             )
             if (day.isToday) {
+                // v1.1: disc Ø38 centred y=46 — bottom 65 stays under the
+                // 68 header floor while the weekday line clears the top.
                 fillPaint.color = accentColor
-                val r = 20f * d
-                val cy = 48f * d
+                val r = 19f * d
+                val cy = 46f * d
                 canvas.drawCircle(cx, cy, r, fillPaint)
                 textPaint.color = 0xFFFFFFFF.toInt()
                 textPaint.textSize = 26f * d * fs
@@ -274,7 +288,7 @@ class WeekTimelineView(context: Context) : View(context) {
                 textPaint.textSize = 26f * d * fs
                 canvas.drawText(
                     day.dateText, cx,
-                    48f * d + (textPaint.descent() + textPaint.ascent()) / 2,
+                    46f * d + (textPaint.descent() + textPaint.ascent()) / 2,
                     textPaint,
                 )
             }
@@ -299,17 +313,25 @@ class WeekTimelineView(context: Context) : View(context) {
                 canvas.drawRect(left, top, left + 4f * d, top + 20f * d, fillPaint)
                 textPaint.textSize = 13f * d * fs
                 textPaint.color = baseColor
+                // §5.2 (v1.1): "+N" for the dropped entries, pinned to the
+                // chip's right edge (inset 6), onSurfaceVariant tone.
+                val suffix = if (chip.extraCount > 0) "+${chip.extraCount}" else ""
+                val suffixW = if (suffix.isEmpty()) 0f else textPaint.measureText(suffix)
                 var title = chip.title
-                val avail = cw - 4f * d - 6f * d
+                val avail = cw - 4f * d - 6f * d - suffixW - (if (suffix.isEmpty()) 0f else 6f * d)
                 while (title.isNotEmpty() && textPaint.measureText(title) > avail) {
                     title = title.dropLast(1)
                 }
                 if (title.length != chip.title.length) title += "…"
+                val baseline = top + 10f * d + (textPaint.descent() + textPaint.ascent()) / 2
                 canvas.drawText(
                     title, left + 4f * d + 6f * d,
-                    top + 10f * d + (textPaint.descent() + textPaint.ascent()) / 2,
-                    textPaint,
+                    baseline, textPaint,
                 )
+                if (suffix.isNotEmpty()) {
+                    textPaint.color = mutedColor
+                    canvas.drawText(suffix, left + cw - 6f * d - suffixW, baseline, textPaint)
+                }
             }
             // band bottom edge
             linePaint.color = outlineColor
@@ -340,14 +362,14 @@ class WeekTimelineView(context: Context) : View(context) {
         canvas.drawLine(0f, axisTop, width.toFloat(), axisTop, linePaint)
         canvas.drawLine(0f, height - d, width.toFloat(), height - d, linePaint)
 
-        // ---- blocks (§5.4/5.5) ----
+        // ---- blocks (§5.4/5.5 v1.1): width = colW / cluster parallelism ----
         for ((col, laneList) in m.lanes.withIndex()) {
-            val laneW = dayW / 2f
-            for ((lane, b) in laneList) {
+            for (b in laneList) {
                 val feed = feedColors[b.feedIndex.mod(feedColors.size.coerceAtLeast(1))]
                 val colLeft = axisColW + col * dayW
-                val left = colLeft + lane * laneW + 6f * d
-                val right = colLeft + (lane + 1) * laneW - 2f * d
+                val laneW = dayW / b.laneCount.coerceAtLeast(1)
+                val left = colLeft + b.lane * laneW + 6f * d
+                val right = colLeft + (b.lane + 1) * laneW - 2f * d
                 val top = yOf(b.startH) + 2f * d
                 val rawBottom = yOf(b.endH) - 2f * d
                 val minH = 22f * d

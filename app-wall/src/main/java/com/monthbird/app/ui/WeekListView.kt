@@ -93,7 +93,9 @@ class WeekListView(context: Context) : View(context) {
         baseColor = p.text
         mutedColor = p.muted
         accentColor = p.accent
-        dividerColor = p.outline
+        // WEEK v1.1 #6: group separators are onSurfaceVariant @18%, not the
+        // full outline — outline read as a hard rule between groups.
+        dividerColor = p.muted and 0x00FFFFFF or (0x2E shl 24)
         surfaceColor = p.surface
         feedColors = p.dots.toIntArray()
         textPaint.color = baseColor

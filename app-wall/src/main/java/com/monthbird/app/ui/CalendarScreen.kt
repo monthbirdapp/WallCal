@@ -291,6 +291,21 @@ fun CalendarScreen(
             val agendaWidthW = designPx(448f)
             Row(Modifier.weight(1f).padding(end = designPx(24f))) {
                 Column(Modifier.weight(1f)) {
+            // 条带 A (WEEK v1.1 #2): the countdown strip rides the week page
+            // in BOTH modes, same rules as the month's — future-only, ≤7
+            // days, tap through to that day (expands the panel).
+            countdown?.takeIf { !it.past && it.days <= 7 }?.let { cd ->
+                CountdownStrip(
+                    cd,
+                    today = cd.days == 0,
+                    onTap = {
+                        vm.select(cd.date)
+                        if (agendaCollapsedW) vm.setAgendaCollapsed(false)
+                    },
+                    endInset = if (agendaCollapsedW) 0.dp else designPx(24f),
+                )
+                Spacer(Modifier.height(Spacing.s))
+            }
             WeekSwitcherBar(
                 weekStart = week,
                 mode = effectiveMode,

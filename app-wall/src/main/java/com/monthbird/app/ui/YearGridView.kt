@@ -3,54 +3,58 @@ package com.monthbird.app.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.Typeface
+import android.view.MotionEvent
 import android.view.View
+import com.monthbird.app.ui.theme.GridPalette
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
-import com.monthbird.app.hub.render.YearGridLayout
 import kotlin.math.min
 
 /**
- * 年视图 (反馈 2026-12-06): twelve mini months on one wall.
+ * YEAR_VIEW_DESIGN v1.0 (2026-12-07): twelve month cards, 4x3, NEVER
+ * scrolls — the year exists to answer "哪天 / 哪月忙 / 跳过去" in one glance,
+ * and scrolling would turn it back into a long month list.
  *
- * A traditional View like the month grid — 36 cells of month cards is still
- * the wall's hot path, and one `onDraw` pass over it costs a fraction of what
- * Compose text would on the low-end reference panel. The projection is
- * deliberately sparse: a day is either busy (full-brightness numeral, its
- * first feeds as dots) or quiet (dim numeral). No counts, no titles — the
- * year answers "where is the action", and the month answers everything else.
+ * A classic View like every hot list (AGENTS #11): 504 cells is the
+ * heaviest single draw on the wall, so one onDraw pass, reused paints,
+ * the four density colours precomputed, and every flip is a瞬切 (no tween —
+ * a slide animation is 30fps x 1000 draws on a Mali-400).
  *
- * Geometry: 4 columns x 3 rows in landscape, every mini month drawn at the
- * 6-row height (so months align across the grid), and the whole canvas
- * scrolls vertically when the viewport is shorter than three rows of cards.
- * Horizontal flings page years via [Listener.onSwipeYear].
+ * Scale: DESIGN_BASELINE 4.1 — width-only, against the view's own design
+ * width (1424 with the sidebar expanded; a collapsed sidebar just widens
+ * the cells, which the spec explicitly allows).
  */
 class YearGridView(context: Context) : View(context) {
 
     interface Listener {
-        /** Horizontal fling: -1 = swipe right (previous year), +1 = next. */
+        /** A date cell was tapped: jump to the day view of that date. */
+        fun onDayTap(date: LocalDate) {}
+        /** A card header was tapped: open that month in the month view. */
+        fun onMonthTap(month: YearMonth) {}
+        /** Horizontal fling: -1 = previous year, +1 = next. */
         fun onSwipeYear(direction: Int) {}
     }
 
-    /** One mini month: its grid origin plus per-day feed dots. */
+    /** One mini month: per-day event count + important-day marks. */
     data class MonthCard(
         val month: YearMonth,
         /** Blank leading cells before day 1 (first-day-of-week dependent). */
         val leading: Int,
-        /** day -> up to three feed indices; a key present = a busy day. */
-        val dots: Map<Int, IntArray>,
+        /** day -> event count that day (the 4-tier density source, §3.1). */
+        val counts: Map<Int, Int>,
+        /** Days carrying an important-day mark (§3.2 priority 2). */
+        val important: Set<Int>,
+        /** Card-head count (§2.3: the ONE number the card carries). */
+        val eventCount: Int,
     )
 
-    /** Everything the year draws, one immutable snapshot. */
     data class Model(
         val year: Int,
         val cards: List<MonthCard>,
         val today: LocalDate,
-        /** First column of the week — the weekday strip needs it, the mini
-         *  grids encode it only through each card's [MonthCard.leading]. */
         val firstDayOfWeek: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
         val fontScale: Float = 1.0f,
         val uiScale: Float = 1.0f,
@@ -60,162 +64,197 @@ class YearGridView(context: Context) : View(context) {
 
     private var model: Model? = null
 
-    // ---- palette (same tokens the month grid uses) ---------------------------
+    // ---- palette ------------------------------------------------------------
 
-    private var baseColor = 0xFF1C1B1F.toInt()
+    private var onSurface = 0xFF26211D.toInt()
     private var mutedColor = 0xFF6B675E.toInt()
-    private var accentColor = 0xFF3E5A4B.toInt()
-    private var dotColors = intArrayOf()
-    private var todayBg = 0xFFE7F2EC.toInt()
-    private var onBg = 0xFF1C1B1F.toInt()
-    private var ruleColor = 0xFFB7B1A5.toInt()
-    private var facsimile = false
+    private var primary = 0xFF3E5A4B.toInt()
+    private var outlineColor = 0x33808080
+    private var surface = 0xFFFFFFFF.toInt()
+    private var paper = 0xFFFFFCF5.toInt()
 
-    /** Locales whose weekday FULL name ends in the distinguishing character. */
-    private val cjkLanguages = setOf("zh", "ja", "ko")
+    /** §3.1 density fills: mix(surfaceVariant, primary, α), precomputed. */
+    private val densityFills = IntArray(3)
 
-    fun setPalette(p: com.monthbird.app.ui.theme.GridPalette) {
-        baseColor = p.text
+    /** §3.3 leading-cell numeral: mix(bg, onSurfaceVariant, 0.30). */
+    private var leadingColor = 0
+    /** §5 weekday strip: mix(bg, onSurface, 0.52) — NOT onSurfaceVariant. */
+    private var weekdayColor = 0
+
+    fun setPalette(p: GridPalette) {
+        onSurface = p.text
         mutedColor = p.muted
-        accentColor = p.accent
-        dotColors = p.dots.toIntArray()
-        todayBg = p.todayBg
-        onBg = p.onFill
-        ruleColor = p.outline
-        facsimile = p.facsimile
+        primary = p.accent
+        outlineColor = p.outline
+        surface = p.surface
+        paper = p.paper
+        fun mix(a: Int, b: Int, f: Float): Int {
+            fun ch(shift: Int): Int {
+                val ca = a ushr shift and 0xFF
+                val cb = b ushr shift and 0xFF
+                return (ca * f + cb * (1 - f)).toInt().coerceIn(0, 255) shl shift
+            }
+            return 0xFF000000.toInt() or ch(16) or ch(8) or ch(0)
+        }
+        val alphas = floatArrayOf(0.18f, 0.42f, 0.72f)
+        for (i in alphas.indices) densityFills[i] = mix(surface, primary, alphas[i])
+        leadingColor = mix(paper, mutedColor, 0.30f)
+        weekdayColor = mix(paper, onSurface, 0.52f)
         invalidate()
     }
 
     fun setModel(model: Model) {
         if (this.model == model) return
-        if (model.year != this.model?.year) scrollY = 0f
         this.model = model
+        pressed = null
         invalidate()
     }
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
     }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    // ---- geometry ------------------------------------------------------------
+    // ---- geometry (§2): everything derives from the real box ----------------
 
-    private val cols = YearGridLayout.COLS
-    private val rows = YearGridLayout.ROWS
+    private fun designScale(): Float =
+        (width / 1424f).coerceAtLeast(0.5f) * (model?.uiScale ?: 1f)
 
-    private var geometry: YearGridLayout.Metrics? = null
+    private var d = 1f
+    private var cardW = 0f
+    private var cardH = 0f
+    private var cellW = 0f
+    private var cellH = 0f
 
-    /**
-     * Fixed card layout (反馈: 固定高度, 上下可滚动): a card is the month label
-     * plus a six-row mini grid, so every month aligns no matter how many rows
-     * it actually uses. Content height is fixed at 3 x cardH; a short viewport
-     * scrolls (the weekday-free year has no header to clip under).
-     *
-     * All constants live in [YearGridLayout] (hub, jvmTest-locked); this view
-     * only resolves the screen-derived design scale and multiplies.
-     */
-    private fun metrics(): YearGridLayout.Metrics {
-        geometry?.let { if (it.cellW == width / cols.toFloat()) return it }
-        val m = model
-        val dm = resources.displayMetrics
-        val screenScale = com.monthbird.app.hub.render.DesignBaseline
-            .designScale(dm.widthPixels, dm.heightPixels)
-        val g = com.monthbird.app.hub.render.YearGridLayout.measure(
-            widthPx = width,
-            heightPx = height,
-            uiScale = m?.uiScale ?: 1f,
-            fontScale = m?.fontScale ?: 1f,
-            designScale = screenScale,
-        ) ?: return com.monthbird.app.hub.render.YearGridLayout.Metrics(
-            cellW = 0f, cardH = 0f, contentH = 0f, labelH = 0f, headerH = 0f,
-            headerText = 0f, miniRowH = 0f, dayText = 0f, labelSize = 0f,
-            dotR = 0f, designScale = 0f,
-        )
-        geometry = g
-        return g
+    private fun computeGeometry() {
+        if (width == 0 || height == 0) return
+        d = designScale()
+        val gapX = 24f * d
+        val gapY = 20f * d
+        cardW = (width - 3 * gapX) / 4f
+        cardH = (height - 2 * gapY) / 3f
+        val inset = 12f * d
+        val gapCell = 3f * d
+        cellW = (cardW - 2 * inset - 6 * gapCell) / 7f
+        // 64d fixed head/foot inside the card: 12 top + 26 month + 14 week.
+        cellH = (cardH - 52f * d - 12f * d - 5 * gapCell) / 6f
     }
 
-    private fun maxScroll(): Float {
-        val g = metrics()
-        return (g.contentH - height).coerceAtLeast(0f)
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        computeGeometry()
     }
 
-    private var scrollY = 0f
-
-    // ---- input: vertical scroll + horizontal year fling ----------------------
+    // ---- input: tap cell/header, horizontal year flip, press feedback -------
     //
-    // The velocity decision is written out rather than delegated to
-    // GestureDetector: on the wall the detector's fling kept not firing for
-    // the same gesture the month grid handles (found on device — the arrows
-    // paged, a fast horizontal swipe did nothing).
+    // No vertical anything (§4: the year does not scroll), no fling detector:
+    // the same hand-rolled axis decision the month grid uses, minus scroll.
 
     private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
-    private val flingVelocityPxS = 1800f
-    private var downY = 0f
     private var downX = 0f
-    private var dragged = false
-    private var scrollStart = 0f
-    private var velocityX = 0f
+    private var downY = 0f
+    private var moved = false
     private var lastX = 0f
+    private var velocityX = 0f
     private var lastT = 0L
     private var downT = 0L
 
-    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+    /** Pressed cell "card:slot" for the transient 8% darken (§4, no tween). */
+    private var pressed: Pair<Int, Int>? = null
+
+    private fun cellAt(x: Float, y: Float): Pair<Int, Int>? {
+        if (cellW <= 0f || cellH <= 0f) return null
+        val gapX = 24f * d
+        val gapY = 20f * d
+        val col = ((x) / (cardW + gapX)).toInt()
+        val row = ((y) / (cardH + gapY)).toInt()
+        if (col !in 0..3 || row !in 0..2) return null
+        val lx = x - col * (cardW + gapX)
+        val ly = y - row * (cardH + gapY)
+        if (lx > cardW || ly > cardH) return null
+        // Grid-local slot: the cells start at inset 12d with 3d gaps, and the
+        // slot index is row*7+col exactly as onDraw walks them.
+        val gx = lx - 12f * d
+        val gy = ly - 52f * d
+        if (gx < 0 || gy < 0) return null
+        val c = (gx / (cellW + 3f * d)).toInt()
+        val r = (gy / (cellH + 3f * d)).toInt()
+        if (c !in 0..6 || r !in 0..5) return null
+        return row * 4 + col to r * 7 + c
+    }
+
+    private fun isHeaderAt(x: Float, y: Float): Int? {
+        val gapX = 24f * d
+        val gapY = 20f * d
+        val col = (x / (cardW + gapX)).toInt()
+        val row = (y / (cardH + gapY)).toInt()
+        if (col !in 0..3 || row !in 0..2) return null
+        val lx = x - col * (cardW + gapX)
+        val ly = y - row * (cardH + gapY)
+        if (lx > cardW || ly > cardH) return null
+        // head = 12d top pad + 26d month line (+ the 14d weekday line).
+        return if (ly <= 52f * d) row * 4 + col else null
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             com.monthbird.app.perf.PerfBaseline.interactionStart("detail")
         }
         when (event.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
-                dragged = false
-                scrollStart = scrollY
-                lastX = event.x
-                lastT = event.eventTime
-                downT = event.eventTime
-                velocityX = 0f
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x; downY = event.y; lastX = event.x
+                lastT = event.eventTime; downT = event.eventTime
+                moved = false; velocityX = 0f
+                pressed = cellAt(event.x, event.y)
+                if (pressed != null) invalidate()
             }
-            android.view.MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - downX
-                val dy = event.y - downY
-                if (!dragged && maxScroll() > 0f &&
-                    kotlin.math.abs(dy) > touchSlop && kotlin.math.abs(dy) > kotlin.math.abs(dx)
-                ) {
-                    dragged = true
-                }
+            MotionEvent.ACTION_MOVE -> {
                 val dt = (event.eventTime - lastT).coerceAtLeast(1)
-                val inst = (event.x - lastX) / dt * 1000f
-                velocityX = velocityX * 0.7f + inst * 0.3f
-                lastX = event.x
-                lastT = event.eventTime
-                if (dragged) {
-                    scrollY = (scrollStart - dy).coerceIn(0f, maxScroll())
-                    invalidate()
-                }
+                velocityX = velocityX * 0.7f + (event.x - lastX) / dt * 1000f * 0.3f
+                lastX = event.x; lastT = event.eventTime
+                if (!moved && kotlin.math.abs(event.x - downX) > touchSlop) moved = true
             }
-            android.view.MotionEvent.ACTION_UP -> {
-                // A horizontal release — the dominant axis is X and it is fast
-                // enough to read as a page flick — pages the year. Two speeds:
-                // the per-move low-pass AND the whole-gesture average, because
-                // injected/uneven event streams undershoot the low-pass (a
-                // 3-sample swipe read ~3.2k px/s against an 8k px/s gesture).
+            MotionEvent.ACTION_UP -> {
+                val oldPressed = pressed
+                pressed = null
                 val dx = event.x - downX
                 val dy = event.y - downY
-                val moved = kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop
-                val total = dx / ((event.eventTime - downT).coerceAtLeast(1)) * 1000f
-                val fast = kotlin.math.abs(velocityX) > flingVelocityPxS ||
-                    kotlin.math.abs(total) > flingVelocityPxS
-                if (moved && kotlin.math.abs(dx) > kotlin.math.abs(dy) && fast &&
-                    kotlin.math.sign(velocityX.coerceAtLeast(0.001f)) ==
-                    kotlin.math.sign(total)
-                ) {
+                val m = model ?: return true
+                if (moved && kotlin.math.abs(dx) > width / 6f) {
                     listener?.onSwipeYear(if (dx < 0) 1 else -1)
+                    performClick()
+                    return true
                 }
-                dragged = false
+                if (!moved && kotlin.math.abs(dy) < touchSlop) {
+                    val hit = oldPressed
+                    if (hit != null && hit != cellAt(event.x, event.y)) return true
+                    val cardIndex = hit?.first ?: run {
+                        val header = isHeaderAt(event.x, event.y)
+                        if (header != null) {
+                            listener?.onMonthTap(m.cards[header].month)
+                            performClick()
+                        }
+                        return true
+                    }
+                    val card = m.cards.getOrNull(cardIndex) ?: return true
+                    val slot = hit.second
+                    val date = gridStart(card).plusDays(slot.toLong())
+                    if (date.month == card.month.month && date.year == card.month.year) {
+                        listener?.onDayTap(date)
+                        performClick()
+                    }
+                    // 头部以外/补位格: no response (§4).
+                    return true
+                }
+                invalidate()
             }
-            android.view.MotionEvent.ACTION_CANCEL -> {
-                dragged = false
+            MotionEvent.ACTION_CANCEL -> {
+                pressed = null
+                invalidate()
             }
         }
         return true
@@ -230,114 +269,183 @@ class YearGridView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val m = model ?: return
+        if (cardW <= 0f) computeGeometry()
         val t0 = android.os.SystemClock.uptimeMillis()
-        val g = metrics()
-        scrollY = scrollY.coerceIn(0f, maxScroll())
-        // 反馈 2026-12-06: the scrolled cards must stop at this View's top —
-        // the AndroidView host does not clip by default.
-        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.save()
-        canvas.translate(0f, -scrollY)
         val locale = Locale.getDefault()
-        for (i in 0 until min(m.cards.size, cols * rows)) {
-            val card = m.cards[i]
-            val col = i % cols
-            val row = i / cols
-            val left = col * g.cellW
-            val top = row * g.cardH
-            drawCard(canvas, m, card, g, left, top, locale)
+        val gapX = 24f * d
+        val gapY = 20f * d
+        for (i in 0 until min(m.cards.size, 12)) {
+            val col = i % 4
+            val row = i / 4
+            drawCard(
+                canvas, m, m.cards[i], i,
+                left = col * (cardW + gapX),
+                top = row * (cardH + gapY),
+                locale = locale,
+            )
         }
-        canvas.restore()
         com.monthbird.app.PerfTrace.mark(
             "year-onDraw ${android.os.SystemClock.uptimeMillis() - t0}ms"
         )
     }
 
-    /** One mini month at [left]/[top] (grid coordinates). */
+    /** First cell (slot 0) of a card's 42-slot grid. */
+    private fun gridStart(card: MonthCard): LocalDate =
+        card.month.minusMonths(1).atEndOfMonth()
+            .minusDays((card.leading - 1).toLong())
+
+    private fun weekdayLabel(dow: java.time.DayOfWeek, locale: Locale): String =
+        if (locale.language in setOf("zh", "ja", "ko")) {
+            // CJK: the distinguishing last character (日一二三四五六).
+            dow.getDisplayName(TextStyle.FULL, locale).takeLast(1)
+        } else {
+            // Latin etc.: TWO letters — narrow forms collide (S S T T), and
+            // single letters collide worse (§5: 禁止单字母).
+            dow.getDisplayName(TextStyle.SHORT, locale)
+                .take(2).uppercase(locale)
+        }
+
+    /** One month card at [left]/[top] (§2.3/§3). */
     private fun drawCard(
         canvas: Canvas,
         m: Model,
         card: MonthCard,
-        g: YearGridLayout.Metrics,
+        index: Int,
         left: Float,
         top: Float,
         locale: Locale,
     ) {
-        val labelCx = left + g.cellW / 2f
-        // Month label centred above the mini grid.
-        textPaint.textSize = g.labelSize
+        val inset = 12f * d
+        // card body: surface + 1px outline, radius 20.
+        fillPaint.color = surface
+        canvas.drawRoundRect(
+            android.graphics.RectF(left, top, left + cardW, top + cardH),
+            20f * d, 20f * d, fillPaint,
+        )
+        strokePaint.color = outlineColor
+        strokePaint.strokeWidth = 1f
+        canvas.drawRoundRect(
+            android.graphics.RectF(left, top, left + cardW, top + cardH),
+            20f * d, 20f * d, strokePaint,
+        )
+
+        // head: month name 20/600 left, event count 12 right (§2.3 — one
+        // number, no "N 天有安排" summary rows).
+        val fs = m.fontScale
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = 20f * d * fs
         textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.color = baseColor
-        val labelBase = top + g.labelBaselineFromCardTop()
+        textPaint.color = onSurface
+        val headBase = top + 12f * d + 20f * d * fs
         canvas.drawText(
             card.month.month.getDisplayName(TextStyle.FULL, locale),
-            labelCx, labelBase, textPaint,
+            left + inset, headBase, textPaint,
         )
+        textPaint.textAlign = Paint.Align.RIGHT
         textPaint.typeface = Typeface.DEFAULT
-        // Weekday initials (反馈 2026-12-06 缺了周): one muted strip per card,
-        // the same narrow forms the month header uses.
-        textPaint.textSize = g.headerText
+        textPaint.textSize = 12f * d * fs
         textPaint.color = mutedColor
-        val gridTop = top + g.gridTopFromCardTop()
-        val inset = g.gridInset()
-        val numColW = g.numColW()
+        canvas.drawText(
+            card.eventCount.toString(), left + cardW - inset,
+            top + 12f * d + 12f * d * fs, textPaint,
+        )
+
+        // weekday strip: centred on each column's centre line (§5).
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = 12f * d * fs
+        // §5 weight 500: sans-serif-medium (DEFAULT_MEDIUM doesn't exist).
+        textPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textPaint.color = weekdayColor
+        val weekBase = top + 12f * d + 26f * d + 12f * d * fs
+        val gridLeft = left + inset
         for (c in 0 until 7) {
-            val dow = m.firstDayOfWeek.plus((c.toLong()))
-            // CJK narrow forms are all "星" (星期一 → 星) — the strip must
-            // keep the single distinguishing character (日一二…), not one
-            // repeated glyph (found on device).
-            val full = dow.getDisplayName(TextStyle.FULL, locale)
-            val label = if (locale.language in cjkLanguages) full.takeLast(1)
-            else dow.getDisplayName(TextStyle.NARROW, locale)
+            val dow = m.firstDayOfWeek.plus(c.toLong())
             canvas.drawText(
-                label,
-                left + inset + numColW * (c + 0.5f),
-                top + g.headerBaselineFromCardTop(),
-                textPaint,
+                weekdayLabel(dow, locale),
+                gridLeft + cellW * (c + 0.5f) + 3f * d * c,
+                weekBase, textPaint,
             )
         }
-        val days = card.month.lengthOfMonth()
-        val todayMonth = YearMonth.from(m.today) == card.month
-        textPaint.textSize = g.dayText
-        for (day in 1..days) {
-            val index = card.leading + day - 1
-            val r = index / 7
-            val c = index % 7
-            val cx = left + inset + numColW * (c + 0.5f)
-            val cy = gridTop + g.miniRowH * (r + 0.5f)
-            val isToday = todayMonth && day == m.today.dayOfMonth
-            val dots = card.dots[day]
-            val busy = dots != null && dots.isNotEmpty()
-            if (isToday) {
-                // Today keeps the month view's disc language, scaled down, and
-                // shares the numeral's exact centre — the disc is drawn around
-                // the same point the baseline centers on.
-                discPaint.color = accentColor
-                canvas.drawCircle(cx, cy, g.todayDiscR(), discPaint)
+
+        // cells.
+        val gridTop = top + 52f * d
+        val gapCell = 3f * d
+        textPaint.typeface = Typeface.DEFAULT
+        val start = gridStart(card)
+        for (slot in 0 until 42) {
+            val r = slot / 7
+            val c = slot % 7
+            val cl = gridLeft + c * (cellW + gapCell)
+            val ct = gridTop + r * (cellH + gapCell)
+            // §3.3: leading/trailing cells carry the REAL date of the
+            // neighbouring month (29, 30, 31...) — negative or overflowed
+            // numbers read as a bug, not as context.
+            val date = start.plusDays(slot.toLong())
+            val inMonth = date.month == card.month.month && date.year == card.month.year
+            val cx = cl + cellW / 2f
+            val cy = ct + cellH / 2f
+
+            if (!inMonth) {
+                // §3.3 leading/trailing: faint 11sp numeral only — no fill,
+                // no dot, no tap. Its job is "this row does not start at 1".
+                textPaint.textSize = 11f * d * fs
+                textPaint.color = leadingColor
+                canvas.drawText(date.dayOfMonth.toString(), cx, cy + 4f * d * fs, textPaint)
+                continue
             }
-            textPaint.typeface = if (isToday) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            textPaint.color = when {
-                isToday -> onBg
-                busy -> baseColor
-                else -> mutedColor
-            }
-            // textAlign is CENTER: draw at cx directly. A manual -w/2 offset
-            // double-shifted every numeral left of its column, which is also
-            // why the today disc read as crooked (found on device).
-            canvas.drawText(day.toString(), cx, cy + g.dayText / 3f, textPaint)
-            if (busy && dotColors.isNotEmpty()) {
-                val count = min(dots!!.size, 3)
-                // 反馈: dots only — no "+N", the year is an overview. They sit
-                // just under the numeral, inside this row's pitch — outside
-                // read as bleeding onto the next week (found on device).
-                val spacing = g.dotR * 3f
-                val startX = cx - (count - 1) * spacing / 2f
-                val dotY = cy + g.dayText * 0.75f
-                for (i in 0 until count) {
-                    dotPaint.color = dotColors[dots[i].mod(dotColors.size)]
-                    canvas.drawCircle(startX + i * spacing, dotY, g.dotR, dotPaint)
+
+            val day = date.dayOfMonth
+            val count = card.counts[day] ?: 0
+            // density fill §3.1: four tiers, never a gradient.
+            if (count > 0) {
+                fillPaint.color = when {
+                    count >= 6 -> densityFills[2]
+                    count >= 3 -> densityFills[1]
+                    else -> densityFills[0]
                 }
+                canvas.drawRoundRect(
+                    android.graphics.RectF(cl, ct, cl + cellW, ct + cellH),
+                    6f * d, 6f * d, fillPaint,
+                )
+            }
+            if (pressed?.first == index && pressed?.second == slot) {
+                // §4 press feedback: darken 8%, instant, no animation.
+                fillPaint.color = 0x14000000
+                canvas.drawRoundRect(
+                    android.graphics.RectF(cl, ct, cl + cellW, ct + cellH),
+                    6f * d, 6f * d, fillPaint,
+                )
+            }
+
+            textPaint.textSize = 13f * d * fs
+            textPaint.color = onSurface
+            canvas.drawText(day.toString(), cx, cy + 4.5f * d * fs, textPaint)
+
+            // §3.2 priority 2: important-day dot Ø5 top-right, inset 7 —
+            // clear of the centred numeral (cells are ≥42 wide).
+            if (day in card.important) {
+                dotPaint.color = primary
+                canvas.drawCircle(
+                    cl + cellW - 7f * d - 2.5f * d,
+                    ct + 7f * d + 2.5f * d, 2.5f * d, dotPaint,
+                )
+            }
+
+            // §3.2 priority 1: today = 2px onSurface ring, EXPANDED 3,
+            // radius 9 — deep brown on any density fill, never primary
+            // (an orange-family ring would drown in the orange block).
+            if (card.month == YearMonth.from(m.today) && day == m.today.dayOfMonth) {
+                strokePaint.color = onSurface
+                strokePaint.strokeWidth = 2f * d
+                canvas.drawRoundRect(
+                    android.graphics.RectF(
+                        cl - 3f * d, ct - 3f * d,
+                        cl + cellW + 3f * d, ct + cellH + 3f * d,
+                    ),
+                    9f * d, 9f * d, strokePaint,
+                )
             }
         }
+        textPaint.textAlign = Paint.Align.CENTER
     }
 }

@@ -97,6 +97,12 @@ fun CalendarScreen(
     modeOverride: com.monthbird.app.hub.lan.ViewMode? = null,
     /** Draw the 12x8 widget board even on a narrow pane (home_mode=board). */
     forceBoard: Boolean = false,
+    /**
+     * Open another calendar view as its own shell page (year cell tap → the
+     * day view of that date). The rendered view on a calendar page is pinned
+     * by [modeOverride], so a view switch must also navigate the shell.
+     */
+    onOpenView: (ViewMode) -> Unit = {},
     // Home bound to a real view (month/week/timeline) renders that view
     // fullscreen — the wide panel's board must not hijack it (产品反馈
     // 2026-12-06: 绑定月视图却出组件视图、底下还挂天气/留言卡片).
@@ -420,9 +426,10 @@ fun CalendarScreen(
                 }
             }
         } else if (viewMode == ViewMode.YEAR) {
-            // 年视图 (反馈 2026-12-06): the switcher bar like the month's, the
-            // year in place of the month name, no right sidebar. Twelve mini
-            // months, 4x3 in landscape, event days bright with feed dots.
+            // 年视图 v1.0 (YEAR_VIEW_DESIGN, 设计 dd655a2 2026-12-07): twelve
+            // uniform month cards, numerals on every cell, 4-tier density,
+            // today ring, tap a cell to jump to its day view / a header to
+            // open the month. NEVER scrolls — swipe flips the year.
             MonthSwitcherBar(
                 month = month,
                 selectedIsToday = selected == today,
@@ -435,7 +442,7 @@ fun CalendarScreen(
             val firstDay = prefs.firstDayOfWeek
             // The year expands its own window (vm.yearOccurrences): the shared
             // `occurrences` list is month-anchored and left eleven months
-            // dotless (反馈 2026-12-06, 每年只有一月十二月才有事件).
+            // empty (反馈 2026-12-06, 每年只有一月十二月才有事件).
             val yearOccurrences by vm.yearOccurrences.collectAsState()
             val yearCards = remember(yearOccurrences, year, firstDay) {
                 val inYear = yearOccurrences.filter { it.day.year == year }
@@ -447,9 +454,17 @@ fun CalendarScreen(
                     YearGridView.MonthCard(
                         month = ym,
                         leading = leading,
-                        dots = byDay.mapValues { (_, occs) ->
-                            IntArray(minOf(3, occs.size)) { i -> occs[i].feedIndex }
-                        },
+                        // §3.1 density source: raw count per day (tiers, not
+                        // dots — a day with 7 events must read denser than 1).
+                        counts = byDay.mapValues { (_, occs) -> occs.size },
+                        // §3.2 priority 2: birthday/anniversary/countdown mark.
+                        important = byDay.filterValues { occs ->
+                            occs.any {
+                                it.localKind in MonthModelBuilder.IMPORTANT_KINDS
+                            }
+                        }.keys,
+                        // §2.3: the ONE number the card head carries.
+                        eventCount = byMonth[m].orEmpty().size,
                     )
                 }
             }
@@ -466,6 +481,20 @@ fun CalendarScreen(
                     view.listener = object : YearGridView.Listener {
                         override fun onSwipeYear(direction: Int) {
                             if (direction > 0) vm.nextYear() else vm.prevYear()
+                        }
+
+                        override fun onDayTap(date: java.time.LocalDate) {
+                            vm.select(date)
+                            // A calendar page renders the view it was opened
+                            // for (modeOverride pins YEAR here), so the jump
+                            // must navigate the shell, not just the viewMode.
+                            vm.setViewMode(ViewMode.DAY)
+                            onOpenView(ViewMode.DAY)
+                        }
+
+                        override fun onMonthTap(m: YearMonth) {
+                            vm.openMonth(m)
+                            onOpenView(ViewMode.MONTH)
                         }
                     }
                     view.setModel(

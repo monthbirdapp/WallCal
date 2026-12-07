@@ -2053,6 +2053,16 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     fun nextMonth() = moveMonth(1)
 
     /** 年视图翻页 (2026-12-06): a year is twelve of the same month axis. */
+    /** YEAR_VIEW_DESIGN 4: tap a month card header -> month view of it. */
+    fun openMonth(target: java.time.YearMonth) {
+        feedback.tick()
+        PerfTrace.start("month-switch")
+        PerfTrace.start("month-load")
+        _month.value = target
+        _selectedDay.value = target.atDay(1)
+        rememberPosition()
+    }
+
     fun prevYear() = moveMonth(-12)
 
     fun nextYear() = moveMonth(12)

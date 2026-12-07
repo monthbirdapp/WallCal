@@ -970,6 +970,7 @@ private fun WallRoleScreen(
                     // a calendar page renders the view it was opened for.
                     // Both bind to the same event set and selected date.
                     modeOverride = displayedMode,
+                    onOpenView = { m -> screen = "calendar:" + m.name.lowercase() },
                     forceBoard = screen == "home" && homeMode == "board",
                     fixedHome = screen == "home" && homeMode != "board",
                 )

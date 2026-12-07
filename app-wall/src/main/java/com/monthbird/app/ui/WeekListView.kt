@@ -126,8 +126,10 @@ class WeekListView(context: Context) : View(context) {
      */
     private fun designScale(): Float {
         val dm = resources.displayMetrics
-        return minOf(width / 1448f, height / 1080f)
-            .coerceAtLeast(0.5f) * (model?.uiScale ?: 1f)
+        // DESIGN_BASELINE 4.1 (复检二): view-level scale is WIDTH-ONLY.
+        // The list scrolls by its real height, so folding height in again
+        // double-counted it (816/1080 = 0.755, one pixel unchanged twice).
+        return (width / 1448f).coerceAtLeast(0.5f) * (model?.uiScale ?: 1f)
     }
 
     private fun computeGeometry() {
@@ -363,7 +365,9 @@ class WeekListView(context: Context) : View(context) {
             }
             // group divider 1px, inset 24.
             linePaint.color = dividerColor
-            linePaint.strokeWidth = d
+            // 1 PHYSICAL px: d≈0.97 AA-splits the hairline across two rows
+            // and halves its contrast (复检二: measured 1.22:1, target 1.50).
+            linePaint.strokeWidth = 1f
             val dividerY = headerBottom + g.rows.size * rowH
             canvas.drawLine(pad, dividerY, width - pad, dividerY, linePaint)
         }

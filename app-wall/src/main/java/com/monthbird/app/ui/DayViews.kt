@@ -170,8 +170,9 @@ class DayTimelineView(context: Context) : View(context) {
     }
 
     private fun designScale(): Float =
-        minOf(width / 1448f, height / 908f).coerceAtLeast(0.5f) *
-            (model?.uiScale ?: 1f)
+        // DESIGN_BASELINE 4.1 (复检二): width-only. height/908 gave 0.90 on
+        // a panel whose viewport is 816 - the axis already stretches.
+        (width / 1448f).coerceAtLeast(0.5f) * (model?.uiScale ?: 1f)
 
     private fun computeGeometry() {
         val m = model ?: return
@@ -463,6 +464,8 @@ class DayTimelineView(context: Context) : View(context) {
         }
 
         // ---- now line (§3.6): today only, with left label + Ø10 dot ----
+        // v1.1 复检二 boundary: now in [23:00,24:00] neither pulls the axis
+        // nor draws - the axis cap line IS the end; same rule as WEEK §5.6.
         val nowH = m.nowHour
         if (nowH != null && nowH >= m.axisStart && nowH <= m.axisEnd) {
             val y = yOf(nowH)
@@ -967,12 +970,13 @@ fun DayPanel(
                 CardHead(stringResource(R.string.day_panel_important))
                 importantOccs.forEach { o ->
                     Row(
-                        Modifier.fillMaxWidth().height(48.dp),
+                        Modifier.fillMaxWidth()
+                            .height(com.monthbird.app.ui.theme.designPx(48f)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Spacer(Modifier.width(24.dp))
                         Box(
-                            Modifier.size(6.dp),
+                            Modifier.size(com.monthbird.app.ui.theme.designPx(6f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -1024,7 +1028,8 @@ fun DayPanel(
                 val shown = tomorrowOccs.take(4)
                 shown.forEach { o ->
                     Row(
-                        Modifier.fillMaxWidth().height(44.dp)
+                        Modifier.fillMaxWidth()
+                            .height(com.monthbird.app.ui.theme.designPx(44f))
                             .clickable { onPickDay(tomorrow) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

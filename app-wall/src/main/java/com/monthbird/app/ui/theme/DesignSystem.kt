@@ -70,6 +70,28 @@ object Spacing {
 }
 
 /**
+ * STATUSBAR_CONTENT §2.2: the avatar palette. First 8 are the design's
+ * picked colors; the remaining 24 are PLACEHOLDERS (占位待设计) filling the
+ * 32-color requirement (产品 2026-12-07: 8 不一定够，给 32 色 + 调色板) —
+ * even hue steps at a fixed S/L until the designer finalizes the ramp.
+ * This file is the token home (AGENTS #5); the custom-picker UI and the
+ * finalized values are DESIGN_REQUESTS #9.
+ */
+val AVATAR_COLORS: List<Color> = listOf(
+    Color(0xFFFF8A4C), Color(0xFF2FC4D6), Color(0xFF2F7BF0), Color(0xFF6A5CF0),
+    Color(0xFF4FA96B), Color(0xFFD4593F), Color(0xFF8A6FA8), Color(0xFFB08A4F),
+    Color(0xFFCB4D4D), Color(0xFFCB6D4D), Color(0xFFCB8C4D), Color(0xFFCBAC4D),
+    Color(0xFFCBCB4D), Color(0xFFACCB4D), Color(0xFF8CCB4D), Color(0xFF6DCB4D),
+    Color(0xFF4DCB4D), Color(0xFF4DCB6D), Color(0xFF4DCB8C), Color(0xFF4DCBAC),
+    Color(0xFF4DCBCB), Color(0xFF4DACCB), Color(0xFF4D8CCB), Color(0xFF4D6DCB),
+    Color(0xFF4D4DCB), Color(0xFF6D4DCB), Color(0xFF8C4DCB), Color(0xFFAC4DCB),
+    Color(0xFFCB4DCB), Color(0xFFCB4DAC), Color(0xFFCB4D8C), Color(0xFFCB4D6D),
+)
+
+/** Stable: same index always lands on the same color. */
+fun avatarColor(index: Int): Color = AVATAR_COLORS[Math.floorMod(index, AVATAR_COLORS.size)]
+
+/**
  * Touch-target tokens.
  *
  * These exist because the wall is driven by a finger at arm's length on a

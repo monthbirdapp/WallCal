@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -46,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -190,21 +193,18 @@ fun WallStatusBar(
             // Row one: the clock alone, with the whole width. The date and the
             // time are what a wall calendar is for; they get the space first
             // and the controls take what is left.
+            // STATUSBAR_CONTENT v1.1: avatar | time capsule | action slots.
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ClockBlock(
-                    now = now, prefs = prefs, compact = compact,
-                    fontScale = fontScale, timeT0 = com.monthbird.app.hub.settings.BarTiers.STATUS_TIME[statusTier],
-                )
+                AvatarChip(vm)
                 Spacer(Modifier.weight(1f))
-                if (!compact) ConnectivityBadge()
-                CurrentUserChip(vm)
+                DynamicIsland(now = now, message = islandMessage)
+                Spacer(Modifier.weight(1f))
                 ActionSlots(actions, actionEntries, onRunAction, onEditActions)
-            SettingsButton(onOpenSettings)
             }
             Row(
                 Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s),
@@ -242,20 +242,19 @@ fun WallStatusBar(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left half: clock at the far left, the view controls packed
-            // against the centre line (the island sits right of them).
+            // Left half (STATUSBAR_CONTENT v1.1): the avatar anchor, then
+            // status display slots (connectivity) and — until the week view
+            // grows its own content-area pager — the week/timeline paging
+            // arrows, the one content control still living here.
             Row(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ClockBlock(
-                    now = now, prefs = prefs, compact = compact,
-                    fontScale = fontScale, inline = short,
-                    timeT0 = com.monthbird.app.hub.settings.BarTiers.STATUS_TIME[statusTier],
-                )
-                // No view switcher here (产品决定 2026-12-06): views are
-                // independent pages opened from the app list; the bar only
-                // pages the view it is showing.
+                AvatarChip(vm)
+                if (!compact) {
+                    Spacer(Modifier.width(Spacing.s))
+                    ConnectivityBadge()
+                }
                 Spacer(Modifier.weight(1f))
 
                 // A table has no dates: paging a week or a month makes no
@@ -284,13 +283,10 @@ fun WallStatusBar(
                 }
             }
 
-            // Centre: the island, exactly on the screen's centre line.
-            DynamicIsland(
-                now = now,
-                temp = currentWeather?.temperature,
-                compact = compact,
-                message = islandMessage,
-            )
+            // Centre: the time capsule, exactly on the screen's centre line
+            // (STATUSBAR_CONTENT §3: time ONLY — date and weather live in the
+            // nav bar's corner anchor now).
+            DynamicIsland(now = now, message = islandMessage)
 
             // Right half: sync/weather state, connectivity, quick-control
             // slots, settings — all end-aligned.
@@ -299,36 +295,20 @@ fun WallStatusBar(
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Fixed slot: without a city the bar must not collapse and
-                // pull the mode switch and icons sideways.
-                if (!compact) {
-                    Box(Modifier.widthIn(min = 96.dp), contentAlignment = Alignment.CenterStart) {
-                        if (refreshing) {
-                            // First load and manual refreshes both land here;
-                            // the grid keeps its previous content while this
-                            // shows.
-                            Text(
-                                stringResource(R.string.sync_in_progress),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            WeatherText(
-                                prefs = prefs,
-                                weather = currentWeather,
-                                fontSize = (AppType.DISPLAY * fontScale).sp,
-                            )
-                        }
-                    }
-                }
-                if (!compact) {
+                // Syncing is a status display (v1.1 §4.1): transient text,
+                // read-only, no press feedback.
+                if (refreshing) {
+                    Text(
+                        stringResource(R.string.sync_in_progress),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.width(Spacing.s))
-                    ConnectivityBadge()
                 }
-                // The settings baseline starts at finger-down, not onClick:
-                // the press part of the gesture is time the user feels too.
+                // The settings gear is GONE (v1.1, 产品 2026-12-07): settings
+                // lives in the app list / pinned slots; the bar's right group
+                // is the household's action slots only.
                 ActionSlots(actions, actionEntries, onRunAction, onEditActions)
-                SettingsButton(onOpenSettings)
             }
         }
         Hairline()
@@ -338,82 +318,77 @@ fun WallStatusBar(
 }
 
 /**
- * The island capsule: a floating pill in the bar's middle. Reminders, sync
- * states and voice presentation will present through it (产品决定 2026-12-06).
+ * The time capsule (STATUSBAR_CONTENT §3): the island's IDLE form is a fixed
+ * 160x44 pill, dead centre, showing the time only — tabular figures so the
+ * width never breathes on a minute change. An island message grows the
+ * container DOWNWARD from the capsule's bottom edge; the width never changes,
+ * so neither side's slots ever re-flow. The date/weather moved to the nav
+ * bar's corner anchor (产品 2026-12-07).
  */
 @Composable
 private fun DynamicIsland(
     now: LocalDateTime,
-    temp: Int?,
-    compact: Boolean,
     modifier: Modifier = Modifier,
-    /** An action's name: the island enlarges and detaches below the bar. */
+    /** An action's name: the capsule grows downward and names it. */
     message: String? = null,
 ) {
     val time = remember(now) {
         now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
     }
-    // Detached state (产品决定 2026-12-06): the capsule drops below the bar,
-    // grows, and names what just ran; time + weather wait underneath.
+    val fontScale = LocalFontScale.current
+    val motion = LocalMotion.current
+    val isMessage = message != null
     androidx.compose.material3.Surface(
-        color = if (message != null) MaterialTheme.colorScheme.primary
+        color = if (isMessage) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = if (message != null) MaterialTheme.colorScheme.onPrimary
+        contentColor = if (isMessage) MaterialTheme.colorScheme.onPrimary
         else MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(percent = 50),
+        // r22 = half of 44: the full-round capsule the spec asks for.
+        shape = RoundedCornerShape(designPx(22)),
         // No shadowElevation by design: on the A35 reference panels a shadow
         // is a per-frame cost, and the CLAY layer language is fill + 1dp
         // hairline, not depth (CLAY_SPEC §4.4).
         modifier = modifier
-            .padding(top = 2.dp)
-            .androidx_offset(message)
+            .width(designPx(160))
             .border(
                 1.dp,
-                if (message != null) MaterialTheme.colorScheme.primary
+                if (isMessage) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.outline,
-                RoundedCornerShape(percent = 50),
+                RoundedCornerShape(designPx(22)),
             ),
     ) {
-        // BARS_SPEC §1 (设计回执 2026-12-07): the message REPLACES the
-        // time+weather content with a 120ms crossfade — SPEED tier swaps
-        // instantly (transitionsEnabled=false). Not a push-aside: weather is
-        // low-frequency, the island is an event.
-        val motion = LocalMotion.current
-        androidx.compose.animation.Crossfade(
-            targetState = message,
-            animationSpec = if (motion.transitionsEnabled)
-                androidx.compose.animation.core.tween(120) else androidx.compose.animation.core.snap(),
-            label = "island-content",
-        ) { msg ->
-            Row(
-                Modifier.padding(
-                    horizontal = if (msg != null) 20.dp else 14.dp,
-                    vertical = if (msg != null) 10.dp else 4.dp,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-            ) {
+        // The message grows the capsule downward (§3.3); the time row keeps
+        // its exact size and position, so nothing sideways ever moves.
+        Column(
+            Modifier.padding(bottom = if (isMessage) designPx(10) else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                time,
+                fontSize = designPx(20 * fontScale).toSp(),
+                fontWeight = FontWeight.SemiBold,
+                // tabular figures: 09:59 -> 10:00 must not shift a glyph.
+                style = MaterialTheme.typography.headlineSmall
+                    .copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                modifier = Modifier.height(designPx(44)).wrapContentHeight(),
+            )
+            androidx.compose.animation.Crossfade(
+                targetState = message,
+                animationSpec = if (motion.transitionsEnabled)
+                    androidx.compose.animation.core.tween(120)
+                else androidx.compose.animation.core.snap(),
+                label = "island-message",
+            ) { msg ->
                 if (msg != null) {
                     Text(
                         msg,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2,
+                        modifier = Modifier.padding(horizontal = designPx(12)),
                     )
-                } else {
-                    Text(
-                        time,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (!compact) {
-                        temp?.let {
-                            Text(
-                                "%d°".format(it),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -424,60 +399,6 @@ private fun DynamicIsland(
 private fun Modifier.androidx_offset(message: String?): Modifier =
     if (message != null) this.offset(y = 30.dp) else this
 
-
-/** Small muted date over a solid clock, the wall's editorial time block. */
-@Composable
-private fun ClockBlock(
-    now: java.time.LocalDateTime,
-    prefs: com.monthbird.app.data.DisplayPrefs,
-    compact: Boolean,
-    fontScale: Float,
-    modifier: Modifier = Modifier,
-    /** Date beside the clock rather than above it; for short panels only. */
-    inline: Boolean = false,
-    /** The tier's time-glyph base in design px (BAR_HEIGHT_MODES §2.1). */
-    timeT0: Int = 22,
-) {
-    if (inline) {
-        Row(modifier, verticalAlignment = Alignment.Bottom) {
-            Text(
-                prefs.timeText(now),
-                // tabular figures: `09:59 -> 10:00` must not shift the line
-                style = MaterialTheme.typography.headlineSmall
-                    .copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
-                fontSize = designPx(timeT0 * fontScale).toSp(),
-                maxLines = 1,
-            )
-            Spacer(Modifier.width(Spacing.s))
-            Text(
-                if (compact) compactDateText(now.toLocalDate()) else dateText(now.toLocalDate()),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-        }
-        return
-    }
-    Column(modifier) {
-        // The date line moved to the bottom bar's corner slot (产品决定
-        // 2026-12-06: 状态栏高度太高，把年月日星期拿掉); the bar keeps time only.
-        Text(
-            prefs.timeText(now),
-            // tabular figures (BARS_SPEC §1) + the design's 200px time zone
-            // (12:59 PM / de-DE forms must not squeeze the right half).
-            style = MaterialTheme.typography.headlineSmall
-                .copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
-            // §2.1: T0[19/22/26] x fontScale, linear (text, not icons).
-            fontSize = designPx(timeT0 * fontScale).toSp(),
-            maxLines = 1,
-            modifier = Modifier.widthIn(min = designPx(200)),
-        )
-    }
-}
 
 /** Design-px Dp -> TextUnit (sp) for glyph sizes driven by designPx math. */
 @Composable
@@ -519,31 +440,6 @@ private fun TodayButton(onClick: () -> Unit) {
                 vertical = if (short) Spacing.xs else Spacing.s,
             ),
     )
-}
-
-/** The settings entry. Its timing mark starts at finger-down, not onClick. */
-@Composable
-private fun SettingsButton(onOpenSettings: () -> Unit) {
-    Box(
-        Modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.type == PointerEventType.Press) {
-                        com.monthbird.app.perf.PerfBaseline.interactionStart("settings")
-                    }
-                }
-            }
-        }
-    ) {
-        IconButton(onClick = onOpenSettings) {
-            Icon(
-                painterResource(drawable.linear_nav_settings_sliders),
-                contentDescription = stringResource(R.string.settings_cd),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }
 
 /**
@@ -599,35 +495,38 @@ private fun ConnectivityBadge() {
 }
 
 /**
- * The current user, top-right (FIRST_RUN §3 decision 4). On a shared wall
- * this picks whose name defaults onto new entries and task completions; it
- * is not a login, so the switcher is one tap and lists the household. With
- * no users yet (fresh install, no local admin) the chip is absent — an
- * empty state should not teach people a concept they have not met.
+ * The avatar anchor (STATUSBAR_CONTENT §2, replacing FIRST_RUN §3's name
+ * chip): a solid 40px circle in the user's palette color with the name's
+ * first character — "哪个人" reads at 2.5m, "谁" reads up close. It is the
+ * DEFAULT OPERATOR, not a login: switching only re-points new entries'
+ * authorship, so it is one tap with no confirmation. Absent until the
+ * household has users (an empty state teaches nothing).
  */
 @Composable
-private fun CurrentUserChip(vm: MonthbirdViewModel) {
+private fun AvatarChip(vm: MonthbirdViewModel) {
     val users by vm.users.collectAsState()
     val currentId by vm.currentUser.collectAsState()
     if (users.isEmpty()) return
     var open by remember { mutableStateOf(false) }
-    val current = users.firstOrNull { it.id == currentId }
-    val color = com.monthbird.app.ui.feedColor(current?.colorIndex ?: 0)
-    Row(
+    val current = users.firstOrNull { it.id == currentId } ?: users.first()
+    val color = com.monthbird.app.ui.theme.avatarColor(
+        current.colorIndex.takeIf { it >= 0 }
+            ?: current.id.hashCode()
+    )
+    Box(
         Modifier
+            .padding(start = designPx(20))
+            .size(designPx(40))
+            .background(color, androidx.compose.foundation.shape.CircleShape)
             .clickable { open = true }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .semantics { contentDescription = current.name },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.size(10.dp).background(color, androidx.compose.foundation.shape.CircleShape),
-        )
-        Spacer(Modifier.width(6.dp))
         Text(
-            current?.name ?: stringResource(R.string.current_user_none),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            current.name.firstOrNull()?.toString() ?: "?",
+            color = androidx.compose.ui.graphics.Color.White,
+            fontSize = designPx(18 * LocalFontScale.current).toSp(),
+            fontWeight = FontWeight.SemiBold,
         )
     }
     if (open) {
@@ -647,9 +546,14 @@ private fun CurrentUserChip(vm: MonthbirdViewModel) {
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            // Same grammar as the anchor: a small disc in the
+                            // user's color (32-color palette, §2.2).
                             Box(
-                                Modifier.size(12.dp).background(
-                                    com.monthbird.app.ui.feedColor(user.colorIndex),
+                                Modifier.size(designPx(20)).background(
+                                    com.monthbird.app.ui.theme.avatarColor(
+                                        user.colorIndex.takeIf { it >= 0 }
+                                            ?: user.id.hashCode()
+                                    ),
                                     androidx.compose.foundation.shape.CircleShape,
                                 ),
                             )

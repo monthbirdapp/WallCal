@@ -6,6 +6,7 @@ import com.monthbird.app.hub.model.LocalEvents
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -125,6 +127,8 @@ fun CalendarScreen(
     // Session-local dismissal for the note strip (the note itself stays).
     var dismissedNoteAt by rememberSaveable { mutableStateOf(-1L) }
 
+
+
     // Breakpoints follow window width (DESIGN §4), not orientation: a
     // landscape phone is narrow and must stay single-column.
     val widthDp = com.monthbird.app.ui.theme.uiScreenWidthDp()
@@ -157,6 +161,41 @@ fun CalendarScreen(
     // single cell of the month was drawn.
     val tight = com.monthbird.app.ui.theme.uiScreenHeightDp() < 420
     val today = LocalDate.now(prefs.zone)
+    // DATE_PICKER v1.0: every view's switcher title opens this ONE panel.
+    // It produces a single LocalDate (§4.2); the current view decides below
+    // what jumping there means.
+    var pickerOpen by remember { mutableStateOf(false) }
+    val pickerInitial = when (viewMode) {
+        ViewMode.YEAR ->
+            // §4.1 year: the year being VIEWED, Jan 1 — today when it is the
+            // real year. Not month.atDay(1): the year page has no month.
+            if (month.year == today.year) today else LocalDate.of(month.year, 1, 1)
+        ViewMode.DAY -> selected
+        ViewMode.WEEK -> selected
+        else ->
+            // §4.1 month: today when the wall is on the real month, else the 1st.
+            if (month == YearMonth.from(today)) today else month.atDay(1)
+    }
+    fun openPicker() { pickerOpen = true }
+    fun onPicked(date: LocalDate) {
+        pickerOpen = false
+        when (viewMode) {
+            // §4.2 exception: the year view has no "selected day" — a pick
+            // lands in the day view, same as tapping a year-grid cell.
+            ViewMode.YEAR -> {
+                vm.select(date)
+                vm.setViewMode(ViewMode.DAY)
+                onOpenView(ViewMode.DAY)
+            }
+            ViewMode.MONTH -> {
+                vm.openMonth(YearMonth.from(date))
+                vm.select(date)
+            }
+            // week derives its page from the selected date (§ CalendarScreen),
+            // and the day view is exactly the selected day: select is enough.
+            else -> vm.select(date)
+        }
+    }
     Box(modifier) {
     // No bottom gutter: the grid and the agenda card run flush into the shell
     // bar (反馈 2026-12-06) — the bar's own top divider closes the page.
@@ -316,6 +355,7 @@ fun CalendarScreen(
                 weekStart = week,
                 mode = effectiveMode,
                 selectedIsToday = selectedIsTodayW,
+                onTitleTap = ::openPicker,
                 onModeChange = { mode ->
                     vm.setWeekMode(mode)
                     // A legacy fixed-home TIMELINE leaves that mode for WEEK
@@ -397,6 +437,7 @@ fun CalendarScreen(
                 DaySwitcherBar(
                     date = selected,
                     selectedIsToday = selected == todayD,
+                    onTitleTap = ::openPicker,
                     onPrev = vm::prevDay,
                     onNext = vm::nextDay,
                     onToday = vm::goToday,
@@ -437,6 +478,7 @@ fun CalendarScreen(
                 onNext = vm::nextYear,
                 onToday = vm::goToday,
                 titleOverride = month.year.toString(),
+                onTitleTap = ::openPicker,
             )
             val year = month.year
             val firstDay = prefs.firstDayOfWeek
@@ -623,6 +665,7 @@ fun CalendarScreen(
                         // §5: the date cell IS the expand entry — no separate
                         // summon button (收起不是关掉面板).
                         agendaExpand = null,
+                                 onTitleTap = ::openPicker,
                     )
                     WeekdaysHeader(prefs.firstDayOfWeek)
                     // Wide panel: each cell has the width for real titles —
@@ -659,6 +702,7 @@ fun CalendarScreen(
                 onPrev = vm::prevMonth,
                 onNext = vm::nextMonth,
                 onToday = vm::goToday,
+                onTitleTap = ::openPicker,
             )
             WeekdaysHeader(prefs.firstDayOfWeek)
             MonthGrid(showEventText = false, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs, swipeAnim = swipeAnim)
@@ -746,6 +790,30 @@ fun CalendarScreen(
             }
         }
     }
+
+    // DATE_PICKER §2: Z2 scrim + Z3 panel, instant (no fade — MODULE_SYSTEM
+    // forbids scrim alpha animation in perf mode). The scrim covers the
+    // content area only: the Column above already insets from the bars, and
+    // the Box is the content box, so status/nav bars stay untouched.
+    if (pickerOpen) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.40f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { pickerOpen = false },
+        )
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            DatePickerPanel(
+                initial = pickerInitial,
+                firstDayOfWeek = prefs.firstDayOfWeek,
+                onPick = ::onPicked,
+                onDismiss = { pickerOpen = false },
+            )
+        }
+    }
 }
 
 @Composable
@@ -791,6 +859,8 @@ internal fun MonthSwitcherBar(
      * — one big number, same arrows and 今天 pill.
      */
     titleOverride: String? = null,
+    /** DATE_PICKER §5: the title opens the jump panel (null = plain text). */
+    onTitleTap: (() -> Unit)? = null,
 ) {
     val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
     val d = { v: Float -> (v * scale).dp }
@@ -837,21 +907,25 @@ internal fun MonthSwitcherBar(
         }
         Spacer(Modifier.width(d(10f)))
         if (titleOverride != null) {
-            Text(
-                titleOverride,
-                fontSize = (44 * scale).sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+            TitleTap(onTitleTap) {
+                Text(
+                    titleOverride,
+                    fontSize = (44 * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
         } else {
-            Text(
-                monthName,
-                fontSize = (44 * scale).sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+            TitleTap(onTitleTap) {
+                Text(
+                    monthName,
+                    fontSize = (44 * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
             Spacer(Modifier.width(d(8f)))
             Text(
                 month.year.toString(),
@@ -1670,3 +1744,36 @@ internal fun EventDetailOverlay(
     }
 }
 
+/**
+ * DATE_PICKER §5: the switcher-bar title opens the jump panel. The `▾`
+ * 12x8 hint rides the text (onSurfaceVariant @70%), the hit zone is the
+ * text bbox expanded 12/6 with the 48dp floor — NOT the row's empty space,
+ * so a stray tap beside a short title (year view's "2026") stays dead.
+ * Hit priority title > arrows falls out of layout order: the title sits
+ * between the arrows and consumes its own bbox first.
+ */
+@Composable
+internal fun TitleTap(
+    onTap: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    if (onTap == null) {
+        content()
+        return
+    }
+    val fs = com.monthbird.app.ui.theme.LocalFontScale.current
+    Row(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onTap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        content()
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "▾",
+            fontSize = com.monthbird.app.ui.theme.designPx(14f * fs).value.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.70f),
+        )
+    }
+}

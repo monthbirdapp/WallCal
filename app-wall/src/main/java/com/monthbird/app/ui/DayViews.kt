@@ -736,6 +736,8 @@ fun DaySwitcherBar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
+    /** DATE_PICKER §5: the title opens the jump panel. */
+    onTitleTap: (() -> Unit)? = null,
 ) {
     val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
     val d = { v: Float -> (v * scale).dp }
@@ -762,13 +764,15 @@ fun DaySwitcherBar(
             }
         }
         Spacer(Modifier.width(d(10f)))
-        Text(
-            title,
-            fontSize = (44 * scale).sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
+        TitleTap(onTitleTap) {
+            Text(
+                title,
+                fontSize = (44 * scale).sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
         // v1.1 review E: the trailing arrow pairs with the leading one -
         // swipe-to-flip is invisible, a lone left arrow whispers "backwards
         // only".

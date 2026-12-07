@@ -323,6 +323,8 @@ fun WeekSwitcherBar(
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit,
+    /** DATE_PICKER §5: the title opens the jump panel. */
+    onTitleTap: (() -> Unit)? = null,
 ) {
     val scale = com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920f
     val d = { v: Float -> (v * scale).dp }
@@ -356,13 +358,15 @@ fun WeekSwitcherBar(
         }
         Spacer(Modifier.width(d(10f)))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                title,
-                fontSize = (44 * scale).sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+            TitleTap(onTitleTap) {
+                Text(
+                    title,
+                    fontSize = (44 * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
             // v1.1 #3: the paging `›` rides the title, not the bar's right
             // edge — it pairs with the leading `‹` as one affordance.
             Spacer(Modifier.width(d(6f)))

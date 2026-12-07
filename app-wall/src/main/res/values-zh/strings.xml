@@ -166,6 +166,7 @@
     <string name="notes_hint">手机控制端的留言会显示在这里和屏保上。</string>
 
     <!-- Calendar screen -->
+    <string name="picker_jump">跳到</string>
     <string name="today">今天</string>
     <string name="agenda_collapse_cd">收起日程</string>
     <string name="agenda_expand_cd">展开日程</string>

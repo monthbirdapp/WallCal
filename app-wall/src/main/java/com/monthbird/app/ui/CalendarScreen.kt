@@ -71,6 +71,7 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 import com.monthbird.app.ui.theme.AppType
+import com.monthbird.app.ui.theme.designPx
 
 private val DOT_COLORS = listOf(
     Color(0xFF9A5B2B), Color(0xFF2B6C9A), Color(0xFF4C9A2B),
@@ -407,10 +408,15 @@ fun CalendarScreen(
             // expand icon takes the 今天 pill's right, and the state is a
             // catalog setting so it survives a reboot.
             val agendaCollapsed by vm.agendaCollapsed.collectAsState()
-            // MONTH_VIEW_DESIGN §8 mock: the agenda card takes ~445/1920 of
-            // the screen — wider stole a grid column's worth of month.
-            val agendaWidth = (445f * widthDp / 1920f).dp.coerceAtLeast(260.dp)
-            Row(Modifier.weight(1f)) {
+            // SIDE_PANEL §2 (v1.0, 采纳 2026-12-07): the panel is a FIXED
+            // 448 design px wide with a 24 design px right margin — its right
+            // edge co-linear with the nav bar's weather anchor (1896), not a
+            // weight ratio. Left edge floats; the calendar takes the rest.
+            val agendaWidth = designPx(448f)
+            // §8.3 (产品 2026-12-07): the 24 right margin holds in BOTH
+            // states — the 1896 line is this screen's vertical baseline, a
+            // collapse must not break it.
+            Row(Modifier.weight(1f).padding(end = designPx(24f))) {
                 Column(Modifier.weight(1f)) {
                     MonthSwitcherBar(
                         month = month,
@@ -418,20 +424,21 @@ fun CalendarScreen(
                         onPrev = vm::prevMonth,
                         onNext = vm::nextMonth,
                         onToday = vm::goToday,
-                        agendaExpand = if (agendaCollapsed) {
-                            { vm.setAgendaCollapsed(false) }
-                        } else null,
+                        // §5: the date cell IS the expand entry — no separate
+                        // summon button (收起不是关掉面板).
+                        agendaExpand = null,
                     )
                     WeekdaysHeader(prefs.firstDayOfWeek)
                     // Wide panel: each cell has the width for real titles —
                     // dots-only wasted it (产品反馈 2026-12-06).
-                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = vm::select, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs, swipeAnim = swipeAnim)
+                    // §5: tapping any date expands the panel (collapsed or
+                    // not); with it open, another date just swaps the content.
+                    MonthGrid(showEventText = true, month = month, occurrences = occurrences, selected = selected, modifier = Modifier.fillMaxWidth().weight(1f), onSelect = { day ->
+                        vm.select(day)
+                        if (agendaCollapsed) vm.setAgendaCollapsed(false)
+                    }, today = LocalDate.now(prefs.zone), firstDay = prefs.firstDayOfWeek, onPrev = vm::prevMonth, onNext = vm::nextMonth, prefs = prefs, swipeAnim = swipeAnim)
                 }
                 if (!agendaCollapsed) {
-                    // A visible gutter between the grid and the card (反馈
-                    // 2026-12-06) — the card's border reads as its own object
-                    // rather than a pane edge.
-                    Spacer(Modifier.width(Spacing.m))
                     DayList(
                         selected, occurrences.filter { it.day == selected },
                         Modifier.width(agendaWidth).fillMaxHeight(),
@@ -1003,8 +1010,9 @@ private fun DayList(
             // MONTH_VIEW_DESIGN §8 header: micro weekday, distance at the far
             // right, the date itself large and in the accent colour.
             val locale = Locale.getDefault()
+            val today = LocalDate.now(prefs.zone)
             val distance = com.monthbird.app.calendar.DayDistance.read(
-                from = LocalDate.now(prefs.zone),
+                from = today,
                 to = day,
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1055,7 +1063,12 @@ private fun DayList(
                 ),
                 fontSize = maxOf(24 * com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920, 18).sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                // SIDE_PANEL §3.1: primary is the TODAY colour (the month
+                // grid paints today's disc with it) — a selected future day
+                // in orange would read as "this is today". Only the day that
+                // IS today earns the accent.
+                color = if (day == today) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

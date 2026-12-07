@@ -904,4 +904,9 @@ NanoHTTPD - BSD 3-Clause
     <plurals name="members_calendar_count">
         <item quantity="other">2 个日历</item>
     </plurals>
+    <!-- NAVBAR_CONTENT §14 (v1.8): 下一件事控件。 -->
+    <string name="nextup_ongoing">进行中</string>
+    <string name="nextup_tomorrow">明天</string>
+    <string name="nextup_just_passed">刚刚过去</string>
+    <string name="nextup_today">今天</string>
 </resources>

@@ -423,6 +423,9 @@ message ReportedState {
   // occupies; 0 = right of the recent slot (NAVBAR_CONTENT §2.2: draggable,
   // never deletable).
   int32 nav_applist_slot = 58;
+  // NAVBAR_CONTENT §14.6 (v1.8): what the nextup control is bound to
+  // (event / birthday / any), reported so controllers mirror the control.
+  string nav_nextup_source = 59;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -881,6 +884,9 @@ message DesiredSettings {
   optional int32 nav_gap = 50;
   // NAVBAR_CONTENT §2.2: AppList is draggable among the 4 movable cells.
   optional int32 nav_applist_slot = 51;
+  // NAVBAR_CONTENT §14.6 (v1.8): the nextup control's bound data source —
+  // a controller may rebind what the wall's control shows.
+  optional string nav_nextup_source = 52;
 }
 
 // Same shape as DisplayState, same optional semantics.

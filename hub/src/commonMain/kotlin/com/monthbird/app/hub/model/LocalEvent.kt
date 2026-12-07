@@ -149,7 +149,15 @@ object LocalEvents {
      * The next birthday/anniversary within the next 365 days (today counts as
      * 0). One-off events are ignored: they are already visible in the grid.
      */
-    fun nextCountdown(events: List<LocalEvent>, today: LocalDate): Countdown? {
+    fun nextCountdown(
+        events: List<LocalEvent>,
+        today: LocalDate,
+        /**
+         * NAVBAR_CONTENT §14.8 (v1.8): events already shown by a nextup
+         * control are skipped — the strong strip yields to the control.
+         */
+        excludeIds: Set<String> = emptySet(),
+    ): Countdown? {
         /**
          * The anniversary on or after [from], in the previous cycle.
          *
@@ -160,7 +168,7 @@ object LocalEvents {
         fun previousAnniversary(date: LocalDate, next: LocalDate): LocalDate =
             com.monthbird.app.calendar.DayDistance.nextAnniversary(date, next.minusDays(1))
 
-        val candidates = events.filter { it.yearly }.mapNotNull { event ->
+        val candidates = events.filter { it.yearly && it.id !in excludeIds }.mapNotNull { event ->
             val next = com.monthbird.app.calendar.DayDistance.nextAnniversary(event.date, today)
             val ahead = com.monthbird.app.calendar.DayDistance.between(today, next)
             val previous = previousAnniversary(event.date, next)
@@ -171,9 +179,9 @@ object LocalEvents {
             // reading is capped at a month because "340 days ago" is not a
             // countdown, it is a bug in the arithmetic.
             if (behind in 1..30 && behind < ahead) {
-                Countdown(event.title, previous, behind.toInt(), event.kind, past = true)
+                Countdown(event.id, event.title, previous, behind.toInt(), event.kind, past = true)
             } else if (ahead in 0..366) {
-                Countdown(event.title, next, ahead.toInt(), event.kind)
+                Countdown(event.id, event.title, next, ahead.toInt(), event.kind)
             } else {
                 null
             }
@@ -182,6 +190,8 @@ object LocalEvents {
     }
 
     data class Countdown(
+        /** The LocalEvent id, for nextup dedupe (§14.8). */
+        val id: String = "",
         val title: String,
         val date: LocalDate,
         /** Whole days from today; never negative — [past] carries the side. */

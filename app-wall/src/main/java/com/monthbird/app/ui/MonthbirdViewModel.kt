@@ -1669,19 +1669,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Nearest birthday/anniversary (today = 0 days). */
-    val nextCountdown: StateFlow<LocalEvents.Countdown?> =
-        combine(localEvents, displayPrefs) { events, prefs ->
-            LocalEvents.nextCountdown(events, LocalDate.now(prefs.zone))
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /**
-     * ICS and local occurrences are kept as separate flows. A local add,
-     * update or delete only rebuilds the (small) local list and re-merges
-     * references; the month's ICS occurrences are not re-expanded and no
-     * Occurrence objects are re-allocated. That is the difference between a
-     * frame update and a full-list GC burst on the reference device.
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private val icsOccurrences =
         combine(refreshTick, feeds, month, selectedDay, viewMode, displayPrefs, repo.changes) { args ->
             val visibleUrls = (args[1] as List<String>).toSet()
@@ -1770,6 +1758,120 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
                 com.monthbird.app.perf.PerfBaseline.onDataReady()
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * NAVBAR_CONTENT §14 (v1.7/v1.8): the nextup control in the nav bar's
+     * right blank zone — a parameterized component, the source is the
+     * user's binding (event / birthday / any). STRUCTURED on purpose: the
+     * ViewModel carries facts, ShellBar formats them with string resources.
+     * Null = the control renders NOTHING (留白就是"没事"的最强表达).
+     */
+    data class NextUp(
+        /** Event id, for the strip-yield dedupe (§14.8). */
+        val key: String,
+        /** The RESOLVED winner: "event" | "birthday". */
+        val source: String,
+        /** 0 far (>60min), 1 soon (15-60min), 2 imminent or ongoing. */
+        val urgency: Int,
+        /** event: which day the pick is on. */
+        val day: LocalDate? = null,
+        /** event: minutes of day of the start (ongoing => start <= now). */
+        val startMinute: Int = -1,
+        /** event: the start is past but the event is still running. */
+        val ongoing: Boolean = false,
+        /** event: the pick is tomorrow (lead shows the 明天 prefix). */
+        val tomorrow: Boolean = false,
+        /** birthday: whole days (Countdown.days, [past] for the side). */
+        val birthdayDays: Int = 0,
+        val birthdayPast: Boolean = false,
+        val title: String,
+    )
+
+    private fun timedPicks(occs: List<Occurrence>, zone: java.time.ZoneId): List<Pair<Occurrence, Int>> =
+        occs.filter { !it.allDay && it.startInstant != null }.mapNotNull { occ ->
+            occ.startInstant!!.atZone(zone).let { z -> occ to (z.hour * 60 + z.minute) }
+        }.sortedBy { it.second }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val nextUp: StateFlow<NextUp?> =
+        combine(
+            occurrences, localEvents,
+            settings.settingsFlow.map {
+                (it["nav_nextup_source"] ?: "event").lowercase()
+            },
+            displayPrefs,
+        ) { occs, events, source, prefs ->
+            val zone = prefs.zone
+            val today = LocalDate.now(zone)
+            val nowMin = java.time.LocalTime.now(zone).let { it.hour * 60 + it.minute }
+            val tomorrow = today.plusDays(1)
+            // events: today's first upcoming (or ongoing) timed slot, else
+            // tomorrow's first. Occurrences are month-anchored, so tomorrow
+            // can be missing at a month boundary — the control then stays
+            // silent for that day rather than show a stale pick.
+            val todayTimed = timedPicks(occs.filter { it.day == today }, zone)
+            val tomorrowTimed = timedPicks(occs.filter { it.day == tomorrow }, zone)
+            val eventPick: Pair<Occurrence, Int>? =
+                todayTimed.firstOrNull { it.second >= nowMin }
+                    ?: todayTimed.lastOrNull { (occ0, m) ->
+                        // ongoing: started today, still within its duration
+                        val end = occ0.endInstant?.atZone(zone)?.let { z -> z.hour * 60 + z.minute }
+                        m <= nowMin && (end == null || end > nowMin)
+                    }
+                    ?: tomorrowTimed.firstOrNull()
+            val eventNextUp = eventPick?.let { (occ, m) ->
+                val ongoing = occ.day == today && m <= nowMin
+                // Tomorrow's 00:xx has a small m; the lead must cross
+                // midnight or the pick reads as imminent (found on device).
+                val minutesToStart = m - nowMin + if (occ.day == tomorrow) 24 * 60 else 0
+                val urgency = when {
+                    ongoing -> 2
+                    minutesToStart < 15 -> 2
+                    minutesToStart <= 60 -> 1
+                    else -> 0
+                }
+                NextUp(
+                    key = occ.uid ?: occ.localId ?: occ.title,
+                    source = "event", urgency = urgency,
+                    day = occ.day, startMinute = m, ongoing = ongoing,
+                    tomorrow = occ.day == tomorrow,
+                    title = occ.title,
+                )
+            }
+            val birthdayNextUp = LocalEvents.nextCountdown(events, today)?.let { cd ->
+                NextUp(
+                    key = cd.id, source = "birthday",
+                    // §14.4 note: birthdays have no urgency tiers.
+                    urgency = 0,
+                    birthdayDays = cd.days, birthdayPast = cd.past,
+                    title = cd.title,
+                )
+            }
+            when (source) {
+                "event" -> eventNextUp
+                "birthday" -> birthdayNextUp
+                else -> listOfNotNull(eventNextUp, birthdayNextUp).minByOrNull { n ->
+                    if (n.source == "event") {
+                        val m = n.startMinute
+                        if (n.day == today) m - nowMin else m - nowMin + 24 * 60
+                    } else if (n.birthdayPast) Int.MAX_VALUE // "ago" never wins 'any'
+                    else n.birthdayDays * 24 * 60
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** What the strip must not repeat (the ids a nextup control displays). */
+    val nextUpShownEventIds: StateFlow<Set<String>> =
+        combine(nextUp, displayPrefs) { nextUp, _ ->
+            nextUp?.key?.takeIf { it.isNotEmpty() }?.let { setOf(it) } ?: emptySet()
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val nextCountdown: StateFlow<LocalEvents.Countdown?> =
+        combine(localEvents, displayPrefs, nextUpShownEventIds) { events, prefs, shown ->
+            // NAVBAR_CONTENT §14.8 (v1.8): the strong strip yields — an event
+            // a nextup control already shows is skipped here.
+            LocalEvents.nextCountdown(events, LocalDate.now(prefs.zone), excludeIds = shown)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * 年视图的数据 (2026-12-06): the whole year expanded in one window.

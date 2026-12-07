@@ -909,4 +909,9 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
         <item quantity="one">1 calendar</item>
         <item quantity="other">2 calendars</item>
     </plurals>
+    <!-- NAVBAR_CONTENT §14 (v1.8): the nextup control. -->
+    <string name="nextup_ongoing">Now</string>
+    <string name="nextup_tomorrow">Tomorrow</string>
+    <string name="nextup_just_passed">Just passed</string>
+    <string name="nextup_today">Today</string>
 </resources>

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -140,6 +141,11 @@ fun ShellBar(
     // Weather glyph character (v1.6 §7): an icon, so it scales with
     // sqrt(fontScale), not the text rule.
     navInfoGlyph: String? = null,
+    // NAVBAR_CONTENT §14 (v1.8): the nextup control — a parameterized
+    // component in the right blank zone, right edge 1696 (weather left −24),
+    // max 512 wide, single line, MIDDLE-truncated, never a marquee. Null =
+    // nothing renders; 留白 is the strongest "没事".
+    nextUp: com.monthbird.app.ui.MonthbirdViewModel.NextUp? = null,
     // The centre group's slot gap in design px (NAVBAR_CONTENT §3.2).
     gap: Int = 20,
     // Which movable cell (0-3) AppList sits in (v1.6 §2.2: draggable,
@@ -320,6 +326,14 @@ fun ShellBar(
                     Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // §14 (v1.8): the control first, then 24, then the
+                    // weather anchor — the control's right edge lands on
+                    // 1696 by construction. urgency tiers: quiet by default,
+                    // primary only inside 15 minutes / ongoing.
+                    if (nextUp != null) {
+                        NextUpControl(nextUp)
+                        Spacer(Modifier.width(designPx(24)))
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = RoundedCornerShape(designPx(12)),
@@ -1353,4 +1367,89 @@ private fun ExperimentalBadge() {
             )
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
+}
+
+/**
+ * NAVBAR_CONTENT §14 (v1.7/v1.8): the `nextup` control — one parameterized
+ * component in the nav bar's right blank zone, the user binds the source.
+ *
+ * Layout rule (§14.9): right-aligned, max 512 (480 for birthday) design px,
+ * gap 24 to the weather anchor — because it sits LEFT of the anchor in the
+ * same Row, its right edge is 1696 by construction. Single line, MIDDLE
+ * truncation, never a marquee (§14.3: a marquee is an attention hole and a
+ * permanent redraw on the RK3126C). Urgency tiers (§14.4): quiet above 60
+ * minutes, onSurface inside the hour, primary + Ø6 dot inside 15 minutes or
+ * ongoing. A `birthday` source has no tiers — it never turns orange.
+ */
+@Composable
+private fun NextUpControl(n: com.monthbird.app.ui.MonthbirdViewModel.NextUp) {
+    val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
+    val imminent = n.urgency == 2
+    val soon = n.urgency >= 1
+    val accent = MaterialTheme.colorScheme.primary
+    val timeColor = when {
+        imminent && n.source == "event" -> accent
+        soon && n.source == "event" -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val titleColor = if (imminent && n.source == "event") {
+        accent
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        Modifier
+            .widthIn(max = designPx(if (n.source == "birthday") 480f else 512f))
+            .heightIn(min = designPx(40f))
+            .padding(horizontal = designPx(4)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+    ) {
+        // §14.4: the Ø6 primary dot rides the lead only inside 15 minutes.
+        if (imminent && n.source == "event") {
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .size(designPx(6))
+                    .background(accent, androidx.compose.foundation.shape.CircleShape),
+            )
+            Spacer(Modifier.width(designPx(8)))
+        }
+        Text(
+            "→",
+            fontSize = designPx(15 * fontScale).toSp(),
+            color = timeColor,
+        )
+        Spacer(Modifier.width(designPx(8)))
+        // Lead text. event: "09:15" / "明天 09:00" / "进行中"; birthday:
+        // "还有 N 天" / "就是今天" / "刚刚过去" — no times, there are none.
+        val lead = when {
+            n.source == "birthday" -> when {
+                n.birthdayPast -> stringResource(R.string.nextup_just_passed)
+                n.birthdayDays == 0 -> stringResource(R.string.countdown_today)
+                else -> pluralStringResource(
+                    R.plurals.countdown_days, n.birthdayDays, n.birthdayDays,
+                )
+            }
+            n.ongoing -> stringResource(R.string.nextup_ongoing)
+            !n.tomorrow -> "%02d:%02d".format(n.startMinute / 60, n.startMinute % 60)
+            else -> stringResource(R.string.nextup_tomorrow) +
+                " %02d:%02d".format(n.startMinute / 60, n.startMinute % 60)
+        }
+        Text(
+            lead,
+            fontSize = designPx(15 * fontScale).toSp(),
+            fontWeight = FontWeight.SemiBold,
+            color = timeColor,
+        )
+        Spacer(Modifier.width(designPx(8)))
+        Text(
+            n.title,
+            fontSize = designPx(15 * fontScale).toSp(),
+            fontWeight = FontWeight.Medium,
+            color = titleColor,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
 }

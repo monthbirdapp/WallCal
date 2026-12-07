@@ -57,6 +57,12 @@ object SettingsWire {
         if (settings.hasStatusBarHeight()) put("status_bar_height", settings.statusBarHeight.str())
         if (settings.hasNavGap()) put("nav_gap", settings.navGap.str())
         if (settings.hasNavApplistSlot()) put("nav_applist_slot", settings.navApplistSlot.str())
+        if (settings.hasNavNextupSource()) {
+            put("nav_nextup_source", settings.navNextupSource.lowercase())
+        }
+        if (settings.hasNavNextupSource()) {
+            put("nav_nextup_source", settings.navNextupSource.lowercase())
+        }
         if (settings.hasCurrentUser()) put("current_user", settings.currentUser.trim())
         if (settings.hasHomeMode()) put("home_mode", settings.homeMode)
         if (settings.hasAgendaCollapsed()) put("agenda_collapsed", settings.agendaCollapsed.str())
@@ -191,6 +197,7 @@ object SettingsWire {
             )
             .setNavGap((get("nav_gap").toIntOrNull() ?: 20).coerceIn(8, 48))
             .setNavApplistSlot((get("nav_applist_slot").toIntOrNull() ?: 0).coerceIn(0, 3))
+            .setNavNextupSource(get("nav_nextup_source").trim().lowercase())
             .setCurrentUser(get("current_user"))
             .setHomeMode(get("home_mode").trim().ifEmpty { "month" })
             .setAgendaCollapsed(get("agenda_collapsed").toBoolean())

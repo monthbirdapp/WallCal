@@ -336,6 +336,15 @@ object SettingsCatalog {
         // Which movable cell (0-3, positions 2-5) AppList sits in
         // (NAVBAR_CONTENT §2.2: draggable, never deletable).
         Def("nav_applist_slot", INT, "0", attribution = Attribution.SCREEN, range = 0..3),
+        // NAVBAR_CONTENT §14.6 (v1.8): what the nextup control is bound to —
+        // the next timed schedule, the next birthday/anniversary, or which-
+        // ever is nearer. The source is the USER's choice (设计: 设计不替用户
+        // 决定绑哪种), reported back so a controller can render the same
+        // control state.
+        Def(
+            "nav_nextup_source", ENUM, "event", attribution = Attribution.SCREEN,
+            allowed = setOf("event", "birthday", "any"),
+        ),
         // Who is acting on this wall right now (a UserNode id, empty = none).
         // Not access control — the wall is a shared device and this picks the
         // default author and task completer — so any controller may set it,

@@ -724,6 +724,8 @@ private fun WallRoleScreen(
     val shellInfoTemp = shellWeather?.let { "${it.temperature}°" }
     val shellInfoGlyph = shellWeather?.glyph
     val navGap by vm.navGap.collectAsState()
+    // NAVBAR_CONTENT §14 (v1.8): the nextup control's state.
+    val nextUpState by vm.nextUp.collectAsState()
     val navApplistSlot by vm.navApplistSlot.collectAsState()
     var shellUserEdit by remember { mutableStateOf(false) }
     val shellUsers by vm.users.collectAsState()
@@ -1101,6 +1103,7 @@ private fun WallRoleScreen(
             onOpen = openEntry,
             onHome = { screen = "home" },
             navInfoDate = shellInfoDate,
+            nextUp = nextUpState,
             navInfoTemp = shellInfoTemp,
             navInfoGlyph = shellInfoGlyph,
             gap = navGap,

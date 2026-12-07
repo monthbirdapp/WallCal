@@ -10,6 +10,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import com.monthbird.app.hub.render.YearGridLayout
 import kotlin.math.min
 
 /**
@@ -100,62 +101,35 @@ class YearGridView(context: Context) : View(context) {
 
     // ---- geometry ------------------------------------------------------------
 
-    private val cols = 4
-    private val rows = 3
+    private val cols = YearGridLayout.COLS
+    private val rows = YearGridLayout.ROWS
 
-    private var geometry: Geometry? = null
+    private var geometry: YearGridLayout.Metrics? = null
 
     /**
      * Fixed card layout (反馈: 固定高度, 上下可滚动): a card is the month label
      * plus a six-row mini grid, so every month aligns no matter how many rows
      * it actually uses. Content height is fixed at 3 x cardH; a short viewport
      * scrolls (the weekday-free year has no header to clip under).
+     *
+     * All constants live in [YearGridLayout] (hub, jvmTest-locked); this view
+     * only resolves the screen-derived design scale and multiplies.
      */
-    private class Geometry(
-        val cellW: Float,
-        val cardH: Float,
-        val contentH: Float,
-        val labelH: Float,
-        /** Weekday-initial strip above the mini grid (反馈 2026-12-06 缺了周). */
-        val headerH: Float,
-        val headerText: Float,
-        val miniRowH: Float,
-        val dayText: Float,
-        val labelSize: Float,
-        val dotR: Float,
-        val designScale: Float,
-    )
-
-    private fun metrics(): Geometry {
+    private fun metrics(): YearGridLayout.Metrics {
         geometry?.let { if (it.cellW == width / cols.toFloat()) return it }
         val m = model
         val screenScale = resources.displayMetrics.widthPixels /
-            com.monthbird.app.hub.render.MonthGridLayout.DESIGN_WIDTH
-        val s = screenScale * (m?.uiScale ?: 1f)
-        val fs = m?.fontScale ?: 1f
-        val cellW = width / cols.toFloat()
-        val dayText = 16f * s * fs
-        // The row must hold the numeral AND its dot row without bleeding into
-        // the next numeral (found on device: 26 px pitch put December's dots
-        // on top of the next week's numbers). 反馈 2026-12-06: and the grid
-        // can afford taller — cards breathe.
-        val miniRowH = 36f * s * fs
-        val labelH = 40f * s * fs
-        val headerH = 20f * s * fs
-        val cardH = labelH + headerH + 6 * miniRowH + 8f * s
-        val contentH = rows * cardH
-        val g = Geometry(
-            cellW = cellW,
-            cardH = cardH,
-            contentH = contentH,
-            labelH = labelH,
-            headerH = headerH,
-            headerText = 12f * s * fs,
-            miniRowH = miniRowH,
-            dayText = dayText,
-            labelSize = 26f * s * fs,
-            dotR = 2.5f * s * fs,
-            designScale = s,
+            com.monthbird.app.hub.render.YearGridLayout.DESIGN_WIDTH
+        val g = com.monthbird.app.hub.render.YearGridLayout.measure(
+            widthPx = width,
+            heightPx = height,
+            uiScale = m?.uiScale ?: 1f,
+            fontScale = m?.fontScale ?: 1f,
+            designScale = screenScale,
+        ) ?: return com.monthbird.app.hub.render.YearGridLayout.Metrics(
+            cellW = 0f, cardH = 0f, contentH = 0f, labelH = 0f, headerH = 0f,
+            headerText = 0f, miniRowH = 0f, dayText = 0f, labelSize = 0f,
+            dotR = 0f, designScale = 0f,
         )
         geometry = g
         return g
@@ -283,7 +257,7 @@ class YearGridView(context: Context) : View(context) {
         canvas: Canvas,
         m: Model,
         card: MonthCard,
-        g: Geometry,
+        g: YearGridLayout.Metrics,
         left: Float,
         top: Float,
         locale: Locale,
@@ -293,7 +267,7 @@ class YearGridView(context: Context) : View(context) {
         textPaint.textSize = g.labelSize
         textPaint.typeface = Typeface.DEFAULT_BOLD
         textPaint.color = baseColor
-        val labelBase = top + g.labelH * 0.7f
+        val labelBase = top + g.labelBaselineFromCardTop()
         canvas.drawText(
             card.month.month.getDisplayName(TextStyle.FULL, locale),
             labelCx, labelBase, textPaint,
@@ -303,9 +277,9 @@ class YearGridView(context: Context) : View(context) {
         // the same narrow forms the month header uses.
         textPaint.textSize = g.headerText
         textPaint.color = mutedColor
-        val gridTop = top + g.labelH + g.headerH
-        val inset = g.dayText * 0.8f
-        val numColW = (g.cellW - inset * 2f) / 7f
+        val gridTop = top + g.gridTopFromCardTop()
+        val inset = g.gridInset()
+        val numColW = g.numColW()
         for (c in 0 until 7) {
             val dow = m.firstDayOfWeek.plus((c.toLong()))
             // CJK narrow forms are all "星" (星期一 → 星) — the strip must
@@ -317,7 +291,7 @@ class YearGridView(context: Context) : View(context) {
             canvas.drawText(
                 label,
                 left + inset + numColW * (c + 0.5f),
-                top + g.labelH + g.headerH * 0.8f,
+                top + g.headerBaselineFromCardTop(),
                 textPaint,
             )
         }
@@ -338,7 +312,7 @@ class YearGridView(context: Context) : View(context) {
                 // shares the numeral's exact centre — the disc is drawn around
                 // the same point the baseline centers on.
                 discPaint.color = accentColor
-                canvas.drawCircle(cx, cy, g.dayText * 0.75f, discPaint)
+                canvas.drawCircle(cx, cy, g.todayDiscR(), discPaint)
             }
             textPaint.typeface = if (isToday) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             textPaint.color = when {

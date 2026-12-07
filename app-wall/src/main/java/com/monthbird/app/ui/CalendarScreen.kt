@@ -153,10 +153,14 @@ fun CalendarScreen(
     Box(modifier) {
     // No bottom gutter: the grid and the agenda card run flush into the shell
     // bar (反馈 2026-12-06) — the bar's own top divider closes the page.
+    // SIDE_PANEL §2/§8.3 (2026-12-07 复核): the screen's right baseline is
+    // 1896 — the outer column keeps NO end padding of its own (the old 16dp
+    // here pushed the side panel to 1880 and the collapsed grid past 1896).
+    // The left inset is the design's 24.
     Column(
         Modifier.fillMaxSize().padding(
-            start = if (tight) Spacing.xs else Spacing.m,
-            end = if (tight) Spacing.xs else Spacing.m,
+            start = if (tight) Spacing.xs else designPx(24f),
+            end = 0.dp,
             top = if (tight) Spacing.xs else Spacing.m,
             bottom = 0.dp,
         )
@@ -170,9 +174,14 @@ fun CalendarScreen(
             Spacer(Modifier.height(Spacing.s))
         }
 
+        // CONTENT_TOP_BAR §1: on the two-pane month the strip lives INSIDE
+        // the calendar column — at the root it spanned the screen and slid
+        // under the side panel (设计抓出 2026-12-07).
         countdown?.let {
-            CountdownStrip(it)
-            Spacer(Modifier.height(Spacing.s))
+            if (!(twoPane && !forceBoard)) {
+                CountdownStrip(it, onTap = null)
+                Spacer(Modifier.height(Spacing.s))
+            }
         }
 
         // A table needs no subscription and no local event: it is content the
@@ -419,6 +428,22 @@ fun CalendarScreen(
             // collapse must not break it.
             Row(Modifier.weight(1f).padding(end = designPx(24f))) {
                 Column(Modifier.weight(1f)) {
+                    // 条带 A (CONTENT_TOP_BAR §2): width = calendar right −
+                    // 24; the strip itself taps through to that day and
+                    // expands the panel (§2.3). Future-only, ≤7 days, one
+                    // item — the caller already guarantees single-nearest.
+                    countdown?.takeIf { !it.past && it.days <= 7 }?.let { cd ->
+                        CountdownStrip(
+                            cd,
+                            today = cd.days == 0,
+                            onTap = {
+                                vm.select(cd.date)
+                                if (agendaCollapsed) vm.setAgendaCollapsed(false)
+                            },
+                            endInset = if (agendaCollapsed) 0.dp else designPx(24f),
+                        )
+                        Spacer(Modifier.height(Spacing.s))
+                    }
                     MonthSwitcherBar(
                         month = month,
                         selectedIsToday = selected == today,
@@ -545,7 +570,10 @@ fun CalendarScreen(
 
 @Composable
 internal fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
-    Row(Modifier.fillMaxWidth()) {
+    // 设计修正 2026-12-07 (行高条目 2): the weekday band is 40 design px of
+    // CHROME — a bare Row collapsed to the label's sp height and, with the
+    // other dp-sized chrome, squeezed the grid off its function-based rows.
+    Row(Modifier.fillMaxWidth().height(designPx(40f))) {
         for (i in 0 until 7) {
             val day = firstDay.plus(i.toLong())
             Text(
@@ -905,9 +933,25 @@ private fun NoteStrip(text: String, onDismiss: () -> Unit) {
     }
 }
 
-/** Nearest birthday/anniversary, kept to one line so it never crowds the grid. */
+@androidx.compose.runtime.Composable
+private fun androidx.compose.ui.unit.Dp.toSp(): androidx.compose.ui.unit.TextUnit =
+    with(androidx.compose.ui.platform.LocalDensity.current) { this@toSp.toSp() }
+
+/**
+ * 条带 A (CONTENT_TOP_BAR §2, 一期冻结): the nearest future day worth
+ * announcing, one line, 48 design px tall. Width follows the CALENDAR area
+ * ([endInset] = 边栏左沿 − 24 expanded, 0 collapsed — the column itself ends
+ * at 1896). Future events within 7 days only, single item, no close button;
+ * a tap selects that day and expands the panel.
+ */
 @Composable
-private fun CountdownStrip(countdown: LocalEvents.Countdown) {
+private fun CountdownStrip(
+    countdown: LocalEvents.Countdown,
+    today: Boolean = false,
+    onTap: (() -> Unit)? = null,
+    endInset: androidx.compose.ui.unit.Dp = 0.dp,
+) {
+    val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
     val relative = when {
         countdown.days == 0 -> stringResource(R.string.countdown_today)
         countdown.past -> pluralStringResource(
@@ -918,32 +962,41 @@ private fun CountdownStrip(countdown: LocalEvents.Countdown) {
         )
     }
     Surface(
-        shape = RoundedCornerShape(Spacing.controlSmallRadius),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(designPx(12f)),
+        // §2.2: primary @10%, @16% when it lands today.
+        color = MaterialTheme.colorScheme.primary.copy(alpha = if (today) 0.16f else 0.10f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = endInset)
+            .let { m -> if (onTap != null) m.clickable(onClick = onTap) else m },
     ) {
         Row(
-            Modifier.heightIn(min = 40.dp).padding(horizontal = Spacing.m),
+            Modifier.heightIn(min = designPx(48f))
+                .padding(horizontal = designPx(16f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 stringResource(R.string.countdown_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontSize = designPx(13f * fontScale).toSp(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(Spacing.s))
             Text(
                 countdown.title,
-                style = MaterialTheme.typography.bodyMedium,
+                fontSize = designPx(17f * fontScale).toSp(),
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            // §2.2: the countdown wears the primary — it is the actionable
+            // half of the strip.
             Text(
                 relative,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                fontSize = designPx(15f * fontScale).toSp(),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }
@@ -1062,8 +1115,10 @@ private fun DayList(
                         .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
                         .withLocale(locale)
                 ),
-                fontSize = maxOf(24 * com.monthbird.app.ui.theme.uiScreenWidthDp() / 1920, 18).sp,
-                fontWeight = FontWeight.Bold,
+                // 设计修正 2026-12-07: 正体 30/600 (was a width-scaled Bold
+                // that read italic on the bench panel).
+                fontSize = designPx(30f * com.monthbird.app.ui.theme.LocalFontScale.current).toSp(),
+                fontWeight = FontWeight.SemiBold,
                 // SIDE_PANEL §3.1: primary is the TODAY colour (the month
                 // grid paints today's disc with it) — a selected future day
                 // in orange would read as "this is today". Only the day that

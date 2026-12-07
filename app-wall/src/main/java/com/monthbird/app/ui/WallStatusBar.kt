@@ -66,6 +66,7 @@ import com.monthbird.app.ui.theme.LocalFontScale
 import com.monthbird.app.ui.theme.Spacing
 import com.monthbird.app.ui.theme.Touch
 import com.monthbird.app.ui.theme.designPx
+import com.monthbird.app.ui.theme.LocalMotion
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -361,33 +362,45 @@ private fun DynamicIsland(
                 RoundedCornerShape(percent = 50),
             ),
     ) {
-        Row(
-            Modifier.padding(
-                horizontal = if (message != null) 20.dp else 14.dp,
-                vertical = if (message != null) 10.dp else 4.dp,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-        ) {
-            if (message != null) {
-                Text(
-                    message,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            } else {
-                Text(
-                    time,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (!compact) {
-                    temp?.let {
-                        Text(
-                            "%d°".format(it),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
-                        )
+        // BARS_SPEC §1 (设计回执 2026-12-07): the message REPLACES the
+        // time+weather content with a 120ms crossfade — SPEED tier swaps
+        // instantly (transitionsEnabled=false). Not a push-aside: weather is
+        // low-frequency, the island is an event.
+        val motion = LocalMotion.current
+        androidx.compose.animation.Crossfade(
+            targetState = message,
+            animationSpec = if (motion.transitionsEnabled)
+                androidx.compose.animation.core.tween(120) else androidx.compose.animation.core.snap(),
+            label = "island-content",
+        ) { msg ->
+            Row(
+                Modifier.padding(
+                    horizontal = if (msg != null) 20.dp else 14.dp,
+                    vertical = if (msg != null) 10.dp else 4.dp,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            ) {
+                if (msg != null) {
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                } else {
+                    Text(
+                        time,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (!compact) {
+                        temp?.let {
+                            Text(
+                                "%d°".format(it),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.75f),
+                            )
+                        }
                     }
                 }
             }
@@ -453,156 +466,7 @@ private fun ClockBlock(
     }
 }
 
-/**
- * Month / week / timeline / table, behind one control.
- *
- * Four flat labels took the whole width of a 533 dp panel, which is why the
- * clock had to move to its own row. A single label plus a chevron shows the
- * current mode at a glance and puts the other three one tap away.
- *
- * The menu itself is *not* drawn here. It is a [ModeMenu] rendered by the
- * screen over the calendar, because a menu inside this Row is clipped to the
- * bar's height and a Material `DropdownMenu` costs a second window — measured
- * at 29.95% janky frames on the LX04, the same popup penalty the detail sheet
- * had. This function owns the trigger and the state lives with the caller.
- */
-@Composable
-private fun ModeDropdown(
-    vm: MonthbirdViewModel,
-    viewMode: ViewMode,
-    open: Boolean,
-    onToggle: () -> Unit,
-    onAnchor: (androidx.compose.ui.geometry.Offset) -> Unit,
-) {
-    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    val label = when (viewMode) {
-        ViewMode.MONTH -> R.string.view_month
-        ViewMode.WEEK -> R.string.view_week
-        ViewMode.TIMELINE -> R.string.view_timeline
-        ViewMode.TABLE -> R.string.view_table
-        ViewMode.YEAR -> R.string.view_year
-        else -> R.string.view_checklist
-    }
-    Row(
-        Modifier
-            .heightIn(min = Touch.minTarget)
-            .clip(RoundedCornerShape(Spacing.tagRadius))
-            .onGloballyPositioned { origin = it.positionInRoot() }
-            .clickable {
-                // Press-to-menu, measured like every other interaction so the
-                // budget in PERF_TABLE covers the control and not just the mode
-                // switch it replaces.
-                com.monthbird.app.perf.PerfBaseline.interactionStart("mode-menu")
-                onAnchor(origin)
-                onToggle()
-            }
-            .padding(horizontal = Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(label),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-        )
-        Icon(
-            Icons.Filled.ArrowDropDown,
-            contentDescription = stringResource(R.string.view_mode_cd),
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-        )
-    }
-}
-
-/**
- * The mode menu, drawn in the screen's own window under the trigger.
- *
- * A plain scrim + card instead of a Material popup: see [ModeDropdown]. The
- * scrim is what makes "tap anywhere else to dismiss" work without a second
- * window, and it dims nothing — a wall in a kitchen should not blink darker
- * because someone opened a four-item menu.
- */
-@Composable
-fun ModeMenu(
-    vm: MonthbirdViewModel,
-    viewMode: ViewMode,
-    anchor: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Zero,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                )
-        )
-        androidx.compose.material3.Surface(
-            shape = RoundedCornerShape(Spacing.controlSmallRadius),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 6.dp,
-            modifier = Modifier
-                // Under the mode trigger, which sits at the start of the bar's
-                // control cluster. 44 dp is the short-panel bar height; the card
-                // hangs below it and has the whole calendar to open into.
-                // Anchored to the trigger's own position in the window, not a
-                // dp guess: the bar's control cluster sits at a different x on
-                // a 1920-wide panel than on a 800-wide one.
-                .padding(
-                    start = with(LocalDensity.current) {
-                        anchor.x.coerceAtLeast(0f).toDp()
-                    },
-                    top = with(LocalDensity.current) {
-                        (anchor.y + 40f).coerceAtLeast(0f).toDp()
-                    },
-                )
-                // A fixed width, not widthIn(min): the rows below use
-                // fillMaxWidth, and inside a Box that made the card take the
-                // whole panel width. Menu items are short labels.
-                .width(180.dp),
-        ) {
-            Column(Modifier.padding(vertical = Spacing.xs)) {
-                LaunchedEffect(Unit) {
-                    com.monthbird.app.perf.PerfBaseline.interactionEndOnNextFrame("mode-menu")
-                }
-                listOf(
-                    ViewMode.MONTH to R.string.view_month,
-                    ViewMode.WEEK to R.string.view_week,
-                    ViewMode.TIMELINE to R.string.view_timeline,
-                    ViewMode.YEAR to R.string.view_year,
-                    ViewMode.TABLE to R.string.view_table,
-                    ViewMode.CHECKLIST to R.string.view_checklist,
-                ).forEach { (mode, res) ->
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 40.dp)
-                            .clickable {
-                                onDismiss()
-                                if (mode != viewMode) vm.setViewMode(mode)
-                            }
-                            .padding(horizontal = Spacing.m),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            stringResource(res),
-                            fontWeight = if (mode == viewMode) FontWeight.SemiBold
-                            else FontWeight.Normal,
-                            color = if (mode == viewMode) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A paging chevron: 32 dp box on a short panel, 48 dp otherwise. */
+/** Paging arrows for the pages that still page from the bar (week etc.). */
 @Composable
 private fun NavArrow(
     onClick: () -> Unit,

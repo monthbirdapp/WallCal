@@ -485,12 +485,6 @@ private fun WallRoleScreen(
     val keepScreenOn by vm.keepScreenOn.collectAsState()
     val brightness by vm.brightness.collectAsState()
     val viewMode by vm.viewMode.collectAsState()
-    // Owned here, drawn over the calendar: see ModeMenu for why the menu is not
-    // a Material DropdownMenu.
-    var modeMenuOpen by remember { mutableStateOf(false) }
-    // Where the mode trigger sits, so the menu opens under the control that
-    // opened it rather than at a fixed dp guess.
-    var modeMenuAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val context = LocalContext.current
 
     LaunchedEffect(keepScreenOn) {

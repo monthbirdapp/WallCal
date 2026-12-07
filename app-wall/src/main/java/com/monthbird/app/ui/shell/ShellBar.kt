@@ -93,14 +93,11 @@ private fun badgeRes(homeMode: String, dark: Boolean): Int =
 
 @Composable
 private fun physicalMinHeightDp(): Float {
-    val densityDpi = androidx.compose.ui.platform.LocalContext.current
-        .resources.displayMetrics.densityDpi
-    // max(48dp, 7mm at this density). 7mm is 7/25.4 inch, which is 44.1dp at
-    // the reference 160dpi and scales with the density multiplier from there —
-    // on the 240dpi reference panel the floor is 66dp, on a 160dpi one 48dp.
-    // (SHELL_NAV §1.1; the dp value is what the bar height setting must clear.)
-    val mm7InDp = 7f / 25.4f * 160f
-    return maxOf(48f, mm7InDp * densityDpi / 160f)
+    // dp is a PHYSICAL unit: 1dp = 1/160 inch, so 7mm is 44.09dp at every
+    // density — the old `mm7InDp * densityDpi / 160f` converted twice and
+    // inflated the floor to 66dp on the 240dpi panel (设计抓出, 2026-12-07).
+    // 48dp itself is 7.62mm, already above the 7mm floor: constant 48.
+    return 48f
 }
 
 @Composable
@@ -190,7 +187,10 @@ fun ShellBar(
                 // 2026-12-06), so the household can see what Home opens.
                 Column(
                     Modifier
-                        .widthIn(min = 64.dp)
+                        // BARS_SPEC §2 (设计回执 2026-12-07): the 76x62 active
+                        // capsule overflows the 64 press box on purpose — the
+                        // SLOT must reserve 76 or the capsule hits neighbours.
+                        .widthIn(min = designPx(76))
                         .fillMaxHeight()
                         .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

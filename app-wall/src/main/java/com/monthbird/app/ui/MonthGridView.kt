@@ -136,13 +136,31 @@ class MonthGridView(context: Context) : View(context), RegionSource {
      * firmware — consumes the same numbers. This class keeps only what needs a
      * `Canvas`.
      *
-     * Fixed-height scheme (设计 2026-12-06): the layout canvas is always the
-     * design grid height (784 px x screen scale) x uiScale, never the room
-     * actually left under the weekday header — a month keeps the design's
-     * 156.8 / 130.7 px rows instead of being squeezed by the chrome. Whatever
-     * does not fit scrolls (see [maxScroll]); the design scale comes from the
-     * *screen* width so a two-pane column cannot shrink the glyphs.
+     * Row scheme (设计修正 2026-12-07): rows fill the room actually left
+     * under the weekday header (cellH = height/rows), with a ~120 design-px
+     * per-row floor below which the canvas scrolls instead ([maxScroll]).
+     * The design scale comes from the *screen* width so a two-pane column
+     * cannot shrink the glyphs.
      */
+    private data class Dm(val widthPx: Int, val heightPx: Int, val density: Float)
+
+    /** Physical display size; see realDisplayMetrics in this file. */
+    private fun realDisplayMetrics(res: android.content.res.Resources): Dm {
+        val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE)
+            as android.view.WindowManager
+        return if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val b = wm.currentWindowMetrics.bounds
+            Dm(b.width(), b.height(), res.displayMetrics.density)
+        } else {
+            @Suppress("DEPRECATION")
+            val d = wm.defaultDisplay
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            d.getRealMetrics(m)
+            Dm(m.widthPixels, m.heightPixels, m.density)
+        }
+    }
+
     private fun metrics(): com.monthbird.app.hub.render.MonthGridLayout.Metrics? {
         val m = model ?: return null
         return metricsFor(m)
@@ -151,17 +169,22 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private fun metricsFor(m: Model): com.monthbird.app.hub.render.MonthGridLayout.Metrics? {
         val density = resources.displayMetrics.density
         // DESIGN_BASELINE §4: the scale is a *screen* quantity — a pane must
-        // not shrink the picture because its own box is shorter.
-        val dm = resources.displayMetrics
+        // not shrink the picture because its own box is shorter. Real glass
+        // metrics: displayMetrics still carves out hidden system-bar insets
+        // (1056 of 1080 on the bench), which shrinks every design value ~5%
+        // (see realDisplayMetrics, 2026-12-07).
+        val dm = realDisplayMetrics(resources)
         val screenScale = com.monthbird.app.hub.render.DesignBaseline
-            .designScale(dm.widthPixels, dm.heightPixels)
-        // 行高 scheme (反馈 2026-12-06): rows are NEVER smaller than the
-        // 4-slot scheme — 3 chips plus a "… +N" slot, i.e. chipTop + 4 chip
-        // pitches ≈ design 180 px (156.8 was the 3-chip row; the overflow
-        // slot owns a full pitch of its own). Beyond the minimum rows fill
-        // the viewport: portrait gets taller rows, short landscape scrolls.
+            .designScale(dm.widthPx, dm.heightPx)
+        // 行高 scheme (设计修正 2026-12-07, supersedes 反馈 2026-12-06): rows
+        // FILL the viewport — cellH = height/usedRows, a 5-row month must show
+        // all five rows, never park the last week below the fold. The old 180
+        // design-px floor did exactly that on the bench: the canvas grew to
+        // 900px and row 5 scrolled under the nav bar. Only a truly short
+        // panel (rows would drop under ~120 design px, where the number zone
+        // + one chip stop fitting) keeps the scroll fallback.
         val screenUi = screenScale * m.uiScale
-        val minRowH = 180f * screenUi
+        val minRowH = 120f * screenUi
         val sizedRows = maxOf(
             (m.leadingBlanks + m.month.lengthOfMonth() + 6) / 7,
             com.monthbird.app.hub.render.MonthGridLayout.MIN_SIZED_ROWS,
@@ -495,9 +518,9 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         // through it.
         // DESIGN_BASELINE §4: the scale is a *screen* quantity — a pane must
         // not shrink the picture because its own box is shorter.
-        val dm = resources.displayMetrics
+        val dm = realDisplayMetrics(resources)
         val screenScale = com.monthbird.app.hub.render.DesignBaseline
-            .designScale(dm.widthPixels, dm.heightPixels)
+            .designScale(dm.widthPx, dm.heightPx)
         val designScale = screenScale * m.uiScale
         val prevMonthDays = m.month.minusMonths(1).lengthOfMonth()
         if (facsimile) {

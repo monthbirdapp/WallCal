@@ -30,15 +30,18 @@ val LocalUiScale = staticCompositionLocalOf { 1.0f }
 /** Window width in *post-scale* dp — what layouts actually get to use. */
 @Composable
 fun uiScreenWidthDp(): Int {
-    val config = LocalConfiguration.current
-    return (config.screenWidthDp / LocalUiScale.current).roundToInt()
+    // Real glass size, not Configuration/displayMetrics dp: both carve out
+    // (hidden) system-bar insets and shrank the canvas ~5% on the bench (see
+    // realDisplayMetrics, 2026-12-07).
+    val r = realDisplayMetrics()
+    return ((r.widthPx / r.density) / LocalUiScale.current).roundToInt()
 }
 
 /** Window height in *post-scale* dp. */
 @Composable
 fun uiScreenHeightDp(): Int {
-    val config = LocalConfiguration.current
-    return (config.screenHeightDp / LocalUiScale.current).roundToInt()
+    val r = realDisplayMetrics()
+    return ((r.heightPx / r.density) / LocalUiScale.current).roundToInt()
 }
 
 /** Scales every M3 text style — one knob drives all Compose typography. */

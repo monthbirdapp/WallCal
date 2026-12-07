@@ -574,19 +574,53 @@ fun gridPaletteOf(p: PaletteSpec): GridPalette = GridPalette(
  * Design-px → dp (DESIGN_BASELINE §1/§4, 决策 2026-12-07: 不依赖设备 dpi).
  *
  * The 1920x1080 canvas is the only coordinate system; this converts a design
- * value into dp by the SCREEN's dp-space scale `min(w/1920, h/1080)`. On a
- * density-1.0 kiosk board 1 design px renders as 1 px (n designPx == n dp);
- * on a denser panel the dp-space shrink cancels the density, so the same
- * proportion holds. No call site may hard-multiply design values by density.
+ * value into dp by the SCREEN's scale `min(w/1920, h/1080)`. On a density-1.0
+ * kiosk board 1 design px renders as 1 px (n designPx == n dp); on a denser
+ * panel the shrink cancels the density, so the same proportion holds. No call
+ * site may hard-multiply design values by density.
+ *
+ * The scale anchors on the PHYSICAL display (real pixels), not
+ * `LocalConfiguration` dp: Configuration.screenHeightDp excludes system bars
+ * even when the shell draws edge-to-edge, so on API<35 a bench panel reported
+ * e.g. 720−42dp and every design value silently rendered ~6% small — the
+ * side panel landed at x1474 instead of 1448 and nothing else added up
+ * (found by pixel measurement 2026-12-07).
  */
 @Composable
 fun designPx(n: Float): Dp {
-    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val (wPx, hPx, density) = realDisplayMetrics()
     val scale = minOf(
-        cfg.screenWidthDp / 1920f,
-        cfg.screenHeightDp / 1080f,
+        wPx / density / 1920f,
+        hPx / density / 1080f,
     )
     return (n * scale).dp
+}
+
+/**
+ * PHYSICAL display size + density. resources.displayMetrics still carves out
+ * hidden system-bar inset frames (a bench panel reported height 1056 of 1080
+ * with the nav bar invisible), which shrinks the whole canvas ~5%; the
+ * B-route contract is against the glass.
+ */
+data class RealDisplay(val widthPx: Int, val heightPx: Int, val density: Float)
+
+@Composable
+fun realDisplayMetrics(): RealDisplay {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    return if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE)
+            as android.view.WindowManager
+        val m = wm.currentWindowMetrics.bounds
+        RealDisplay(m.width(), m.height(), ctx.resources.displayMetrics.density)
+    } else {
+        @Suppress("DEPRECATION")
+        val d = (ctx.getSystemService(android.content.Context.WINDOW_SERVICE)
+            as android.view.WindowManager).defaultDisplay
+        val m = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        d.getRealMetrics(m)
+        RealDisplay(m.widthPixels, m.heightPixels, m.density)
+    }
 }
 
 /** Integer overload for the common literal call sites. */

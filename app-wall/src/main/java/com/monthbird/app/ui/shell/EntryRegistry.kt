@@ -234,6 +234,7 @@ object EntryRegistry {
         id == "page.month" -> drawable.entry_month
         id == "page.week" -> drawable.entry_week_list
         id == "page.timeline" -> drawable.entry_week_timeline
+        id == "page.year" -> drawable.entry_year
         id == "page.checklist" || id.startsWith("page.checklist:") -> drawable.entry_tasks
         id == "page.table" || id.startsWith("page.table:") -> drawable.entry_table
         id == "page.weather" -> drawable.entry_weather

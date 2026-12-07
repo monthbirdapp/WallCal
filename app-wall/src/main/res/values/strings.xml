@@ -484,6 +484,7 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="home_empty_action">Add a calendar</string>
     <string name="note_dismiss_cd">Dismiss note</string>
     <string name="events_count">%1$d events</string>
+    <string name="agenda_all_day">All day</string>
     <string name="ss_no_photos">No photos yet — add some in Settings to use the screensaver.</string>
     <string name="connect_by_ip">Connect by IP instead</string>
     <string name="add">Add</string>

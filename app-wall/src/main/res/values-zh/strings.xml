@@ -476,6 +476,7 @@ NanoHTTPD - BSD 3-Clause
     <string name="home_empty_action">添加日历</string>
     <string name="note_dismiss_cd">关闭留言</string>
     <string name="events_count">%1$d 项</string>
+    <string name="agenda_all_day">全天</string>
     <string name="ss_no_photos">屏保还没有照片——在设置里添加照片后即可使用。</string>
     <string name="connect_by_ip">改用 IP 连接</string>
     <string name="add">添加</string>

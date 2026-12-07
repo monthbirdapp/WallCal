@@ -49,6 +49,16 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         val time: String = "",
         val title: String = "",
         val sub: String = "",
+        // SIDE_PANEL §4 (v1.0): rows arrive PRE-GROUPED by start time. The
+        // group's first row carries the time label; every row carries its
+        // span of the group's vertical line so the stroke reads as one
+        // continuous rail through the group.
+        /** Only the group head draws the time text. */
+        val showTime: Boolean = true,
+        /** This row STARTS a group (line begins mid-row, gap above). */
+        val lineTop: Boolean = true,
+        /** This row ENDS a group (line stops mid-row, not at the border). */
+        val lineBottom: Boolean = true,
     )
 
     data class Model(
@@ -234,9 +244,9 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         // 时间轨几何 (§8): time column, colour rail, two-line text block.
         val timePaint = textPaint
         val timeCol = textSize * 3.4f
-        val railX = left + timeCol + 4f * density
-        val railW = 4f * density
-        val textX = railX + railW + 8f * density
+        // §4: time column, then the group line (3px) 12px to its right.
+        val railX = left + timeCol + 12f * density
+        val textX = railX + 3f * density + 8f * density
         val subSize = textSize * 0.85f
 
         // An empty day is a normal state, not a failed render — but a blank band
@@ -268,16 +278,6 @@ class AgendaListView(context: Context) : View(context), RegionSource {
             val feed =
                 if (dotColors.isEmpty()) accentColor
                 else dotColors[row.feedIndex.mod(dotColors.size)]
-            // The colour rail: one rounded bar per row, the mock's thick
-            // stroke in the entry's feed colour.
-            dotPaint.color = feed
-            val railH = rowH * 0.6f
-            canvas.drawRoundRect(
-                railX, rowTop + (rowH - railH) / 2f,
-                railX + railW, rowTop + (rowH + railH) / 2f,
-                railW / 2f, railW / 2f,
-                dotPaint,
-            )
             var textRight = right
             if (row.reminder) {
                 // A small accent ring is the classic-View stand-in for the bell:
@@ -289,12 +289,29 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                 textRight = right - ringR * 3f
             }
             if (row.title.isNotEmpty()) {
-                // Time column in the feed colour; two-line block to its right.
-                timePaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
-                timePaint.color = feed
-                val timeBaseline = rowTop + rowH / 2f -
-                    (timePaint.descent() + timePaint.ascent()) / 2f
-                canvas.drawText(row.time, left, timeBaseline, timePaint)
+                // §4: the time label is a group COORDINATE, muted, drawn once
+                // per group — nine identical "18:00"s made the eye compare
+                // rows instead of reading them. The feed colour moved to the
+                // line, where grouping is visible.
+                if (row.showTime) {
+                    timePaint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    timePaint.color = mutedColor
+                    val timeBaseline = rowTop + rowH / 2f -
+                        (timePaint.descent() + timePaint.ascent()) / 2f
+                    canvas.drawText(row.time, left, timeBaseline, timePaint)
+                }
+                // The group's vertical line: 3px, rounded, feed colour of the
+                // group head, drawn as one segment spanning this row's part
+                // of the group — mid-row ends leave the §4 group gap.
+                dotPaint.color = feed
+                val lineL = railX
+                val lineR = railX + 3f * density
+                val lineT = rowTop + if (row.lineTop) rowH * 0.2f else 0f
+                val lineB = rowTop + if (row.lineBottom) rowH * 0.8f else rowH
+                canvas.drawRoundRect(
+                    lineL, lineT, lineR, lineB,
+                    1.5f * density, 1.5f * density, dotPaint,
+                )
                 val titleBaseline = rowTop + textSize * 1.25f
                 textPaint.typeface = if (facsimile) serifRegular else android.graphics.Typeface.DEFAULT
                 textPaint.color = baseColor

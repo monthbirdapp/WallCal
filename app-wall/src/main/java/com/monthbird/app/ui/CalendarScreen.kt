@@ -1102,23 +1102,53 @@ private fun DayList(
                 )
                 val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
                 val uiScale = com.monthbird.app.ui.theme.LocalUiScale.current
-                val rows = remember(occurrences, prefs) {
-                    occurrences.take(MAX_AGENDA_ROWS).map { occ ->
-                        // 时间轨行 (MONTH_VIEW_DESIGN §8): time / title / 成员
-                        // 各占其位；时间从 label 拆出，成员与进度做第二行。
+                val allDay = stringResource(R.string.agenda_all_day)
+                val rows = remember(occurrences, prefs, allDay) {
+                    // SIDE_PANEL §4 (v1.0): sort by start time, merge equal
+                    // starts into one group — the time label draws once per
+                    // group and a feed-coloured line runs through it. All-day
+                    // entries sort first as their own group ("全天").
+                    data class Keyed(
+                        val sortKey: Long, val time: String,
+                        val occ: Occurrence, val timeText: String,
+                        val title: String, val sub: String,
+                    )
+                    val keyed = occurrences.map { occ ->
+                        val remind = occ.taskRemindMinute
+                        val sortKey = when {
+                            occ.allDay && remind == null -> Long.MIN_VALUE / 2
+                            remind != null -> remind.toLong() + 1
+                            else -> occ.startInstant?.toEpochMilli() ?: Long.MAX_VALUE / 2
+                        }
                         val time = OccurrenceText.time(occ, prefs)
-                        val sub = listOf(occ.taskProgress, occ.taskAssigneeName)
-                            .filter { it.isNotEmpty() }
-                            .joinToString(" · ")
+                        Keyed(
+                            sortKey,
+                            if (occ.allDay && remind == null) allDay else time,
+                            occ, time,
+                            occ.title,
+                            listOf(occ.taskProgress, occ.taskAssigneeName)
+                                .filter { it.isNotEmpty() }.joinToString(" · "),
+                        )
+                    }.sortedBy { it.sortKey }
+                    val capped = keyed.take(MAX_AGENDA_ROWS)
+                    capped.mapIndexed { i, k ->
+                        val head = i == 0 || capped[i - 1].sortKey != k.sortKey ||
+                            capped[i - 1].timeText != k.timeText
+                        val tail = i == capped.size - 1 ||
+                            capped[i + 1].sortKey != k.sortKey ||
+                            capped[i + 1].timeText != k.timeText
                         AgendaListView.Row(
-                            label = OccurrenceText.label(occ, prefs, remindMark),
-                            feedIndex = occ.feedIndex,
-                            reminder = occ.reminderMinutes.isNotEmpty(),
-                            task = occ.isTask,
-                            occurrence = occ,
-                            time = time,
-                            title = occ.title,
-                            sub = sub,
+                            label = OccurrenceText.label(k.occ, prefs, remindMark),
+                            feedIndex = k.occ.feedIndex,
+                            reminder = k.occ.reminderMinutes.isNotEmpty(),
+                            task = k.occ.isTask,
+                            occurrence = k.occ,
+                            time = k.time,
+                            title = k.title,
+                            sub = k.sub,
+                            showTime = head,
+                            lineTop = head,
+                            lineBottom = tail,
                         )
                     }
                 }

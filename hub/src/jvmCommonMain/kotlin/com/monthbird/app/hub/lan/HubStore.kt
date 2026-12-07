@@ -13,6 +13,13 @@ import kotlinx.coroutines.flow.Flow
 /** Wall display view mode; every value here is also settable over the LAN protocol. */
 enum class ViewMode {
     MONTH, WEEK, TIMELINE,
+
+    /**
+     * DAY_VIEW_DESIGN v1.0 (2026-12-07): one day, one timeline, full width.
+     * A projection like MONTH/WEEK — not a separate content type — so it
+     * rides `view_mode` through the same protocol path.
+     */
+    DAY,
     /**
      * A stored table instead of the calendar.
      *

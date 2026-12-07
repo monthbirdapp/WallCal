@@ -163,6 +163,7 @@ object WireMap {
         ViewMode.TABLE -> HubApi.ViewMode.VIEW_MODE_TABLE
         ViewMode.CHECKLIST -> HubApi.ViewMode.VIEW_MODE_CHECKLIST
         ViewMode.YEAR -> HubApi.ViewMode.VIEW_MODE_YEAR
+        ViewMode.DAY -> HubApi.ViewMode.VIEW_MODE_DAY
     }
 
     fun viewMode(mode: HubApi.ViewMode): ViewMode = when (mode) {

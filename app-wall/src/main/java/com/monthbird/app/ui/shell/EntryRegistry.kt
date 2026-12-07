@@ -54,6 +54,7 @@ object EntryRegistry {
         monthTitle: String,
         weekTitle: String,
         timelineTitle: String,
+        dayTitle: String,
         yearTitle: String,
         checklistTitle: String,
         tableTitle: String,
@@ -95,6 +96,14 @@ object EntryRegistry {
         // 合并 —— list/timeline 是同一页的两种读法, 页内切换). Legacy pins
         // carrying page.timeline still resolve: the alias below keeps the
         // def alive but out of the app list — it routes to the merged page.
+        add(
+            ResolvedEntry(
+                Entry("page.day", EntryKind.PAGE, EntryTier.ADVANCED, feature = "day_view"),
+                title = dayTitle,
+                icon = WallIcons.Calendar,
+                target = "mode:day",
+            )
+        )
         add(
             ResolvedEntry(
                 Entry("page.year", EntryKind.PAGE, EntryTier.ADVANCED, feature = "year_view"),
@@ -231,6 +240,7 @@ object EntryRegistry {
     private fun clayResFor(id: String): Int? = when {
         id == "page.month" -> drawable.entry_month
         id == "page.week" -> drawable.entry_week_list
+        id == "page.day" -> drawable.entry_day
         // entry_week_timeline is RETIRED (DESIGN_REQUESTS #11 答复 2026-12-07:
         // 设计确认退役不交付 webp —— 同一语义两个 id; timeline→week 合并后其语义
         // 正好落在 entry_week 上, 下批 delivery 快照不再产出该 key)。

@@ -490,6 +490,9 @@ enum ViewMode {
    * the year, not the month.
    */
   VIEW_MODE_YEAR = 6;
+
+  // DAY_VIEW_DESIGN v1.0: one day on one full-width timeline (2026-12-07).
+  VIEW_MODE_DAY = 7;
 }
 
 enum ScreensaverMode {

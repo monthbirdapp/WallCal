@@ -2402,6 +2402,17 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** DAY_VIEW_DESIGN §5: the page flip is ±1 day on the selection. */
+    fun prevDay() {
+        PerfTrace.start("month-switch")
+        _selectedDay.value = selectedDay.value.minusDays(1)
+    }
+
+    fun nextDay() {
+        PerfTrace.start("month-switch")
+        _selectedDay.value = selectedDay.value.plusDays(1)
+    }
+
     /** Week-mode navigation: slide the whole 7-day window. */
     fun prevWeek() {
         PerfTrace.start("month-switch")

@@ -370,6 +370,55 @@ fun CalendarScreen(
                     )
                 }
             }
+        } else if (viewMode == ViewMode.DAY) {
+            // DAY_VIEW_DESIGN v1.0 (2026-12-07): one day, one timeline. 条带 A
+            // + 条带 B like the week page; the right panel is PERMANENT (§2.1
+            // — a layout constraint, not a toggle, so no collapse hook here).
+            val todayD = LocalDate.now(prefs.zone)
+            val perfTierD = if (LocalMotion.current.transitionsEnabled) 0 else 2
+            Column(Modifier.weight(1f)) {
+                countdown?.takeIf { !it.past && it.days <= 7 }?.let { cd ->
+                    CountdownStrip(
+                        cd,
+                        today = cd.days == 0,
+                        onTap = {
+                            vm.select(cd.date)
+                        },
+                        endInset = designPx(24f),
+                    )
+                    Spacer(Modifier.height(Spacing.s))
+                }
+                DaySwitcherBar(
+                    date = selected,
+                    selectedIsToday = selected == todayD,
+                    onPrev = vm::prevDay,
+                    onNext = vm::nextDay,
+                    onToday = vm::goToday,
+                )
+                Row(Modifier.weight(1f).padding(end = designPx(24f))) {
+                    DayTimelinePage(
+                        date = selected,
+                        occurrences = occurrences,
+                        today = todayD,
+                        onOpenEvent = onOpenDetail,
+                        onSwipe = { dir -> if (dir > 0) vm.nextDay() else vm.prevDay() },
+                        perfTier = perfTierD,
+                        prefs = prefs,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    Spacer(Modifier.width(designPx(24f)))
+                    // 448 design px, co-linear with the month/week panel edge.
+                    DayPanel(
+                        date = selected,
+                        occurrences = occurrences,
+                        today = todayD,
+                        onOpenEvent = onOpenDetail,
+                        onPickDay = vm::select,
+                        prefs = prefs,
+                        modifier = Modifier.width(designPx(448f)).fillMaxHeight(),
+                    )
+                }
+            }
         } else if (viewMode == ViewMode.YEAR) {
             // 年视图 (反馈 2026-12-06): the switcher bar like the month's, the
             // year in place of the month name, no right sidebar. Twelve mini

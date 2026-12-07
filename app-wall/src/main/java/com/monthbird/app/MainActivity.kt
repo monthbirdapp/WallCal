@@ -743,6 +743,7 @@ private fun WallRoleScreen(
         com.monthbird.app.ui.shell.EntryRegistry.build(
             monthTitle = context.getString(R.string.entry_month),
             weekTitle = context.getString(R.string.entry_week),
+            dayTitle = context.getString(R.string.entry_day),
             timelineTitle = context.getString(R.string.entry_timeline),
             yearTitle = context.getString(R.string.entry_year),
             checklistTitle = context.getString(R.string.entry_checklist),
@@ -862,7 +863,7 @@ private fun WallRoleScreen(
                 // 2026-12-06); they share the event set with Home, so the
                 // month you page to stays paged when you go back.
                 target == "mode:month" || target == "mode:week" || target == "mode:timeline" ||
-                    target == "mode:year" -> {
+                    target == "mode:year" || target == "mode:day" -> {
                     vm.setViewMode(
                         com.monthbird.app.hub.lan.ViewMode.valueOf(
                             target.removePrefix("mode:").uppercase(),

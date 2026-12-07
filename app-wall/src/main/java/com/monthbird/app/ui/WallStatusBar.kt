@@ -269,7 +269,8 @@ fun WallStatusBar(
                 // for them, same as MONTH/YEAR.
                 val dateMode = viewMode != ViewMode.TABLE && viewMode != ViewMode.CHECKLIST &&
                     viewMode != ViewMode.MONTH && viewMode != ViewMode.YEAR &&
-                    viewMode != ViewMode.WEEK && viewMode != ViewMode.TIMELINE
+                    viewMode != ViewMode.WEEK && viewMode != ViewMode.TIMELINE &&
+                        viewMode != ViewMode.DAY
                 if (dateMode) {
                     NavArrow(onPrev, R.string.prev_cd, painterResource(drawable.linear_nav_chevron_left))
                 }

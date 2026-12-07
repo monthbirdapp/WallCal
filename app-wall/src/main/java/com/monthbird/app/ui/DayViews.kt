@@ -526,7 +526,10 @@ fun dayAxisRange(
     val all = if (nowHour != null) {
         events + (floor(nowHour) to floor(nowHour) + 1f)
     } else events
-    if (all.isEmpty()) return 8f to 14f
+    // DATE_PICKER 复核顺带: an empty day still gets the DAY_VIEW active
+    // window [07:00,23:00] — the old 08-14 default read as "the day ends at
+    // two in the afternoon" and left the now-line (00:25) far outside.
+    if (all.isEmpty()) return 7f to 23f
     val lo = floor(all.minOf { it.first } - 1f).coerceIn(0f, 24f)
     val hi = ceil(all.maxOf { it.second } + 1f).coerceIn(0f, 24f)
     var start = lo
@@ -555,7 +558,10 @@ fun DayTimelinePage(
     val palette = gridPaletteOf(LocalAppPalette.current)
     val fontScale = LocalFontScale.current
     val uiScale = LocalUiScale.current
-    val emptyLabel = stringResource(R.string.timeline_empty)
+    // DATE_PICKER 复核必修3: the day view says TODAY, not "this week" —
+    // the right panel's 今天没有安排 and a "本周" strip on the same screen
+    // read as two different calendars.
+    val emptyLabel = stringResource(R.string.day_empty_timed)
     val overflowLabel = stringResource(R.string.week_overflow)
 
     val snapshot = remember(date, occurrences, today, perfTier, fontScale, uiScale, emptyLabel, overflowLabel) {

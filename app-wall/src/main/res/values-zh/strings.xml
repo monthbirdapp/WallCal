@@ -208,6 +208,7 @@
     <string name="view_year">年</string>
     <string name="view_week">周</string>
     <string name="view_timeline">时间轴</string>
+    <string name="day_empty_timed">今天没有定时日程</string>
     <string name="timeline_empty">本周没有定时日程</string>
     <string name="prev_cd">上一个</string>
     <string name="next_cd">下一个</string>

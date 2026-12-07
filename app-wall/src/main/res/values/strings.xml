@@ -216,6 +216,7 @@
     <string name="view_year">Year</string>
     <string name="view_week">Week</string>
     <string name="view_timeline">Timeline</string>
+    <string name="day_empty_timed">No timed events today</string>
     <string name="timeline_empty">No timed events this week</string>
     <string name="prev_cd">Previous</string>
     <string name="next_cd">Next</string>

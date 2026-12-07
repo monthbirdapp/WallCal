@@ -1764,12 +1764,15 @@ internal fun TitleTap(
     val fs = com.monthbird.app.ui.theme.LocalFontScale.current
     Row(
         Modifier
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onTap),
+            // v1.1 #7: designPx, not bare dp; the zone is the text bbox
+            // expanded 12 left/right and 6 up/down (NOT the row's empty tail).
+            .heightIn(min = com.monthbird.app.ui.theme.designPx(48f))
+            .clickable(onClick = onTap)
+            .padding(horizontal = com.monthbird.app.ui.theme.designPx(12f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         content()
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(com.monthbird.app.ui.theme.designPx(8f)))
         Text(
             "▾",
             fontSize = com.monthbird.app.ui.theme.designPx(14f * fs).value.sp,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,12 @@ fun DatePickerPanel(
     // type additionally scales with the user font scale. Local functions
     // cannot be @Composable, so the helpers live at file scope.
     val colors = MaterialTheme.colorScheme
+    // DATE_PICKER v1.1 #4: surfaceVariant on surface differs by only ~10
+    // luminance (1.02:1) - invisible at wall distance, so "filled = tappable"
+    // died. mix(surface, onSurface, 0.08) is ~20 (>= 18 is the criterion).
+    val cellFill = androidx.compose.ui.graphics.lerp(
+        colors.surface, colors.onSurface, 0.08f,
+    )
 
     var shown by remember { mutableStateOf(YearMonth.from(initial)) }
     var picked by remember { mutableStateOf(initial) }
@@ -80,9 +87,17 @@ fun DatePickerPanel(
             .clip(RoundedCornerShape(d(28f)))
             .background(colors.surface)
             .border(designPx(1f), colors.outline, RoundedCornerShape(d(28f)))
+            // #1: the root must CONSUME taps - otherwise the 6px grid gaps,
+            // the label, the month-row gaps all fall through to the scrim
+            // and the panel closes "at random".
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {}
             .padding(d(36f)),
     ) {
         Column {
+            Spacer(Modifier.height(d(7f)))
             // ---- head 56: 跳到 | ‹ year › | ✕ -----------------------------
             Row(
                 Modifier.height(d(56f)),
@@ -96,7 +111,12 @@ fun DatePickerPanel(
                 )
                 Spacer(Modifier.weight(1f))
                 // Year stepper; the number itself opens the year grid (§3.2).
-                HeadArrow("‹") { shown = shown.minusYears(1) }
+                HeadArrow("‹") {
+                    shown = shown.minusYears(1)
+                    val day = picked.dayOfMonth
+                        .coerceAtMost(shown.lengthOfMonth())
+                    picked = LocalDate.of(shown.year, shown.monthValue, day)
+                }
                 Spacer(Modifier.width(d(8f)))
                 // §3.2: tapping the NUMBER toggles the year grid.
                 Box(
@@ -116,7 +136,12 @@ fun DatePickerPanel(
                     )
                 }
                 Spacer(Modifier.width(d(8f)))
-                HeadArrow("›") { shown = shown.plusYears(1) }
+                HeadArrow("›") {
+                    shown = shown.plusYears(1)
+                    val day = picked.dayOfMonth
+                        .coerceAtMost(shown.lengthOfMonth())
+                    picked = LocalDate.of(shown.year, shown.monthValue, day)
+                }
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier
@@ -147,13 +172,21 @@ fun DatePickerPanel(
                                     radius = 12f,
                                     fill = if (selected) colors.primary
                                     else colors.surfaceVariant,
-                                    // §3.2: current year = 2px primary outline.
-                                    outline = if (y == LocalDate.now().year) colors.primary
+                                    // v1.1 #7: current year = 2px onSurface
+                                    // outline - one "current" colour for the
+                                    // whole panel (an orange ring can drown in
+                                    // the orange fill, same as the today ring).
+                                    outline = if (y == LocalDate.now().year) colors.onSurface
                                     else null,
                                     onClick = {
                                         // §3.2: picking a year collapses back to
                                         // months+days at that year, panel stays.
                                         shown = YearMonth.of(y, shown.monthValue)
+                                        val day = picked.dayOfMonth
+                                            .coerceAtMost(shown.lengthOfMonth())
+                                        picked = LocalDate.of(
+                                            shown.year, shown.monthValue, day,
+                                        )
                                         yearGrid = false
                                     },
                                 ) {
@@ -194,7 +227,21 @@ fun DatePickerPanel(
                                     fill = if (selected) colors.primary
                                     else colors.surfaceVariant,
                                     onClick = {
+                                        // #2: picked follows the month - keep
+                                        // the day number, clamp to the month end
+                                        // (31 -> Feb 28), or the whole month
+                                        // renders with no selection at all.
+                                        // LocalDate.of, NOT withDayOfMonth: under
+                                        // D8 desugar on the reference panel
+                                        // withDayOfMonth(1) silently returned the
+                                        // same month (measured), so Feb showed no
+                                        // selection at all.
                                         shown = YearMonth.of(shown.year, m)
+                                        val day = picked.dayOfMonth
+                                            .coerceAtMost(shown.lengthOfMonth())
+                                        picked = LocalDate.of(
+                                            shown.year, shown.monthValue, day,
+                                        )
                                     },
                                 ) {
                                     Text(
@@ -252,7 +299,7 @@ fun DatePickerPanel(
                                     height = d(52f),
                                     radius = 12f,
                                     fill = if (isSelected) colors.primary
-                                    else colors.surfaceVariant,
+                                    else cellFill,
                                     onClick = {
                                         picked = date
                                         onPick(date)
@@ -266,16 +313,22 @@ fun DatePickerPanel(
                                             color = colors.onPrimary,
                                         )
                                     } else if (isToday) {
+                                        // v1.1 #6: onSurface ring hugging the
+                                        // CELL edge (inset 2, radius 14) - same
+                                        // language as the year view's full-cell
+                                        // stroke; the old 75x40 inner box read
+                                        // as a capsule inside the cell.
                                         // §2.3 priority 2: today gets the deep
                                         // onSurface ring — an orange ring would
                                         // drown in the orange selection fill.
                                         Box(
                                             Modifier
-                                                .size(d(75f), d(40f))
+                                                .fillMaxSize()
+                                                .padding(designPx(2f))
                                                 .border(
                                                     designPx(2f),
                                                     colors.onSurface,
-                                                    RoundedCornerShape(d(15f)),
+                                                    RoundedCornerShape(d(14f)),
                                                 ),
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -296,14 +349,19 @@ fun DatePickerPanel(
                                     }
                                 }
                             } else {
-                                // §2.3 补位格: faint, NO fill, NOT tappable —
-                                // crossing months is the month row's job.
+                                // Faint, NO fill, NOT tappable - crossing
+                                // months is the month row's job.
+                                // #5: a FULLY out-of-month row (the 6th row of
+                                // a 5-row month) draws nothing - faint digits
+                                // stranded a row away read as pickable days.
                                 Box(Modifier.size(d(87f), d(52f)), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        date.dayOfMonth.toString(),
-                                        fontSize = fsp(11f),
-                                        color = colors.onSurfaceVariant.copy(alpha = 0.30f),
-                                    )
+                                    if (r < 5 || leading + shown.lengthOfMonth() > 35) {
+                                        Text(
+                                            date.dayOfMonth.toString(),
+                                            fontSize = fsp(11f),
+                                            color = colors.onSurfaceVariant.copy(alpha = 0.30f),
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -88,18 +88,23 @@ class YearGridView(context: Context) : View(context) {
         outlineColor = p.outline
         surface = p.surface
         paper = p.paper
+        // §3.1 (v1.1): alpha is the FG weight — bg*(1-f) + fg*f. The first
+        // cut had f as the BG weight, which silently inverted all three
+        // density tiers (busiest day palest, no crash, no log).
         fun mix(a: Int, b: Int, f: Float): Int {
             fun ch(shift: Int): Int {
                 val ca = a ushr shift and 0xFF
                 val cb = b ushr shift and 0xFF
-                return (ca * f + cb * (1 - f)).toInt().coerceIn(0, 255) shl shift
+                return (ca * (1 - f) + cb * f).toInt().coerceIn(0, 255) shl shift
             }
             return 0xFF000000.toInt() or ch(16) or ch(8) or ch(0)
         }
         val alphas = floatArrayOf(0.18f, 0.42f, 0.72f)
         for (i in alphas.indices) densityFills[i] = mix(surface, primary, alphas[i])
         leadingColor = mix(paper, mutedColor, 0.30f)
-        weekdayColor = mix(paper, onSurface, 0.52f)
+        // 0.48: under the old (wrong) mix this call read 52% dark and looked
+        // right by accident; with fg-weight alpha the same visual needs 0.48.
+        weekdayColor = mix(paper, onSurface, 0.48f)
         invalidate()
     }
 
@@ -119,6 +124,13 @@ class YearGridView(context: Context) : View(context) {
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    // §2 (v1.1): vertical constants are design px, NEVER multiplied by d
+    // (horizontal still is). Font sizes follow fontScale only.
+    private val CARD_GAP_Y = 20f   // row gap between card rows (fixed)
+    private val HEAD = 52f         // 12 pad + 26 month line + 14 weekday line
+    private val FOOT = 12f         // bottom pad inside the card
+    private val CELL_GAP_Y = 3f    // vertical gap between cell rows (fixed)
+
     // ---- geometry (§2): everything derives from the real box ----------------
 
     private fun designScale(): Float =
@@ -133,15 +145,16 @@ class YearGridView(context: Context) : View(context) {
     private fun computeGeometry() {
         if (width == 0 || height == 0) return
         d = designScale()
+        // §2.2 (v1.1): d is HORIZONTAL only. Vertical is solved from the real
+        // card height with fixed design-px constants (head 52, gap 3, pad 12),
+        // and type follows fontScale alone — folding d into them let a
+        // collapsed sidebar (d=1.31) grow the header and silently squeeze
+        // the cell height (31.4 -> 29) while cardW widened.
         val gapX = 24f * d
-        val gapY = 20f * d
         cardW = (width - 3 * gapX) / 4f
-        cardH = (height - 2 * gapY) / 3f
-        val inset = 12f * d
-        val gapCell = 3f * d
-        cellW = (cardW - 2 * inset - 6 * gapCell) / 7f
-        // 64d fixed head/foot inside the card: 12 top + 26 month + 14 week.
-        cellH = (cardH - 52f * d - 12f * d - 5 * gapCell) / 6f
+        cardH = (height - 2 * CARD_GAP_Y) / 3f
+        cellW = (cardW - 2 * 12f * d - 6 * 3f * d) / 7f
+        cellH = (cardH - HEAD - FOOT - 5 * CELL_GAP_Y) / 6f
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -169,35 +182,35 @@ class YearGridView(context: Context) : View(context) {
     private fun cellAt(x: Float, y: Float): Pair<Int, Int>? {
         if (cellW <= 0f || cellH <= 0f) return null
         val gapX = 24f * d
-        val gapY = 20f * d
+        val gapY = CARD_GAP_Y
         val col = ((x) / (cardW + gapX)).toInt()
         val row = ((y) / (cardH + gapY)).toInt()
         if (col !in 0..3 || row !in 0..2) return null
         val lx = x - col * (cardW + gapX)
         val ly = y - row * (cardH + gapY)
         if (lx > cardW || ly > cardH) return null
-        // Grid-local slot: the cells start at inset 12d with 3d gaps, and the
-        // slot index is row*7+col exactly as onDraw walks them.
+        // Grid-local slot: mirror onDraw exactly - horizontal offsets are
+        // d-scaled, vertical (head 52, cell gap 3) are fixed design px.
         val gx = lx - 12f * d
-        val gy = ly - 52f * d
+        val gy = ly - HEAD
         if (gx < 0 || gy < 0) return null
         val c = (gx / (cellW + 3f * d)).toInt()
-        val r = (gy / (cellH + 3f * d)).toInt()
+        val r = (gy / (cellH + CELL_GAP_Y)).toInt()
         if (c !in 0..6 || r !in 0..5) return null
         return row * 4 + col to r * 7 + c
     }
 
     private fun isHeaderAt(x: Float, y: Float): Int? {
         val gapX = 24f * d
-        val gapY = 20f * d
+        val gapY = CARD_GAP_Y
         val col = (x / (cardW + gapX)).toInt()
         val row = (y / (cardH + gapY)).toInt()
         if (col !in 0..3 || row !in 0..2) return null
         val lx = x - col * (cardW + gapX)
         val ly = y - row * (cardH + gapY)
         if (lx > cardW || ly > cardH) return null
-        // head = 12d top pad + 26d month line (+ the 14d weekday line).
-        return if (ly <= 52f * d) row * 4 + col else null
+        // head = 12 top pad + 26 month line (+ the 14 weekday line), fixed px.
+        return if (ly <= HEAD) row * 4 + col else null
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -273,7 +286,7 @@ class YearGridView(context: Context) : View(context) {
         val t0 = android.os.SystemClock.uptimeMillis()
         val locale = Locale.getDefault()
         val gapX = 24f * d
-        val gapY = 20f * d
+        val gapY = CARD_GAP_Y
         for (i in 0 until min(m.cards.size, 12)) {
             val col = i % 4
             val row = i / 4
@@ -315,48 +328,58 @@ class YearGridView(context: Context) : View(context) {
         top: Float,
         locale: Locale,
     ) {
+        // inset/12d/radius/cell gaps horizontally are d-scaled; vertical
+        // constants stay fixed design px (§2.2 v1.1).
         val inset = 12f * d
         // card body: surface + 1px outline, radius 20.
         fillPaint.color = surface
         canvas.drawRoundRect(
             android.graphics.RectF(left, top, left + cardW, top + cardH),
-            20f * d, 20f * d, fillPaint,
+            20f, 20f, fillPaint,
         )
         strokePaint.color = outlineColor
         strokePaint.strokeWidth = 1f
         canvas.drawRoundRect(
             android.graphics.RectF(left, top, left + cardW, top + cardH),
-            20f * d, 20f * d, strokePaint,
+            20f, 20f, strokePaint,
         )
 
         // head: month name 20/600 left, event count 12 right (§2.3 — one
         // number, no "N 天有安排" summary rows).
         val fs = m.fontScale
         textPaint.textAlign = Paint.Align.LEFT
-        textPaint.textSize = 20f * d * fs
+        textPaint.textSize = 20f * fs
         textPaint.typeface = Typeface.DEFAULT_BOLD
         textPaint.color = onSurface
-        val headBase = top + 12f * d + 20f * d * fs
-        canvas.drawText(
-            card.month.month.getDisplayName(TextStyle.FULL, locale),
-            left + inset, headBase, textPaint,
-        )
+        val headBase = top + 12f + 20f * fs
+        // §2.3 (v1.1): NUMERIC month - the month/day pages already read
+        // 12月7日; 一月/十二月 here would put two spellings in one calendar.
+        val monthName = if (locale.language == "zh" || locale.language == "ja") {
+            card.month.monthValue.toString() + "月"
+        } else {
+            card.month.month.getDisplayName(TextStyle.SHORT, locale)
+        }
+        canvas.drawText(monthName, left + inset, headBase, textPaint)
         textPaint.textAlign = Paint.Align.RIGHT
         textPaint.typeface = Typeface.DEFAULT
-        textPaint.textSize = 12f * d * fs
+        textPaint.textSize = 12f * fs
         textPaint.color = mutedColor
-        canvas.drawText(
-            card.eventCount.toString(), left + cardW - inset,
-            top + 12f * d + 12f * d * fs, textPaint,
-        )
+        // §2.3 (v1.1): SAME baseline as the month name (it floated 8d above
+        // the line), and 0 shows nothing - 11 bare "0"s is noise.
+        if (card.eventCount > 0) {
+            canvas.drawText(
+                card.eventCount.toString(), left + cardW - inset,
+                headBase, textPaint,
+            )
+        }
 
         // weekday strip: centred on each column's centre line (§5).
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 12f * d * fs
+        textPaint.textSize = 12f * fs
         // §5 weight 500: sans-serif-medium (DEFAULT_MEDIUM doesn't exist).
         textPaint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         textPaint.color = weekdayColor
-        val weekBase = top + 12f * d + 26f * d + 12f * d * fs
+        val weekBase = top + 12f + 26f + 12f * fs
         val gridLeft = left + inset
         for (c in 0 until 7) {
             val dow = m.firstDayOfWeek.plus(c.toLong())
@@ -367,16 +390,17 @@ class YearGridView(context: Context) : View(context) {
             )
         }
 
-        // cells.
-        val gridTop = top + 52f * d
-        val gapCell = 3f * d
+        // cells: vertical is fixed design px, horizontal follows d.
+        val gridTop = top + HEAD
+        val gapCellY = CELL_GAP_Y
+        val gapCellX = 3f * d
         textPaint.typeface = Typeface.DEFAULT
         val start = gridStart(card)
         for (slot in 0 until 42) {
             val r = slot / 7
             val c = slot % 7
-            val cl = gridLeft + c * (cellW + gapCell)
-            val ct = gridTop + r * (cellH + gapCell)
+            val cl = gridLeft + c * (cellW + gapCellX)
+            val ct = gridTop + r * (cellH + gapCellY)
             // §3.3: leading/trailing cells carry the REAL date of the
             // neighbouring month (29, 30, 31...) — negative or overflowed
             // numbers read as a bug, not as context.
@@ -388,9 +412,9 @@ class YearGridView(context: Context) : View(context) {
             if (!inMonth) {
                 // §3.3 leading/trailing: faint 11sp numeral only — no fill,
                 // no dot, no tap. Its job is "this row does not start at 1".
-                textPaint.textSize = 11f * d * fs
+                textPaint.textSize = 11f * fs
                 textPaint.color = leadingColor
-                canvas.drawText(date.dayOfMonth.toString(), cx, cy + 4f * d * fs, textPaint)
+                canvas.drawText(date.dayOfMonth.toString(), cx, cy + 4f * fs, textPaint)
                 continue
             }
 
@@ -405,7 +429,7 @@ class YearGridView(context: Context) : View(context) {
                 }
                 canvas.drawRoundRect(
                     android.graphics.RectF(cl, ct, cl + cellW, ct + cellH),
-                    6f * d, 6f * d, fillPaint,
+                    6f, 6f, fillPaint,
                 )
             }
             if (pressed?.first == index && pressed?.second == slot) {
@@ -413,21 +437,21 @@ class YearGridView(context: Context) : View(context) {
                 fillPaint.color = 0x14000000
                 canvas.drawRoundRect(
                     android.graphics.RectF(cl, ct, cl + cellW, ct + cellH),
-                    6f * d, 6f * d, fillPaint,
+                    6f, 6f, fillPaint,
                 )
             }
 
-            textPaint.textSize = 13f * d * fs
+            textPaint.textSize = 13f * fs
             textPaint.color = onSurface
-            canvas.drawText(day.toString(), cx, cy + 4.5f * d * fs, textPaint)
+            canvas.drawText(day.toString(), cx, cy + 4.5f * fs, textPaint)
 
             // §3.2 priority 2: important-day dot Ø5 top-right, inset 7 —
             // clear of the centred numeral (cells are ≥42 wide).
             if (day in card.important) {
                 dotPaint.color = primary
                 canvas.drawCircle(
-                    cl + cellW - 7f * d - 2.5f * d,
-                    ct + 7f * d + 2.5f * d, 2.5f * d, dotPaint,
+                    cl + cellW - 7f - 2.5f,
+                    ct + 7f + 2.5f, 2.5f, dotPaint,
                 )
             }
 
@@ -436,13 +460,13 @@ class YearGridView(context: Context) : View(context) {
             // (an orange-family ring would drown in the orange block).
             if (card.month == YearMonth.from(m.today) && day == m.today.dayOfMonth) {
                 strokePaint.color = onSurface
-                strokePaint.strokeWidth = 2f * d
+                strokePaint.strokeWidth = 2f
                 canvas.drawRoundRect(
                     android.graphics.RectF(
-                        cl - 3f * d, ct - 3f * d,
-                        cl + cellW + 3f * d, ct + cellH + 3f * d,
+                        cl - 3f, ct - 3f,
+                        cl + cellW + 3f, ct + cellH + 3f,
                     ),
-                    9f * d, 9f * d, strokePaint,
+                    9f, 9f, strokePaint,
                 )
             }
         }

@@ -922,4 +922,11 @@ NanoHTTPD - BSD 3-Clause
     <string name="w_seven_day">7 天</string>
     <string name="w_now">现在</string>
     <string name="w_today">今天</string>
+    <string name="nextup_cfg_title">下一件显示什么</string>
+    <string name="nextup_src_event">下一个日程</string>
+    <string name="nextup_src_birthday">生日 · 纪念日</string>
+    <string name="nextup_src_countdown">倒数日</string>
+    <string name="nextup_src_any">自动（最近的）</string>
+    <string name="nextup_item_all">全部</string>
+    <string name="nextup_no_items">还没有倒数日</string>
 </resources>

@@ -43,7 +43,24 @@ object MonthModelBuilder {
         /** "提醒"/"remind", prefixed to a reminder-only task's time. */
         remindMark: String = "",
     ): MonthGridView.Model {
-        val firstDay = prefs.firstDayOfWeek
+        return assembleWithMarks(month, occurrences, selected, today, prefs, fontScale, uiScale, showTitles, remindMark, prefs.firstDayOfWeek)
+    }
+
+    /** localKind values that carry the §15.3 important-day mark. */
+    val IMPORTANT_KINDS = setOf("birthday", "anniversary", "countdown")
+
+    private fun assembleWithMarks(
+        month: YearMonth,
+        occurrences: List<Occurrence>,
+        selected: LocalDate,
+        today: LocalDate,
+        prefs: DisplayPrefs,
+        fontScale: Float,
+        uiScale: Float,
+        showTitles: Boolean,
+        remindMark: String,
+        firstDay: java.time.DayOfWeek,
+    ): MonthGridView.Model {
         val firstOfMonth = month.atDay(1)
         val leading = (firstOfMonth.dayOfWeek.value - firstDay.value + 7) % 7
 
@@ -54,6 +71,13 @@ object MonthModelBuilder {
             .filter { YearMonth.from(it.day) == month }
             .groupBy { it.day.dayOfMonth }
 
+        // §15.3 (v1.9): important days = birthday/anniversary (they recur,
+        // so every year's date marks) + countdown (one-off; its occurrence
+        // simply stops existing after the date, which IS the archive).
+        val importantDays = dayIndex
+            .filterValues { occs ->
+                occs.any { it.localKind in IMPORTANT_KINDS }
+            }.keys
         val counts: Map<Int, Int> = dayIndex.mapValues { (_, occs) -> occs.size }
         val dots: Map<Int, List<Int>> = dayIndex.mapValues { (_, occs) ->
             occs.take(3).map { it.feedIndex }
@@ -88,6 +112,7 @@ object MonthModelBuilder {
             uiScale = uiScale,
             showTitles = showTitles,
             weekendCols = weekendCols(firstDay),
+            importantDays = importantDays,
         )
     }
 
@@ -124,6 +149,7 @@ object MonthModelBuilder {
         uiScale: Float = 1f,
         showTitles: Boolean = true,
         weekendCols: Set<Int> = setOf(5, 6),
+        importantDays: Set<Int> = emptySet(),
     ): MonthGridView.Model = MonthGridView.Model(
         month = month,
         leadingBlanks = leading,
@@ -136,6 +162,7 @@ object MonthModelBuilder {
         uiScale = uiScale,
         showTitles = showTitles,
         weekendCols = weekendCols,
+        importantDays = importantDays,
     )
 
     /**

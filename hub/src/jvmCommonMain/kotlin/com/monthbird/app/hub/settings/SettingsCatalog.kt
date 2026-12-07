@@ -352,7 +352,16 @@ object SettingsCatalog {
         // control state.
         Def(
             "nav_nextup_source", ENUM, "event", attribution = Attribution.SCREEN,
-            allowed = setOf("event", "birthday", "any"),
+            // §15 (v1.9): countdown joins — a user-created one-off target
+            // date in the important-days collection.
+            allowed = setOf("event", "birthday", "countdown", "any"),
+        ),
+        // §15.5 (v1.9): WHICH entry the nextup control watches (a LocalEvent
+        // id; empty = auto — the nearest of the chosen source; for birthday
+        // the range pick 全部/某人 also lands here: "" or a person's event id).
+        Def(
+            "nav_nextup_item", STR, "", attribution = Attribution.SCREEN,
+            check = { it.length <= 64 },
         ),
         // Who is acting on this wall right now (a UserNode id, empty = none).
         // Not access control — the wall is a shared device and this picks the

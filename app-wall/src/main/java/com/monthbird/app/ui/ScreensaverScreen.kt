@@ -1,6 +1,7 @@
 package com.monthbird.app.ui
 
 import android.graphics.ImageDecoder
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -404,16 +405,20 @@ fun ScreensaverScreen(
                         )
                     },
             ) {
+                // §2 (#13 定稿 2026-12-07): 190/200 ExtraLight — the
+                // biggest, quietest thing on the wall. Degradation chain when
+                // the platform font set lacks weight 200 (pre-P platforms
+                // ship 300/400 only): 200→300→400, and at 300+ the size
+                // steps down to 176 so the visual weight stays level.
+                val hasExtraLight = Build.VERSION.SDK_INT >= 28
                 ClockText(
                     prefs = prefs,
                     now = now,
-                    // §2: 190 design px, weight 200 — the biggest, quietest
-                    // thing on the wall. No seconds.
                     fontSize = with(density) {
-                        designPx(190f * fontScale).toSp()
+                        designPx((if (hasExtraLight) 190f else 176f) * fontScale).toSp()
                     },
                     color = Color.White,
-                    fontWeight = FontWeight.ExtraLight,
+                    fontWeight = if (hasExtraLight) FontWeight.ExtraLight else FontWeight.Light,
                 )
                 Text(
                     longDateText(now.toLocalDate()),

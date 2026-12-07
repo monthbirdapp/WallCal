@@ -79,6 +79,14 @@ class MonthGridView(context: Context) : View(context), RegionSource {
         val today: Int?, // day-of-month if the grid month is the current month, else null
         /** day -> dot color indices (feed colors), max 3 shown. */
         val dots: Map<Int, List<Int>> = emptyMap(),
+        /**
+         * NAVBAR_CONTENT §15.3 (v1.9): days carrying an important-day mark —
+         * birthday / anniversary (yearly, so the mark recurs) and a countdown
+         * NOT yet past. One Ø6 accent disc above the numeral, ONE kind for
+         * every source: the dot says "this day is worth noting"; the sidebar
+         * answers "what".
+         */
+        val importantDays: Set<Int> = emptySet(),
         /** day -> event titles, max 3 drawn under the day number. */
         val events: Map<Int, List<DayEvent>> = emptyMap(),
         /**
@@ -379,6 +387,7 @@ class MonthGridView(context: Context) : View(context), RegionSource {
     private var baseColor = 0xFF1C1B1F.toInt()
     private var accentColor = 0xFF3E5A4B.toInt()
     private var dotColors = intArrayOf()
+    private var importantDays: Set<Int> = emptySet()
     private var mutedColor = 0xFF6B675E.toInt()
     private var weekendSurface = 0xFFFFFFFF.toInt()
     private var onSurfaceColor = 0xFF1C1B1F.toInt()
@@ -631,6 +640,18 @@ class MonthGridView(context: Context) : View(context), RegionSource {
                         cellL + 1f, cellT + 1f, cellR - 1f, cellB - 1f,
                         14f * designScale, 14f * designScale,
                         ringPaint,
+                    )
+                }
+                // §15.3 (v1.9): ONE mark for every important-day source —
+                // Ø6 accent disc above the numeral. Not distinguished by
+                // source: the dot says "worth noting", the sidebar says what.
+                if (day in m.importantDays) {
+                    cellBgPaint.color = accentColor
+                    canvas.drawCircle(
+                        numberCx,
+                        cellT + 10f * designScale,
+                        3f * designScale,
+                        cellBgPaint,
                     )
                 }
                 textPaint.typeface = when {

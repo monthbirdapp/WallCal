@@ -10,8 +10,15 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 
-/** What a locally-created entry represents; birthdays/anniversaries repeat yearly. */
-enum class LocalEventKind { EVENT, BIRTHDAY, ANNIVERSARY;
+/**
+ * What a locally-created entry represents; birthdays/anniversaries repeat
+ * yearly. COUNTDOWN is NAVBAR_CONTENT §15.2 (v1.9): a user-created target
+ * date that lives IN the important-days collection (same data domain, one
+ * extra kind — not a new table) but recurs never; after its date it is
+ * archived (kept in the store, excluded from countdown results and from the
+ * important-day dot).
+ */
+enum class LocalEventKind { EVENT, BIRTHDAY, ANNIVERSARY, COUNTDOWN;
 
     companion object {
         fun from(raw: String?): LocalEventKind =
@@ -157,6 +164,8 @@ object LocalEvents {
          * control are skipped — the strong strip yields to the control.
          */
         excludeIds: Set<String> = emptySet(),
+        /** §15.5 (v1.9): the control's bound entry; null/empty = nearest. */
+        onlyId: String? = null,
     ): Countdown? {
         /**
          * The anniversary on or after [from], in the previous cycle.
@@ -168,7 +177,7 @@ object LocalEvents {
         fun previousAnniversary(date: LocalDate, next: LocalDate): LocalDate =
             com.monthbird.app.calendar.DayDistance.nextAnniversary(date, next.minusDays(1))
 
-        val candidates = events.filter { it.yearly && it.id !in excludeIds }.mapNotNull { event ->
+        val candidates = yearlyCandidates(events, today, excludeIds, onlyId).mapNotNull { event ->
             val next = com.monthbird.app.calendar.DayDistance.nextAnniversary(event.date, today)
             val ahead = com.monthbird.app.calendar.DayDistance.between(today, next)
             val previous = previousAnniversary(event.date, next)
@@ -188,6 +197,54 @@ object LocalEvents {
         }
         return candidates.minByOrNull { it.days }
     }
+
+    /**
+     * §15.1 (v1.9): the next ONE-OFF countdown, for the nextup source
+     * `countdown`. Different from the yearly reading by design: a target
+     * date has no "N days ago" phase — once the date passes the entry is
+     * ARCHIVED (§15.2) and simply stops being a candidate.
+     */
+    fun nextCountdownOnce(
+        events: List<LocalEvent>,
+        today: LocalDate,
+        excludeIds: Set<String> = emptySet(),
+        onlyId: String? = null,
+    ): Countdown? =
+        events
+            .filter {
+                it.kind == LocalEventKind.COUNTDOWN &&
+                    !it.yearly && // a countdown never repeats
+                    it.id !in excludeIds &&
+                    (onlyId == null || onlyId.isEmpty() || it.id == onlyId) &&
+                    !it.date.isBefore(today) // past = archived
+            }
+            .mapNotNull { event ->
+                val ahead = com.monthbird.app.calendar.DayDistance.between(today, event.date)
+                if (ahead !in 0..366 * 5) null // far-future junk guard
+                else Countdown(event.id, event.title, event.date, ahead.toInt(), event.kind)
+            }
+            .minByOrNull { it.days }
+
+    /** All one-off countdowns not yet archived, nearest first (§15.5 panel). */
+    fun countdownList(events: List<LocalEvent>, today: LocalDate): List<Countdown> =
+        events.filter { it.kind == LocalEventKind.COUNTDOWN && !it.yearly }
+            .mapNotNull { event ->
+                if (event.date.isBefore(today)) null
+                else Countdown(
+                    event.id, event.title, event.date,
+                    com.monthbird.app.calendar.DayDistance.between(today, event.date).toInt(),
+                    event.kind,
+                )
+            }
+            .sortedBy { it.days }
+
+    private fun yearlyCandidates(
+        events: List<LocalEvent>,
+        today: LocalDate,
+        excludeIds: Set<String>,
+        onlyId: String? = null,
+    ): List<LocalEvent> =
+        events.filter { it.yearly && it.id !in excludeIds && (onlyId == null || onlyId.isEmpty() || it.id == onlyId) }
 
     data class Countdown(
         /** The LocalEvent id, for nextup dedupe (§14.8). */

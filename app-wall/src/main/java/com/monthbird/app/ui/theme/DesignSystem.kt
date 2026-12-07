@@ -6,6 +6,9 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
@@ -38,22 +41,71 @@ val BrandCoral = Color(0xFFFF8A4C)
 val ScreensaverVignette = Color(0xFF08080C)
 
 /**
- * WEATHER_PAGE v1.0 palette — 占位待设计 (DESIGN_REQUESTS #14): the page's
- * range-bar gradient / track and the geometric icon hues, parked here until
- * the designer folds them into the skin tokens.
+ * WEATHER_PAGE §7.1 (v1.1, 设计定稿 2026-12-07 = DESIGN_REQUESTS #14):
+ * `DesignKit/tokens/weather.json` is the source of truth. Cold/warm/rain/
+ * thunder express PHYSICAL FACTS, so they are fixed across skins (never in
+ * the skins json — a skin-following warm end turns brown under mono and reads
+ * as dust). Only the two SURFACES — barTrack, iconCloud — follow the skin,
+ * derived from `outline` (track = outline; cloud = outline mixed with
+ * white, 35% light / 12% dark). The json's values for those two are just
+ * the clay-skin snapshot; the derivation below reproduces them there.
  */
-object WeatherPalette {
+data class WeatherColors(
     /** Hourly precipitation-percentage text. */
-    val pop = Color(0xFF6EA0D7)
-    /** 7-day range bar gradient, cold → warm (week-relative scale). */
-    val rangeCold = Color(0xFF7FB2E5)
-    val rangeWarm = Color(0xFFFF9E6B)
+    val precipText: Color,
+    /** 7-day range bar gradient, cold → warm (week-relative scale). Linear
+     * RGB interpolation only — no third colour in the middle (§7.1). */
+    val barCold: Color,
+    val barWarm: Color,
     /** Range bar track behind the gradient segment. */
-    val rangeTrack = Color(0xFFEEE8E0)
+    val barTrack: Color,
     /** Geometric Canvas icons (§6 — never glyphs). */
-    val iconCloud = Color(0xFFD6DCE6)
-    val iconRain = Color(0xFF5A96DC)
-    val iconThunder = Color(0xFFF2B33D)
+    val iconCloud: Color,
+    val iconRain: Color,
+    val iconThunder: Color,
+)
+
+/** tokens/weather.json — fixed physical hues, light and dark. */
+private val WEATHER_LIGHT = WeatherColors(
+    precipText = Color(0xFF6EA0D7),
+    barCold = Color(0xFF7FB2E5),
+    barWarm = Color(0xFFFF9E6B),
+    barTrack = Color(0xFFEEE8E0),
+    iconCloud = Color(0xFFDEE4EC),
+    iconRain = Color(0xFF5A96DC),
+    iconThunder = Color(0xFFF2B33D),
+)
+
+private val WEATHER_DARK = WeatherColors(
+    precipText = Color(0xFF8FBEE8),
+    barCold = Color(0xFF9BC4EF),
+    barWarm = Color(0xFFFFAE7E),
+    barTrack = Color(0xFF3A342E),
+    iconCloud = Color(0xFF4A4540),
+    iconRain = Color(0xFF7AB2E8),
+    iconThunder = Color(0xFFF5C05A),
+)
+
+/**
+ * The weather palette for the current theme. The two surface colours are
+ * DERIVED from the active skin's outline (§7.1) rather than copied from the
+ * json, so they track whichever skin is live; the fixed hues swap by dark.
+ */
+@Composable
+fun weatherColors(darkTheme: Boolean = isSystemInDarkTheme()): WeatherColors {
+    val outline = MaterialTheme.colorScheme.outline
+    val white = Color.White
+    return if (darkTheme) {
+        WEATHER_DARK.copy(
+            barTrack = outline,
+            iconCloud = lerp(outline, white, 0.12f),
+        )
+    } else {
+        WEATHER_LIGHT.copy(
+            barTrack = outline,
+            iconCloud = lerp(outline, white, 0.35f),
+        )
+    }
 }
 
 /** Spacing / shape tokens (dp). Screens take values from here, not literals. */

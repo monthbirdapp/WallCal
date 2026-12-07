@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.monthbird.app.R
 import com.monthbird.app.data.WeatherStore
 import com.monthbird.app.ui.theme.LocalFontScale
-import com.monthbird.app.ui.theme.WeatherPalette
+import com.monthbird.app.ui.theme.weatherColors
 import com.monthbird.app.ui.theme.designPx
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -75,6 +75,8 @@ fun WeatherPage(vm: MonthbirdViewModel) {
     fun wind(kmh: Double): String =
         if (tempUnit == "F") "${(kmh / 1.609).toInt()} mph" else "${kmh.toInt()} km/h"
 
+    // §7.1: physical hues fixed, track/cloud derived from the skin outline.
+    val wc = weatherColors()
     val onSurface = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
@@ -254,7 +256,7 @@ fun WeatherPage(vm: MonthbirdViewModel) {
                                             Text(
                                                 "${h.pop}%",
                                                 fontSize = designSp(11f * fontScale),
-                                                color = WeatherPalette.pop,
+                                                color = wc.precipText,
                                             )
                                         }
                                     }
@@ -332,7 +334,7 @@ fun WeatherPage(vm: MonthbirdViewModel) {
                                     Text(
                                         "${day.pop}%",
                                         fontSize = designSp(12f * fontScale),
-                                        color = WeatherPalette.pop,
+                                        color = wc.precipText,
                                         modifier = Modifier.width(designPx(52f)),
                                     )
                                 } else {
@@ -346,7 +348,7 @@ fun WeatherPage(vm: MonthbirdViewModel) {
                                     Modifier
                                         .width(trackW)
                                         .height(designPx(8f))
-                                        .background(trackColor, RoundedCornerShape(designPx(4f))),
+                                        .background(wc.barTrack, RoundedCornerShape(designPx(4f))),
                                 ) {
                                     val l = ((day.min - weekMin) / span).coerceIn(0f, 1f)
                                     val r = ((day.max - weekMin) / span).coerceIn(0f, 1f)
@@ -357,7 +359,7 @@ fun WeatherPage(vm: MonthbirdViewModel) {
                                             .fillMaxHeight()
                                             .background(
                                                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                                    listOf(WeatherPalette.rangeCold, WeatherPalette.rangeWarm)
+                                                    listOf(wc.barCold, wc.barWarm)
                                                 ),
                                                 RoundedCornerShape(designPx(4f)),
                                             ),
@@ -386,7 +388,6 @@ fun WeatherPage(vm: MonthbirdViewModel) {
 
 /* ---- small local helpers ------------------------------------------------ */
 
-private val trackColor = WeatherPalette.rangeTrack
 
 @Composable
 private fun stringRes(id: Int): String = androidx.compose.ui.res.stringResource(id)
@@ -433,9 +434,10 @@ private fun codeDescription(code: Int): String = when (code) {
 @Composable
 fun WeatherIcon(code: Int, size: Dp) {
     val sun = MaterialTheme.colorScheme.primary
-    val cloud = WeatherPalette.iconCloud
-    val rain = WeatherPalette.iconRain
-    val thunder = WeatherPalette.iconThunder
+    val wci = weatherColors()
+    val cloud = wci.iconCloud
+    val rain = wci.iconRain
+    val thunder = wci.iconThunder
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
         val stroke = Stroke(width = s * 0.07f, cap = StrokeCap.Round)

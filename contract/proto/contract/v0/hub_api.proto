@@ -428,6 +428,7 @@ message ReportedState {
   string nav_nextup_source = 59;
   // PHOTO_SCREENSAVER §4 (v1.0): the clock block's relative position.
   string ss_clock_pos = 60;
+  string nav_nextup_item = 61;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -891,6 +892,7 @@ message DesiredSettings {
   optional string nav_nextup_source = 52;
   // PHOTO_SCREENSAVER §4 (v1.0): clock block position, relative fractions.
   optional string ss_clock_pos = 53;
+  optional string nav_nextup_item = 54;
 }
 
 // Same shape as DisplayState, same optional semantics.

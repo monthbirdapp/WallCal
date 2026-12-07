@@ -927,4 +927,11 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="w_seven_day">7 days</string>
     <string name="w_now">Now</string>
     <string name="w_today">Today</string>
+    <string name="nextup_cfg_title">What should "next" show</string>
+    <string name="nextup_src_event">Next event</string>
+    <string name="nextup_src_birthday">Birthdays &amp; anniversaries</string>
+    <string name="nextup_src_countdown">Countdowns</string>
+    <string name="nextup_src_any">Automatic (nearest)</string>
+    <string name="nextup_item_all">All</string>
+    <string name="nextup_no_items">No countdowns yet</string>
 </resources>

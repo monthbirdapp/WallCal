@@ -65,6 +65,11 @@ class AgendaListView(context: Context) : View(context), RegionSource {
         val endTime: String = "",
         /** §4.5: this row's group is already over — draws at 55%. */
         val past: Boolean = false,
+        // §4.1.1 (v1.2): the group mixes 2+ feeds → the rail goes NEUTRAL
+        // (onSurfaceVariant @45%), not a gradient. Judged by feed SOURCE
+        // (feedIndex), never by colour value — two same-coloured feeds are
+        // still mixed because their sources differ.
+        val railNeutral: Boolean = false,
     )
 
     data class Model(
@@ -390,8 +395,14 @@ class AgendaListView(context: Context) : View(context), RegionSource {
                 // The group's vertical line: 3px, rounded, feed colour of the
                 // group head, drawn as one segment spanning this row's part
                 // of the group — mid-row ends leave the §4 group gap.
-                dotPaint.color = feed
-                if (dimmed) dotPaint.alpha = dimPaintAlpha
+                // §4.1.1 (v1.2): mixed-feed groups draw the rail in muted
+                // @45% instead of any feed colour — no gradient, ever.
+                dotPaint.color = if (row.railNeutral) mutedColor else feed
+                if (row.railNeutral) {
+                    // 45% neutral; a past group stacks the §4.5 55% on top.
+                    dotPaint.alpha =
+                        (255 * 45 / 100).let { if (dimmed) it * 55 / 100 else it }
+                } else if (dimmed) dotPaint.alpha = dimPaintAlpha
                 val lineL = railX
                 val lineR = railX + 3f * density
                 val lineT = rowTop + if (row.lineTop) rowH * 0.2f else 0f

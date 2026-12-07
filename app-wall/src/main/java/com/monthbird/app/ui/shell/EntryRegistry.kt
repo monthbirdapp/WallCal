@@ -235,11 +235,10 @@ object EntryRegistry {
     private fun clayResFor(id: String): Int? = when {
         id == "page.month" -> drawable.entry_month
         id == "page.week" -> drawable.entry_week_list
-        // entry_week_timeline is the RETIRED PNG (128px canvas vs the 96px
-        // webp base) — at the shared 1.3x optical scale it read a full notch
-        // larger than its neighbours in the bar (产品反馈 2026-12-07).
-        // 产品 2026-12-07: timeline REUSES the week art until the two merge
-        // into one 周视图; the standalone timeline key is gone from the bar.
+        // entry_week_timeline is RETIRED (DESIGN_REQUESTS #11 答复 2026-12-07:
+        // 设计确认退役不交付 webp —— 同一语义两个 id; timeline→week 合并后其语义
+        // 正好落在 entry_week 上, 下批 delivery 快照不再产出该 key)。
+        // timeline REUSES the week art until the two merge into one 周视图.
         id == "page.timeline" -> drawable.entry_week_list
         id == "page.year" -> drawable.entry_year
         id == "page.checklist" || id.startsWith("page.checklist:") -> drawable.entry_tasks

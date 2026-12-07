@@ -726,6 +726,10 @@ private fun WallRoleScreen(
     val navGap by vm.navGap.collectAsState()
     // NAVBAR_CONTENT §14 (v1.8): the nextup control's state.
     val nextUpState by vm.nextUp.collectAsState()
+    val importantChoicesState by vm.importantChoices.collectAsState()
+    val nextUpBindingState by vm.nextUpBinding.collectAsState()
+    var shellNextUpEdit by remember { mutableStateOf(false) }
+    var nextUpAnchorX by remember { mutableStateOf(0) }
     val navApplistSlot by vm.navApplistSlot.collectAsState()
     var shellUserEdit by remember { mutableStateOf(false) }
     val shellUsers by vm.users.collectAsState()
@@ -1076,6 +1080,17 @@ private fun WallRoleScreen(
                 vm.setCurrentUser(id)
                 shellUserEdit = false
             },
+            nextUpEdit = shellNextUpEdit,
+            onNextUpEditChange = { shellNextUpEdit = it },
+            nextUpAnchorX = nextUpAnchorX,
+            nextUpChoices = importantChoicesState,
+            nextUpSource = nextUpBindingState.first,
+            nextUpItem = nextUpBindingState.second,
+            onPickSource = { key ->
+                vm.setNextUpSource(key)
+                if (key == "event" || key == "any") vm.setNextUpItem("")
+            },
+            onPickItem = { id -> vm.setNextUpItem(id) },
         )
         // Status bar, top layer (层级): drawn after the panels so the scrim
         // runs below it; the calendar scrolls behind the glass. Its measured
@@ -1115,6 +1130,9 @@ private fun WallRoleScreen(
             navInfoTemp = shellInfoTemp,
             navInfoGlyph = shellInfoGlyph,
             onOpenWeather = { screen = "weather" },
+            nextUpEdit = shellNextUpEdit,
+            onNextUpEditChange = { shellNextUpEdit = it },
+            onNextUpAnchor = { nextUpAnchorX = it },
             gap = navGap,
             applistSlot = navApplistSlot,
             onSwapCell = { a, b -> vm.swapShellCell(a, b) },

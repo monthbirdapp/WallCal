@@ -804,6 +804,13 @@ internal fun MonthGrid(
         )
         grouped
     }
+    // §15.3 (v1.9): days with an important-day mark (birthday/anniversary/
+    // live countdown) — same derivation as the builder's own path.
+    val importantDays: Set<Int> = remember(dayIndex) {
+        dayIndex.filterValues { occs ->
+            occs.any { it.localKind in MonthModelBuilder.IMPORTANT_KINDS }
+        }.keys
+    }
     val counts: Map<Int, Int> = remember(dayIndex) {
         dayIndex.mapValues { (_, occs) -> occs.size }
     }
@@ -892,6 +899,7 @@ internal fun MonthGrid(
                 uiScale = uiScale,
                 showTitles = showEventText,
                 weekendCols = MonthModelBuilder.weekendCols(firstDay),
+                importantDays = importantDays,
             )
             view.setModel(model)
             // Publish for GET /render: a remote panel must see the month and
@@ -1245,6 +1253,25 @@ private fun DayList(
                             pastByGroup[scanGroup] = true
                         }
                     }
+                    // §4.1.1 (v1.2): a group mixing 2+ feed SOURCES draws a
+                    // neutral rail. Distinct feedIndex = distinct source, even
+                    // when the colours coincide.
+                    val mixedByGroup = mutableMapOf<Int, Boolean>()
+                    run {
+                        var g = -1
+                        val seen = mutableSetOf<Int>()
+                        for ((i, k) in capped.withIndex()) {
+                            val head = i == 0 || capped[i - 1].sortKey != k.sortKey ||
+                                capped[i - 1].timeText != k.timeText
+                            if (head) {
+                                if (g >= 0 && seen.size >= 2) mixedByGroup[g] = true
+                                g++
+                                seen.clear()
+                            }
+                            seen += k.occ.feedIndex
+                        }
+                        if (g >= 0 && seen.size >= 2) mixedByGroup[g] = true
+                    }
                     var group = -1
                     val rows = capped.mapIndexed { i, k ->
                         val head = i == 0 || capped[i - 1].sortKey != k.sortKey ||
@@ -1268,6 +1295,7 @@ private fun DayList(
                             groupIndex = group,
                             endTime = k.endText,
                             past = pastByGroup[group] == true,
+                            railNeutral = mixedByGroup[group] == true,
                         )
                     }
                     // §4.5 (产品口径 2026-12-07): the now-line sits on the

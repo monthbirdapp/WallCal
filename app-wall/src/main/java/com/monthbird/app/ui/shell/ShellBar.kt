@@ -27,6 +27,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableStateMapOf
@@ -141,6 +143,13 @@ fun ShellBar(
     // 2026-12-07 产品补充: the anchor now OPENS the weather page (was
     // display-only in §7); still never recorded into recents.
     onOpenWeather: () -> Unit = {},
+    // §15.4 (v1.9): long-press the control 400ms opens its config panel
+    // (rendered by ShellPanels — a bar-anchored panel, not a dialog).
+    nextUpEdit: Boolean = false,
+    onNextUpEditChange: (Boolean) -> Unit = {},
+    // Window x of the control's LEFT edge, so the panel's left rail aligns
+    // with it (§15.4: panel left = control left, clamped to 1896).
+    onNextUpAnchor: (Int) -> Unit = {},
     // Weather glyph character (v1.6 §7): an icon, so it scales with
     // sqrt(fontScale), not the text rule.
     navInfoGlyph: String? = null,
@@ -334,7 +343,19 @@ fun ShellBar(
                     // 1696 by construction. urgency tiers: quiet by default,
                     // primary only inside 15 minutes / ongoing.
                     if (nextUp != null) {
-                        NextUpControl(nextUp)
+                        // §15.4: long-press 400ms (same档 as the bar slots'
+                        // drag arm) opens the config panel. The press also
+                        // reports the control's window rect so the panel can
+                        // grow UP from the bar with its left rail aligned.
+                        Box(
+                            Modifier
+                                .onGloballyPositioned { onNextUpAnchor(it.positionInWindow().x.toInt()) }
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onLongPress = { onNextUpEditChange(true) })
+                                },
+                        ) {
+                            NextUpControl(nextUp)
+                        }
                         Spacer(Modifier.width(designPx(24)))
                     }
                     Surface(
@@ -553,6 +574,15 @@ fun ShellPanels(
     users: List<com.monthbird.app.hub.model.UserNode> = emptyList(),
     currentUserId: String = "",
     onSelectUser: (String) -> Unit = {},
+    // §15.4 (v1.9): the nextup control's config panel.
+    nextUpEdit: Boolean = false,
+    onNextUpEditChange: (Boolean) -> Unit = {},
+    nextUpAnchorX: Int = 0,
+    nextUpChoices: List<com.monthbird.app.hub.model.LocalEvents.Countdown> = emptyList(),
+    nextUpSource: String = "event",
+    nextUpItem: String = "",
+    onPickSource: (String) -> Unit = {},
+    onPickItem: (String) -> Unit = {},
 ) {
     // Refusals are a sentence over the bar for a moment, not a dialog: the
     // fix ("remove one first") is obvious and the wall must not nag.
@@ -683,6 +713,20 @@ fun ShellPanels(
                 }
             }
         }
+    }
+
+        if (nextUpEdit) {
+        NextUpConfigPanel(
+            barHeight = barHeight,
+            statusInset = statusInset,
+            anchorX = nextUpAnchorX,
+            choices = nextUpChoices,
+            source = nextUpSource,
+            item = nextUpItem,
+            onPickSource = onPickSource,
+            onPickItem = onPickItem,
+            onDismiss = { onNextUpEditChange(false) },
+        )
     }
 
     if (userEdit && users.isNotEmpty()) {
@@ -1458,5 +1502,195 @@ private fun NextUpControl(n: com.monthbird.app.ui.MonthbirdViewModel.NextUp) {
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
+    }
+}
+
+/**
+ * NAVBAR_CONTENT §15.4/15.5 (v1.9): the nextup control's config panel.
+ * Grows UP from the nav bar's top edge (the bar hugs the screen bottom —
+ * there is no "down"), width 320, top corners 24 / bottom square, left rail
+ * aligned with the control's left edge and clamped so the right edge stays
+ * on the glass. Same scrim + anchored-Surface grammar as the Home panel —
+ * never a PopupWindow (single-window layer rule). Closes on outside tap,
+ * and after 5s without input.
+ */
+@Composable
+private fun NextUpConfigPanel(
+    barHeight: Dp,
+    statusInset: Dp,
+    anchorX: Int,
+    choices: List<com.monthbird.app.hub.model.LocalEvents.Countdown>,
+    source: String,
+    item: String,
+    onPickSource: (String) -> Unit,
+    onPickItem: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    // §15.4: 5s of no input closes the panel — a wall panel must not sit
+    // open forever over the calendar.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(5_000)
+        onDismiss()
+    }
+    val fontScale = com.monthbird.app.ui.theme.LocalFontScale.current
+    val density = LocalDensity.current
+    val screenW = LocalConfiguration.current.screenWidthDp
+    val panelW = 320
+    val densityF = density.density
+    // Anchor: panel left = control left; clamp so the right edge lands at
+    // most (screen - 24) design px.
+    val leftPx = anchorX.coerceIn(0, ((screenW - 24 - panelW) * densityF).toInt().coerceAtLeast(0))
+    Box(
+        Modifier.fillMaxSize()
+            .padding(top = statusInset, bottom = barHeight)
+            .background(Color.Black.copy(alpha = 0.35f))
+            .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) },
+    ) {
+        Surface(
+            tonalElevation = 4.dp,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                topStart = 24.dp, topEnd = 24.dp,
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = with(density) { leftPx.toDp() })
+                .width(designPx(panelW)),
+        ) {
+            Column(Modifier.padding(vertical = designPx(4))) {
+                // Header: 44 tall, 13 onSurfaceVariant.
+                Box(
+                    Modifier.fillMaxWidth().height(designPx(44))
+                        .padding(start = designPx(16)),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        stringResource(R.string.nextup_cfg_title),
+                        fontSize = designPx(13 * fontScale).toSp(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val sources = listOf(
+                    "event" to R.string.nextup_src_event,
+                    "birthday" to R.string.nextup_src_birthday,
+                    "countdown" to R.string.nextup_src_countdown,
+                    "any" to R.string.nextup_src_any,
+                )
+                sources.forEach { (key, label) ->
+                    val selected = key == source
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(designPx(52))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                else Color.Transparent,
+                            )
+                            .combinedClickable(onClick = { onPickSource(key) })
+                            .padding(horizontal = designPx(16)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(label),
+                            fontSize = designPx(17 * fontScale).toSp(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Text(
+                                "\u2713",
+                                fontSize = designPx(17 * fontScale).toSp(),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                // §15.5: the second segment shows ONLY for birthday/countdown.
+                if (source == "birthday" || source == "countdown") {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = designPx(4)),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.20f),
+                    )
+                    if (choices.isEmpty()) {
+                        Text(
+                            stringResource(R.string.nextup_no_items),
+                            fontSize = designPx(13 * fontScale).toSp(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = designPx(16)),
+                        )
+                    } else {
+                        Column(
+                            Modifier.heightIn(max = designPx(8 * 52f))
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            // "All / everyone" row = empty binding (auto).
+                            val allSelected = item.isEmpty()
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .height(designPx(52))
+                                    .background(
+                                        if (allSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                        else Color.Transparent,
+                                    )
+                                    .combinedClickable(onClick = { onPickItem("") })
+                                    .padding(horizontal = designPx(16)),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.nextup_item_all),
+                                    fontSize = designPx(17 * fontScale).toSp(),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (allSelected) {
+                                    Text(
+                                        "\u2713",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            choices.forEach { cd ->
+                                val selected = cd.id == item
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .height(designPx(52))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                            else Color.Transparent,
+                                        )
+                                        .combinedClickable(onClick = { onPickItem(cd.id) })
+                                        .padding(horizontal = designPx(16)),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        cd.title,
+                                        fontSize = designPx(17 * fontScale).toSp(),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        pluralStringResource(R.plurals.countdown_days, cd.days, cd.days),
+                                        fontSize = designPx(13 * fontScale).toSp(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (selected) {
+                                        Text(
+                                            "\u2713",
+                                            fontSize = designPx(15 * fontScale).toSp(),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

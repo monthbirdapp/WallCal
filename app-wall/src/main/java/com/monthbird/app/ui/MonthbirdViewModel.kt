@@ -1769,7 +1769,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     data class NextUp(
         /** Event id, for the strip-yield dedupe (§14.8). */
         val key: String,
-        /** The RESOLVED winner: "event" | "birthday". */
+        /** The RESOLVED winner: "event" | "birthday" | "countdown". */
         val source: String,
         /** 0 far (>60min), 1 soon (15-60min), 2 imminent or ongoing. */
         val urgency: Int,
@@ -1799,8 +1799,9 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             settings.settingsFlow.map {
                 (it["nav_nextup_source"] ?: "event").lowercase()
             },
+            settings.settingsFlow.map { it["nav_nextup_item"] ?: "" },
             displayPrefs,
-        ) { occs, events, source, prefs ->
+        ) { occs, events, source, item, prefs ->
             val zone = prefs.zone
             val today = LocalDate.now(zone)
             val nowMin = java.time.LocalTime.now(zone).let { it.hour * 60 + it.minute }
@@ -1838,7 +1839,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
                     title = occ.title,
                 )
             }
-            val birthdayNextUp = LocalEvents.nextCountdown(events, today)?.let { cd ->
+            val birthdayNextUp = LocalEvents.nextCountdown(events, today, onlyId = item.takeIf { source == "birthday" && it.isNotEmpty() })?.let { cd ->
                 NextUp(
                     key = cd.id, source = "birthday",
                     // §14.4 note: birthdays have no urgency tiers.
@@ -1847,10 +1848,21 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
                     title = cd.title,
                 )
             }
+            // §15.1 (v1.9): countdown — a user-created one-off target date.
+            // No "ago" phase: past the date the entry is archived (§15.2).
+            val countdownNextUp = LocalEvents.nextCountdownOnce(events, today, onlyId = item.takeIf { source == "countdown" && it.isNotEmpty() })?.let { cd ->
+                NextUp(
+                    key = cd.id, source = "countdown",
+                    urgency = 0,
+                    birthdayDays = cd.days, birthdayPast = false,
+                    title = cd.title,
+                )
+            }
             when (source) {
                 "event" -> eventNextUp
                 "birthday" -> birthdayNextUp
-                else -> listOfNotNull(eventNextUp, birthdayNextUp).minByOrNull { n ->
+                "countdown" -> countdownNextUp
+                else -> listOfNotNull(eventNextUp, birthdayNextUp, countdownNextUp).minByOrNull { n ->
                     if (n.source == "event") {
                         val m = n.startMinute
                         if (n.day == today) m - nowMin else m - nowMin + 24 * 60
@@ -1872,6 +1884,38 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
             // a nextup control already shows is skipped here.
             LocalEvents.nextCountdown(events, LocalDate.now(prefs.zone), excludeIds = shown)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * §15.5 (v1.9): the config panel's second-segment rows — every yearly
+     * important day as its next anniversary, plus every live countdown,
+     * nearest first. Empty state text and a "新建" affordance are the UI's.
+     */
+    val importantChoices: StateFlow<List<LocalEvents.Countdown>> =
+        combine(localEvents, displayPrefs) { events, prefs ->
+            val today = LocalDate.now(prefs.zone)
+            val yearly = events.filter { it.yearly }.mapNotNull { e ->
+                val next = com.monthbird.app.calendar.DayDistance.nextAnniversary(e.date, today)
+                val days = com.monthbird.app.calendar.DayDistance.between(today, next)
+                LocalEvents.Countdown(e.id, e.title, next, days.toInt(), e.kind)
+            }
+            (yearly + LocalEvents.countdownList(events, today)).sortedBy { it.days }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** §15.4: the panel's source pick lands directly in the ENUM setting. */
+    fun setNextUpSource(key: String) =
+        viewModelScope.launch { settings.setSetting("nav_nextup_source", key) }
+
+    /** §15.5: the second-segment pick ("" = 全部/auto). */
+    fun setNextUpItem(id: String) =
+        viewModelScope.launch { settings.setSetting("nav_nextup_item", id) }
+
+    /** The control's current bindings, for the panel's tick marks. */
+    val nextUpBinding: StateFlow<Pair<String, String>> =
+        combine(
+            settings.settingsFlow.map { (it["nav_nextup_source"] ?: "event").lowercase() },
+            settings.settingsFlow.map { it["nav_nextup_item"] ?: "" },
+        ) { src, item -> src to item }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "event" to "")
 
     /**
      * 年视图的数据 (2026-12-06): the whole year expanded in one window.

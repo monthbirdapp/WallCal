@@ -211,6 +211,9 @@ fun ShellBar(
                 // 2026-12-06), so the household can see what Home opens.
                 Column(
                     Modifier
+                        // NAVBAR_CONTENT §3.4: Home's capsule left edge sits
+                        // at design x=24, so the slot box itself is inset.
+                        .padding(start = designPx(24))
                         // BARS_SPEC §2 (设计回执 2026-12-07): the 76x62 active
                         // capsule overflows the 64 press box on purpose — the
                         // SLOT must reserve 76 or the capsule hits neighbours.

@@ -171,7 +171,7 @@ fun DatePickerPanel(
                                     height = d(156f),
                                     radius = 12f,
                                     fill = if (selected) colors.primary
-                                    else colors.surfaceVariant,
+                                    else cellFill,
                                     // v1.1 #7: current year = 2px onSurface
                                     // outline - one "current" colour for the
                                     // whole panel (an orange ring can drown in
@@ -225,7 +225,7 @@ fun DatePickerPanel(
                                     height = d(52f),
                                     radius = 12f,
                                     fill = if (selected) colors.primary
-                                    else colors.surfaceVariant,
+                                    else cellFill,
                                     onClick = {
                                         // #2: picked follows the month - keep
                                         // the day number, clamp to the month end

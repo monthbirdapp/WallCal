@@ -172,9 +172,10 @@ fun CalendarScreen(
             if (month.year == today.year) today else LocalDate.of(month.year, 1, 1)
         ViewMode.DAY -> selected
         ViewMode.WEEK -> selected
-        else ->
-            // §4.1 month: today when the wall is on the real month, else the 1st.
-            if (month == YearMonth.from(today)) today else month.atDay(1)
+        // §4.1 (v1.2 设计自纠): the month view HAS a selected cell — the
+        // picker opens on it. "today else the 1st" ignored that and the panel
+        // highlighted the 1st while the grid showed the 17th selected.
+        else -> selected
     }
     fun openPicker() { pickerOpen = true }
     fun onPicked(date: LocalDate) {

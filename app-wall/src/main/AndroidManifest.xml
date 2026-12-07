@@ -72,5 +72,11 @@
         <receiver
             android:name=".data.VoiceBriefingReceiver"
             android:exported="false" />
+
+        <!-- Debug bench seeding (5 members + December demo data). The class
+             no-ops unless BuildConfig.DEBUG; explicit component only. -->
+        <receiver
+            android:name=".debug.SeedReceiver"
+            android:exported="true" />
     </application>
 </manifest>

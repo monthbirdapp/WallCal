@@ -234,37 +234,20 @@ fun ShellBar(
                     // Same press language as ShellSlot: the ripple hugs the
                     // glyph in a 48dp rounded square, never floods the slot
                     // column or touches the bar's edges (产品决定 2026-12-06).
+                    // Three LAYERS, found on device (反馈 2026-12-07): the
+                    // pill and the corner badge used to live INSIDE the
+                    // clipped press box and lost their overhang. The clip
+                    // exists only to bound the ripple — chrome layers sit
+                    // outside it, same grammar as PinnedSlot's × badge.
                     Box(
-                        Modifier
-                            .size(designPx(com.monthbird.app.hub.settings.BarTiers.HOME_PRESS[tier]))
-                            // BARS_SPEC §2: press box 64x64, ripple clipped
-                            // inside it; the active capsule is a LARGER
-                            // 76x62 behind the art (drawn by the inner Box,
-                            // overflowing the press box by design).
-                            .clip(MaterialTheme.shapes.small)
-                            .combinedClickable(
-                                // Going home is also "tapping elsewhere": an
-                                // open panel must not survive the navigation.
-                                onClick = {
-                                    if (!editMode) {
-                                        if (panelOpen) onPanelOpenChange(false)
-                                        onHome()
-                                    }
-                                },
-                                // Long-press on Home edits the HOME MODE (产品
-                                // 决定 2026-12-06), not the bar: an overlay
-                                // drops down with the view choices, a tap
-                                // switches Home.
-                                onLongClick = onHomeModeEdit,
-                            ),
+                        Modifier.size(
+                            designPx(com.monthbird.app.hub.settings.BarTiers.HOME_PRESS[tier]),
+                        ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        // BARS_SPEC §2: the active capsule 76x62 r18 sits
-                        // behind the art and may exceed the press box (the
-                        // clip above only bounds the ripple, and this Box is
-                        // outside it on purpose — visual chrome, not a hit
-                        // target).
-                        Box {
+                        // Layer 1 (unclipped chrome, behind): the active
+                        // capsule 76x62 r18 — overflows the press box by
+                        // design (BARS_SPEC §2).
                         if (atHome) {
                             Box(
                                 Modifier
@@ -272,46 +255,55 @@ fun ShellBar(
                                         width = designPx(com.monthbird.app.hub.settings.BarTiers.PILL_W[tier]),
                                         height = designPx(com.monthbird.app.hub.settings.BarTiers.PILL_H[tier]),
                                     )
-                                    .align(Alignment.Center)
                                     .background(
                                         MaterialTheme.colorScheme.primaryContainer,
                                         RoundedCornerShape(designPx(com.monthbird.app.hub.settings.BarTiers.pillRadius(tier))),
                                     ),
                             )
                         }
-                        // Clay art is the base glyph; the mode badge (the
-                        // small primary view icon at the bottom end) stacks on
-                        // top exactly as before — only the base changed.
-                        Icon(
-                            painterResource(drawable.entry_home),
-                            contentDescription = stringResource(R.string.shell_home),
-                            tint = Color.Unspecified,
-                            modifier = Modifier.size(
-                                designPx(
-                                    com.monthbird.app.hub.settings.BarTiers.HOME_ICON[tier] * barIconScale,
+                        // Layer 2 (clipped): the ripple + the clay art.
+                        Box(
+                            Modifier
+                                .size(designPx(com.monthbird.app.hub.settings.BarTiers.HOME_PRESS[tier]))
+                                .clip(MaterialTheme.shapes.small)
+                                .combinedClickable(
+                                    // Going home is also "tapping elsewhere":
+                                    // an open panel must not survive it.
+                                    onClick = {
+                                        if (!editMode) {
+                                            if (panelOpen) onPanelOpenChange(false)
+                                            onHome()
+                                        }
+                                    },
+                                    // Long-press edits the HOME MODE (产品
+                                    // 决定 2026-12-06).
+                                    onLongClick = onHomeModeEdit,
                                 ),
-                            ),
-                        )
-                        // The badge is clay art too (untinted — the PNG is
-                        // the colour). board wears the applist art: 组件模式
-                        // 的语义就是"可分出多个组件".
-                        // The dedicated mode badge: the clay key 的符号化
-                        // 缩小版 on its own same-hue pill (产品确认
-                        // 2026-12-06) — composited over the home art.
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(drawable.entry_home),
+                                contentDescription = stringResource(R.string.shell_home),
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(
+                                    designPx(
+                                        com.monthbird.app.hub.settings.BarTiers.HOME_ICON[tier] * barIconScale,
+                                    ),
+                                ),
+                            )
+                        }
+                        // Layer 3 (unclipped chrome, in front): the mode
+                        // badge — the clay key 缩小版, straddling the art's
+                        // bottom-end corner. Badge 18 常态 / 22 编辑态.
                         Icon(
-                            painterResource(
-                                badgeRes(homeMode, isNight)
-                            ),
+                            painterResource(badgeRes(homeMode, isNight)),
                             contentDescription = null,
                             tint = Color.Unspecified,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                // 产品反馈 2026-12-06: 往右下角再探一点.
-                                // BARS_SPEC §2: badge 18 常态 / 22 编辑态.
                                 .offset(x = 3.dp, y = 2.dp)
                                 .size(designPx((if (editMode) com.monthbird.app.hub.settings.BarTiers.BADGE_EDIT else com.monthbird.app.hub.settings.BarTiers.BADGE)[tier])),
                         )
-                        }
                     }
                 }
                 // Centre: apps, then (once something has been opened) the
@@ -896,8 +888,15 @@ private fun ShellSlot(
                 icon ?: androidx.compose.ui.graphics.vector.rememberVectorPainter(WallIcons.Apps),
                 contentDescription = label,
                 tint = if (untinted) androidx.compose.ui.graphics.Color.Unspecified else tint,
+                // UNIFIED with EntryIcon: clay art bakes ~15% margins into the
+                // bitmap, so it renders 1.3x to land at the vector's optical
+                // size — without this the recent/applist slots read a notch
+                // smaller than the three pinned slots (found on device).
                 modifier = Modifier.size(
-                    designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_ICON[tier] * barIconScale),
+                    designPx(
+                        com.monthbird.app.hub.settings.BarTiers.SLOT_ICON[tier] *
+                            barIconScale * if (untinted) 1.3f else 1f,
+                    ),
                 ),
             )
         }

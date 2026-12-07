@@ -233,7 +233,12 @@ object EntryRegistry {
     private fun clayResFor(id: String): Int? = when {
         id == "page.month" -> drawable.entry_month
         id == "page.week" -> drawable.entry_week_list
-        id == "page.timeline" -> drawable.entry_week_timeline
+        // entry_week_timeline is the RETIRED PNG (128px canvas vs the 96px
+        // webp base) — at the shared 1.3x optical scale it read a full notch
+        // larger than its neighbours in the bar (产品反馈 2026-12-07). It
+        // draws the line vector until the week merge delivers its webp
+        // (DESIGN_REQUESTS #11).
+        // id == "page.timeline" -> drawable.entry_week_timeline
         id == "page.year" -> drawable.entry_year
         id == "page.checklist" || id.startsWith("page.checklist:") -> drawable.entry_tasks
         id == "page.table" || id.startsWith("page.table:") -> drawable.entry_table

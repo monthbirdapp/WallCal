@@ -64,6 +64,11 @@ class SettingsStore private constructor(private val context: Context) {
         val done: CompletableDeferred<Unit>
         data class Upsert(val row: LocalEventEntity, override val done: CompletableDeferred<Unit>) : EventWrite
         data class Delete(val id: String, override val done: CompletableDeferred<Unit>) : EventWrite
+        /** Debug seeding / restore: upsert every row (ids not in the list are left alone — seeding only owns `seed`-prefixed ids). */
+        data class ReplaceAll(
+            val rows: List<LocalEventEntity>,
+            override val done: CompletableDeferred<Unit>,
+        ) : EventWrite
     }
 
     private val localEventsMemory = Any()
@@ -78,6 +83,7 @@ class SettingsStore private constructor(private val context: Context) {
                     when (op) {
                         is EventWrite.Upsert -> localEventDao.upsert(op.row)
                         is EventWrite.Delete -> localEventDao.delete(op.id)
+                        is EventWrite.ReplaceAll -> op.rows.forEach { localEventDao.upsert(it) }
                     }
                 }.fold(
                     onSuccess = { op.done.complete(Unit) },
@@ -1084,6 +1090,22 @@ class SettingsStore private constructor(private val context: Context) {
             localEventsQueue.trySend(EventWrite.Upsert(LocalEventEntity.from(event), done))
         }
         // Memory is already visible; wait only for the row to be durable.
+        done.await()
+    }
+
+    /**
+     * Bulk replace (debug seeding, restores): one memory swap + a queue of
+     * row deletes/upserts. Idempotent by id like [addLocalEvent].
+     */
+    suspend fun replaceLocalEvents(events: List<LocalEvent>) {
+        localEventsReady.await()
+        val done = CompletableDeferred<Unit>()
+        synchronized(localEventsMemory) {
+            localEventsState.value = events
+            localEventsQueue.trySend(EventWrite.ReplaceAll(events.map {
+                LocalEventEntity.from(it)
+            }, done))
+        }
         done.await()
     }
 

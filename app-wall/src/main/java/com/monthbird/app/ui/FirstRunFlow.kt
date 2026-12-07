@@ -738,7 +738,7 @@ fun ControlFirstRun(vm: MonthbirdViewModel) {
             // Visible but not lie-ing: the account path is batch 6. A disabled
             // card states why rather than hiding that the model has a third leg.
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(Spacing.controlSmallRadius),
                 color = MaterialTheme.colorScheme.surface,
                 border = androidx.compose.foundation.BorderStroke(
                     1.dp, MaterialTheme.colorScheme.outlineVariant,

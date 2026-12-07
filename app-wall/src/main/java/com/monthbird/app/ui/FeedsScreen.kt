@@ -524,7 +524,7 @@ private fun HolidayPresets(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(Spacing.microRadius))
                     .clickable { onAdd(name, url) }
                     .padding(horizontal = Spacing.m, vertical = Spacing.xs),
             )

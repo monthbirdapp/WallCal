@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.monthbird.app.skin.clay.ClayTokens
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 
 /**
  * Design tokens — the only place raw colors/sizes live. A skin is one
@@ -46,6 +48,16 @@ object Spacing {
     val blockRadius: Dp = 12.dp
     /** Calendar cell block (26–28dp tall cell + 12 = capsule). */
     val cellRadius: Dp = 12.dp
+    /** Selected-cell stroke / small controls (radius.control). */
+    val controlRadius: Dp = 14.dp
+    // ---- 占位档（设计未定稿，值=现状收敛值）: DESIGN_REQUESTS.md #1 ----------
+    // 不允许再发明新值；设计定稿后只改这里的数字 + tokens/radius.json。
+    /** Inline chips / steppers (现状 6dp). */
+    val microRadius: Dp = 6.dp
+    /** Status-bar tag chip (现状 8dp). */
+    val tagRadius: Dp = 8.dp
+    /** Small control background: picker rows, voice hint (现状 10dp). */
+    val controlSmallRadius: Dp = 10.dp
     /** Sheet rising from the bottom edge (appList, picker). */
     val sheetRadius: Dp = 28.dp
     /** Full capsule: island, pill chips. */
@@ -134,6 +146,12 @@ data class EdgeInsets(
  * literals; the user font-size setting multiplies them (see [LocalFontScale]).
  */
 object AppType {
+
+    // ---- 字距占位档（DESIGN_REQUESTS.md #2）---------------------------------
+    /** Status-bar clock digits tracking (现状 1sp). */
+    val TRACKING_CLOCK: TextUnit = 1.sp
+    /** Section-header letter spacing (现状 1.2sp). */
+    val TRACKING_HEAD: TextUnit = 1.2.sp
     /** Screensaver wall clock. */
     const val CLOCK: Float = 64f
     /** Screensaver date / weather line. */

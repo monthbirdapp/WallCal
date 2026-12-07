@@ -70,6 +70,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import com.monthbird.app.ui.theme.AppType
 
 private val DOT_COLORS = listOf(
     Color(0xFF9A5B2B), Color(0xFF2B6C9A), Color(0xFF4C9A2B),
@@ -544,7 +545,7 @@ internal fun WeekdaysHeader(firstDay: java.time.DayOfWeek) {
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.sp,
+                letterSpacing = AppType.TRACKING_CLOCK,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -861,7 +862,7 @@ internal fun MonthGrid(
 @Composable
 private fun NoteStrip(text: String, onDismiss: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(Spacing.controlSmallRadius),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
@@ -909,7 +910,7 @@ private fun CountdownStrip(countdown: LocalEvents.Countdown) {
         )
     }
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(Spacing.controlSmallRadius),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -944,7 +945,7 @@ private fun CountdownStrip(countdown: LocalEvents.Countdown) {
 @Composable
 private fun SetupCard(onOpenSettings: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(Spacing.controlSmallRadius),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -992,7 +993,7 @@ private fun DayList(
     val remindMark = stringResource(R.string.checklist_remind_mark)
     androidx.compose.material3.Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(Spacing.controlSmallRadius),
         color = MaterialTheme.colorScheme.surface,
         border = androidx.compose.foundation.BorderStroke(
             1.dp, MaterialTheme.colorScheme.outlineVariant
@@ -1180,7 +1181,7 @@ internal fun EventDetailOverlay(
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(Spacing.innerCardRadius),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
             modifier = Modifier

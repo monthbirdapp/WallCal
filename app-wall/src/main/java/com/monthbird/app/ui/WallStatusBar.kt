@@ -472,7 +472,7 @@ private fun ModeDropdown(
     Row(
         Modifier
             .heightIn(min = Touch.minTarget)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Spacing.tagRadius))
             .onGloballyPositioned { origin = it.positionInRoot() }
             .clickable {
                 // Press-to-menu, measured like every other interaction so the
@@ -528,7 +528,7 @@ fun ModeMenu(
                 )
         )
         androidx.compose.material3.Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(Spacing.controlSmallRadius),
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 6.dp,
             modifier = Modifier

@@ -81,7 +81,7 @@ fun AlarmOverlay(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(Spacing.cardRadius),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
             modifier = Modifier.widthIn(max = 720.dp).padding(Spacing.l),
@@ -135,7 +135,7 @@ fun AlarmOverlay(
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(Spacing.controlRadius),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     ) {

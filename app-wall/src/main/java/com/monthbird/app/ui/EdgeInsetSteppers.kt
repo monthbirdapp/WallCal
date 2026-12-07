@@ -166,7 +166,7 @@ private fun StepButton(
     Box(
         Modifier
             .size(Touch.minTarget)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(Spacing.microRadius))
             .background(
                 if (enabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                 else Color.Transparent

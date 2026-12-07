@@ -574,7 +574,7 @@ private fun AssigneeRow(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(Spacing.tagRadius),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer
         else androidx.compose.ui.graphics.Color.Transparent,
         modifier = Modifier
@@ -620,7 +620,7 @@ private fun TimePickerDialog(
                 items(options) { minute ->
                     val selected = minute == (initial / 30) * 30
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(Spacing.tagRadius),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer
                         else androidx.compose.ui.graphics.Color.Transparent,
                         modifier = Modifier

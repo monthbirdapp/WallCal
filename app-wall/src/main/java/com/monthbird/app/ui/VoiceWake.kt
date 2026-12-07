@@ -29,6 +29,7 @@ import com.monthbird.app.ui.icons.WallIcons
 import com.monthbird.app.ui.theme.Spacing
 import com.monthbird.app.voice.WakeWord
 import java.util.Locale
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 /**
  * Runs voice input while the wall screen is actually visible.
@@ -266,7 +267,7 @@ private fun Strip(text: String, action: String?, onDismiss: () -> Unit) {
         contentAlignment = androidx.compose.ui.Alignment.TopCenter,
     ) {
         androidx.compose.material3.Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(Spacing.controlSmallRadius),
             color = MaterialTheme.colorScheme.secondaryContainer,
             shadowElevation = 3.dp,
         ) {

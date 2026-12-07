@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import com.monthbird.app.R
 import com.monthbird.app.ui.theme.Spacing
+import com.monthbird.app.ui.theme.AppType
 
 /**
  * Shared settings building blocks — the wall unit's settings screen and the
@@ -104,7 +105,7 @@ fun SettingsSection(
                     title.uppercase(),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.2.sp,
+                    letterSpacing = AppType.TRACKING_HEAD,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -194,7 +195,7 @@ fun <T> SettingChipRow(
                 color = if (active) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(Spacing.microRadius))
                     .background(
                         if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                         else androidx.compose.ui.graphics.Color.Transparent
@@ -236,7 +237,7 @@ fun <T> WrappingChipRow(
                 color = if (active) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(Spacing.microRadius))
                     .background(
                         if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                         else androidx.compose.ui.graphics.Color.Transparent

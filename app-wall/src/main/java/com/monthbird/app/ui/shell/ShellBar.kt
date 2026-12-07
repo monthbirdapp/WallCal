@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.monthbird.app.ui.theme.Spacing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -203,7 +204,7 @@ fun ShellBar(
                             .background(
                                 if (atHome) MaterialTheme.colorScheme.primaryContainer
                                 else androidx.compose.ui.graphics.Color.Transparent,
-                                androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                RoundedCornerShape(Spacing.chipRadius),
                             )
                             .clip(MaterialTheme.shapes.small)
                             .combinedClickable(

@@ -419,6 +419,10 @@ message ReportedState {
   // default 20, adjustable 8–48), reported so controllers render the same
   // chrome the wall draws.
   int32 nav_gap = 57;
+  // Which of the four movable cells (positions 2-5) the AppList slot
+  // occupies; 0 = right of the recent slot (NAVBAR_CONTENT §2.2: draggable,
+  // never deletable).
+  int32 nav_applist_slot = 58;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -875,6 +879,8 @@ message DesiredSettings {
   optional int32 status_bar_height = 49;
   // The nav bar centre group's slot gap in design px (NAVBAR_CONTENT §3.2).
   optional int32 nav_gap = 50;
+  // NAVBAR_CONTENT §2.2: AppList is draggable among the 4 movable cells.
+  optional int32 nav_applist_slot = 51;
 }
 
 // Same shape as DisplayState, same optional semantics.

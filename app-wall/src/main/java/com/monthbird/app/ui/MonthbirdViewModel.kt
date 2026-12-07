@@ -369,6 +369,23 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Edit-mode drag among the four MOVABLE cells (NAVBAR_CONTENT §2.2:
+     * AppList is draggable, never deletable). Cell 0 is AppList, cells 1-3
+     * are the pinned positions. A pin↔pin drag swaps storage positions; an
+     * AppList↔pin drag only moves the AppList pointer — the pin that lived
+     * in the target cell slides into the vacated one automatically, because
+     * pins fill the non-AppList cells in storage order.
+     */
+    fun swapShellCell(a: Int, b: Int) {
+        if (a == b || a !in 0..3 || b !in 0..3) return
+        if (a > 0 && b > 0) {
+            swapShellPins(a - 1, b - 1)
+        } else {
+            setNavApplistSlot(if (a == 0) b else a)
+        }
+    }
+
     /** Status-bar action slots: same refuse-not-replace contract as pins. */
     fun addShellAction(id: String, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
@@ -453,6 +470,20 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     fun setNavGap(value: Int) {
         viewModelScope.launch {
             settings.setSetting("nav_gap", value.coerceIn(8, 48).toString())
+        }
+    }
+
+    /**
+     * Which of the four movable cells AppList occupies (NAVBAR_CONTENT §2.2:
+     * draggable, never deletable). 0 = right of the recent slot.
+     */
+    val navApplistSlot: StateFlow<Int> = settings.settingsFlow
+        .map { (it["nav_applist_slot"]?.toIntOrNull() ?: 0).coerceIn(0, 3) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun setNavApplistSlot(value: Int) {
+        viewModelScope.launch {
+            settings.setSetting("nav_applist_slot", value.coerceIn(0, 3).toString())
         }
     }
 

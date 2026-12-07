@@ -40,6 +40,9 @@ object BarTiers {
     val SLOT_W = intArrayOf(56, 64, 76)
     val SLOT_ICON = intArrayOf(36, 44, 52)
     val SLOT_PRESS = intArrayOf(48, 64, 72)
+    // NAVBAR_CONTENT §7 (v1.6): the right anchor block 152/176/208.
+    val NAV_INFO_W = intArrayOf(152, 176, 208)
+    val NAV_INFO_H = intArrayOf(40, 40, 48)
 
     val STATUS_TIME = intArrayOf(19, 22, 26)
     val STATUS_DATE = intArrayOf(13, 15, 18)

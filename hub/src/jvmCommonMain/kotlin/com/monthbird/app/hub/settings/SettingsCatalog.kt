@@ -333,6 +333,9 @@ object SettingsCatalog {
         // A plain range, not tiers: spacing is continuous preference, the
         // default 20 is the design's 正常档 value.
         Def("nav_gap", INT, "20", attribution = Attribution.SCREEN, range = 8..48),
+        // Which movable cell (0-3, positions 2-5) AppList sits in
+        // (NAVBAR_CONTENT §2.2: draggable, never deletable).
+        Def("nav_applist_slot", INT, "0", attribution = Attribution.SCREEN, range = 0..3),
         // Who is acting on this wall right now (a UserNode id, empty = none).
         // Not access control — the wall is a shared device and this picks the
         // default author and task completer — so any controller may set it,

@@ -722,7 +722,9 @@ private fun WallRoleScreen(
         }.getOrNull()
     }
     val shellInfoTemp = shellWeather?.let { "${it.temperature}°" }
+    val shellInfoGlyph = shellWeather?.glyph
     val navGap by vm.navGap.collectAsState()
+    val navApplistSlot by vm.navApplistSlot.collectAsState()
     val navHeightDp by vm.navHeight.collectAsState()
     LaunchedEffect(Unit) { vm.refreshShell() }
     val tables by vm.tables.collectAsState()
@@ -1088,8 +1090,10 @@ private fun WallRoleScreen(
             onHome = { screen = "home" },
             navInfoDate = shellInfoDate,
             navInfoTemp = shellInfoTemp,
+            navInfoGlyph = shellInfoGlyph,
             gap = navGap,
-            onSwapPins = { a, b -> vm.swapShellPins(a, b) },
+            applistSlot = navApplistSlot,
+            onSwapCell = { a, b -> vm.swapShellCell(a, b) },
             homeMode = homeMode,
             atHome = screen == "home",
             onHomeModeEdit = { shellHomeModeEdit = true },

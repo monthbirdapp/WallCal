@@ -136,10 +136,17 @@ fun ShellBar(
     // missing reading renders `--` and keeps the block.
     navInfoDate: String? = null,
     navInfoTemp: String? = null,
+    // Weather glyph character (v1.6 §7): an icon, so it scales with
+    // sqrt(fontScale), not the text rule.
+    navInfoGlyph: String? = null,
     // The centre group's slot gap in design px (NAVBAR_CONTENT §3.2).
     gap: Int = 20,
-    // Edit-mode drag between page slots: swap the two positions (§5).
-    onSwapPins: (Int, Int) -> Unit = { _, _ -> },
+    // Which movable cell (0-3) AppList sits in (v1.6 §2.2: draggable,
+    // never deletable).
+    applistSlot: Int = 0,
+    // Edit-mode drag among the four movable cells: swap (§5). Cell 0 is
+    // AppList, cells 1-3 are the pinned positions.
+    onSwapCell: (Int, Int) -> Unit = { _, _ -> },
     // Home's fixed view (产品决定 2026-12-06), drawn as a small badge on the
     // home icon's bottom-right corner.
     homeMode: String = "month",
@@ -311,34 +318,55 @@ fun ShellBar(
                 // pinned slots. The slots keep their positions: an unfilled
                 // one shows a grey bordered plus — in the normal state too
                 // (产品决定), so the household can see there is room.
-                // NAVBAR_CONTENT §7: the weather-time anchor, a fixed
-                // 176x40 display-only block at the right edge. Missing data
-                // keeps the block (温度 `--`) — the anchor must not collapse
-                // and drag the centre group sideways. No interaction at all.
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(designPx(12)),
-                    modifier = Modifier.align(Alignment.CenterEnd),
+                // NAVBAR_CONTENT §7 (v1.6): the weather-time anchor,
+                // display-only at the right edge — bar inset 24, so the block
+                // spans 1720..1896. Per-tier 152/176/208. Missing data keeps
+                // the block (温度 `--`) — the anchor must not collapse and
+                // drag the centre group sideways. No interaction at all.
+                Row(
+                    Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        Modifier.width(designPx(176)).height(designPx(40))
-                            .padding(horizontal = designPx(12)),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        shape = RoundedCornerShape(designPx(12)),
                     ) {
-                        Text(
-                            navInfoDate ?: "--",
-                            fontSize = designPx(15 * LocalFontScale.current).toSp(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                        Text(
-                            navInfoTemp ?: "--",
-                            fontSize = designPx(17 * LocalFontScale.current).toSp(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                        Row(
+                            Modifier
+                                .width(designPx(com.monthbird.app.hub.settings.BarTiers.NAV_INFO_W[tier]))
+                                .height(designPx(com.monthbird.app.hub.settings.BarTiers.NAV_INFO_H[tier]))
+                                .padding(horizontal = designPx(12)),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                navInfoDate ?: "--",
+                                fontSize = designPx(15 * LocalFontScale.current).toSp(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // §7 v1.6: the glyph is an ICON — it rides
+                                // sqrt(fontScale) like every other glyph, not
+                                // the linear text rule, or it would outgrow
+                                // its own block at fontScale 1.30.
+                                if (navInfoGlyph != null) {
+                                    Text(
+                                        navInfoGlyph,
+                                        fontSize = designPx(20 * barIconScale).toSp(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Text(
+                                    navInfoTemp ?: "--",
+                                    fontSize = designPx(17 * LocalFontScale.current).toSp(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
+                    Spacer(Modifier.width(designPx(24)))
                 }
                 // NAVBAR_CONTENT v1.5 (落地 2026-12-07): five rigid typed
                 // slots — 位1 recent (locked), 位2 applist, 位3-5 page pins —
@@ -382,51 +410,64 @@ fun ShellBar(
                                 ),
                         )
                     }
-                    // 位2: applist, fixed.
-                    ShellSlot(
-                        tier = tier,
-                        icon = painterResource(drawable.entry_applist),
-                        untinted = true,
-                        label = stringResource(R.string.shell_apps),
-                        enabled = !editMode && !dragging,
-                        // Toggle: the bar sits above the scrim (层级), so a
-                        // second tap lands here and must close the panel.
-                        // Disabled in edit mode: the picker is already the
-                        // app list — a second panel must not stack on it.
-                        onClick = { onPanelOpenChange(!panelOpen) },
-                        onLongClick = { onEditModeChange(true) },
-                    )
-                    // 位3-5: page slots. Types never mix (§2.2): these three
-                    // hold PAGE entries only — actions moved to the status
-                    // bar (SHELL_NAV §8.19) and the picker lists pages only.
-                    for (i in 0 until ShellLogic.PINNED_MAX) {
+                    val drop: () -> Unit = {
+                        // Swap with the nearest movable-cell centre under the
+                        // finger; nothing in range means an inertial flick,
+                        // so everything stays.
+                        var best = -1
+                        var bestD = Float.MAX_VALUE
+                        slotCenters.forEach { (j, c) ->
+                            val d = (dragPos - c).getDistance()
+                            if (d < bestD) { bestD = d; best = j }
+                        }
+                        if (best >= 0 && best != dragIndex && bestD <= dropRange) {
+                            onSwapCell(dragIndex, best)
+                        }
+                        dragIndex = -1
+                    }
+                    // 位2-5: the four MOVABLE cells. Cell 0 is AppList —
+                    // draggable (产品 2026-12-07 原话: 只能长按调整位置不能
+                    // 删除), never a picker target, no × badge. Cells 1-3 are
+                    // the page pins; types never mix (§2.2), so the picker
+                    // lists PAGE entries only and actions stay on the status
+                    // bar (SHELL_NAV §8.19).
+                    for (cell in 0 until ShellLogic.PINNED_MAX + 1) {
                         Spacer(Modifier.width(designPx(gap)))
-                        val entry = pinned.getOrNull(i)?.let { byId[it] }
-                        if (entry != null) {
+                        val isApplist = cell == applistSlot
+                        val pinIndex = cell - if (applistSlot < cell) 1 else 0
+                        val entry = if (isApplist) null else pinned.getOrNull(pinIndex)?.let { byId[it] }
+                        if (isApplist) {
+                            ShellSlot(
+                                tier = tier,
+                                icon = painterResource(drawable.entry_applist),
+                                untinted = true,
+                                label = stringResource(R.string.shell_apps),
+                                editMode = editMode,
+                                enabled = !editMode && !dragging,
+                                // Toggle: the bar sits above the scrim (层级),
+                                // so a second tap lands here and must close the
+                                // panel. Disabled in edit mode: the picker is
+                                // already the app list — no second panel.
+                                onClick = { onPanelOpenChange(!panelOpen) },
+                                onLongClick = { onEditModeChange(true) },
+                                dragging = dragIndex == cell,
+                                dropTarget = dragging && dragIndex != cell,
+                                onPositioned = { slotCenters[cell] = it },
+                                onDragStart = { dragIndex = cell },
+                                onDrag = { dragPos = it },
+                                onDragEnd = drop,
+                            )
+                        } else if (entry != null) {
                             PinnedSlot(
                                 tier = tier,
                                 entry = entry,
                                 editMode = editMode,
-                                dragging = dragIndex == i,
-                                dropTarget = dragging && dragIndex != i,
-                                onPositioned = { slotCenters[i] = it },
-                                onDragStart = { dragIndex = i },
+                                dragging = dragIndex == cell,
+                                dropTarget = dragging && dragIndex != cell,
+                                onPositioned = { slotCenters[cell] = it },
+                                onDragStart = { dragIndex = cell },
                                 onDrag = { dragPos = it },
-                                onDragEnd = {
-                                    // Swap with the nearest page-slot centre
-                                    // under the finger; nothing in range means
-                                    // an inertial flick, so the pin stays.
-                                    var best = -1
-                                    var bestD = Float.MAX_VALUE
-                                    slotCenters.forEach { (j, c) ->
-                                        val d = (dragPos - c).getDistance()
-                                        if (d < bestD) { bestD = d; best = j }
-                                    }
-                                    if (best >= 0 && best != dragIndex &&
-                                        bestD <= dropRange
-                                    ) onSwapPins(dragIndex, best)
-                                    dragIndex = -1
-                                },
+                                onDragEnd = drop,
                                 onOpen = { onOpen(entry) },
                                 onUnpin = { onUnpin(entry.def.id) },
                                 onLongClick = { onEditModeChange(true) },
@@ -435,8 +476,13 @@ fun ShellBar(
                             // §4.1 (用户选 1): an empty slot occupies its S
                             // width but renders NOTHING in the normal state —
                             // a wall panel must not hang a permanent to-do
-                            // hint. Edit mode draws the dashed frame + plus.
-                            EmptySlotBox(tier = tier)
+                            // hint. Edit mode draws the outlined frame + plus;
+                            // it is a drop target, never a drag source.
+                            EmptySlotBox(
+                                tier = tier,
+                                dropTarget = dragging && dragIndex != cell,
+                                onPositioned = { slotCenters[cell] = it },
+                            )
                         } else {
                             Spacer(
                                 Modifier.width(
@@ -676,7 +722,21 @@ private fun ShellSlot(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // v1.6: AppList is draggable among the movable cells (§2.2) — same
+    // drag state language as PinnedSlot, defaults keep other call sites flat.
+    editMode: Boolean = false,
+    dragging: Boolean = false,
+    dropTarget: Boolean = false,
+    onPositioned: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    onDragStart: () -> Unit = {},
+    onDrag: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
 ) {
+    // Drag reports LOCAL position; the bar compares drop candidates in root
+    // space, so carry the press box's own top-left for the conversion.
+    var slotTopLeft by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    }
     val tint = if (enabled) MaterialTheme.colorScheme.onSurface
     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
     // One gesture owner for tap AND long-press. Two owners do not work: a
@@ -691,7 +751,28 @@ private fun ShellSlot(
     Column(
         modifier
             .widthIn(min = designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier]))
-            .fillMaxHeight(),
+            .fillMaxHeight()
+            .onGloballyPositioned { coords ->
+                onPositioned(
+                    coords.positionInRoot() +
+                        androidx.compose.ui.geometry.Offset(
+                            coords.size.width / 2f, coords.size.height / 2f,
+                        ),
+                )
+            }
+            .pointerInput(editMode) {
+                if (editMode) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { onDragStart() },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            onDrag(change.position + slotTopLeft)
+                        },
+                        onDragEnd = { onDragEnd() },
+                        onDragCancel = { onDragEnd() },
+                    )
+                }
+            },
         // NAVBAR_CONTENT §3.2: slot-to-slot distance is the group's gap
         // (explicit Spacers in the caller), not per-slot padding — a padding
         // here would double-count against the nav_gap setting.
@@ -707,7 +788,17 @@ private fun ShellSlot(
         // the press box never drops below the 48dp floor (§2.2 line 1).
         Box(
             Modifier
+                .onGloballyPositioned {
+                    slotTopLeft = it.positionInRoot()
+                }
                 .size(designPx(maxOf(48, com.monthbird.app.hub.settings.BarTiers.SLOT_PRESS[tier])))
+                .alpha(if (dragging) 0.4f else 1f)
+                .border(
+                    width = 1.dp,
+                    color = if (dropTarget) MaterialTheme.colorScheme.primary
+                    else Color.Transparent,
+                    shape = MaterialTheme.shapes.small,
+                )
                 .clip(MaterialTheme.shapes.small)
                 .combinedClickable(
                     enabled = enabled,
@@ -856,10 +947,21 @@ private fun EmptySlotBox(
     editMode: Boolean = false,
     tier: Int = 2,
     onClick: () -> Unit = {},
+    // v1.6 §5: an empty movable cell is a drop TARGET (never a source).
+    dropTarget: Boolean = false,
+    onPositioned: (androidx.compose.ui.geometry.Offset) -> Unit = {},
 ) {
     Box(
         // Fixed width for the same reason as PinnedSlot above.
-        Modifier.width(designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier])).fillMaxHeight(),
+        Modifier.width(designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier])).fillMaxHeight()
+            .onGloballyPositioned { coords ->
+                onPositioned(
+                    coords.positionInRoot() +
+                        androidx.compose.ui.geometry.Offset(
+                            coords.size.width / 2f, coords.size.height / 2f,
+                        ),
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         // Same press language as the filled slots: a 48dp rounded square
@@ -871,6 +973,12 @@ private fun EmptySlotBox(
         Box(
             Modifier
                 .size(designPx(maxOf(48, com.monthbird.app.hub.settings.BarTiers.SLOT_PRESS[tier])))
+                .border(
+                    width = 1.dp,
+                    color = if (dropTarget) MaterialTheme.colorScheme.primary
+                    else Color.Transparent,
+                    shape = MaterialTheme.shapes.small,
+                )
                 .clip(MaterialTheme.shapes.small)
                 .combinedClickable(enabled = !editMode, onClick = onClick),
             contentAlignment = Alignment.Center,

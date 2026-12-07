@@ -891,6 +891,8 @@ NanoHTTPD - BSD 3-Clause
     <string name="bar_tier_normal">标准</string>
     <string name="bar_tier_relaxed">宽松</string>
     <string name="bar_tier_desc">三档固定高度（BAR_HEIGHT_MODES）：紧凑 56/72、标准 72/88、宽松 96/112（状态栏/导航栏，设计px）。两栏默认同档，可单独调。</string>
+    <string name="nav_gap_title">槽位间距（底栏）</string>
+    <string name="nav_gap_value">间距 %1$d</string>
     <string name="current_user_none">未选择</string>
     <string name="current_user_switch">现在是谁在用这块屏？</string>
     <string name="current_user_is">当前</string>

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
@@ -92,6 +98,11 @@ private fun badgeRes(homeMode: String, dark: Boolean): Int =
         else -> if (dark) drawable.badge_month_dark else drawable.badge_month
     }
 
+/** Design-px sizes are dp in configuration space; text needs the density. */
+@Composable
+private fun androidx.compose.ui.unit.Dp.toSp() =
+    with(androidx.compose.ui.platform.LocalDensity.current) { this@toSp.toSp() }
+
 @Composable
 private fun physicalMinHeightDp(): Float {
     // dp is a PHYSICAL unit: 1dp = 1/160 inch, so 7mm is 44.09dp at every
@@ -120,9 +131,15 @@ fun ShellBar(
     onHome: () -> Unit,
     onPin: (String) -> Unit,
     onUnpin: (String) -> Unit,
-    // Display-only corner slot (产品决定 2026-12-06): today's date and the
-    // weather sit at the bar's right edge. Not a button, never recorded.
-    trailingInfo: String? = null,
+    // Display-only corner anchor (NAVBAR_CONTENT §7): today's date + weather
+    // at the bar's right edge, 176x40. Not a button, never recorded; a
+    // missing reading renders `--` and keeps the block.
+    navInfoDate: String? = null,
+    navInfoTemp: String? = null,
+    // The centre group's slot gap in design px (NAVBAR_CONTENT §3.2).
+    gap: Int = 20,
+    // Edit-mode drag between page slots: swap the two positions (§5).
+    onSwapPins: (Int, Int) -> Unit = { _, _ -> },
     // Home's fixed view (产品决定 2026-12-06), drawn as a small badge on the
     // home icon's bottom-right corner.
     homeMode: String = "month",
@@ -291,29 +308,84 @@ fun ShellBar(
                 // pinned slots. The slots keep their positions: an unfilled
                 // one shows a grey bordered plus — in the normal state too
                 // (产品决定), so the household can see there is room.
-                // Corner display slot (产品决定 2026-12-06): date + weather
-                // pinned to the bar's right edge, outside the centre group.
-                trailingInfo?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 16.dp),
-                    )
+                // NAVBAR_CONTENT §7: the weather-time anchor, a fixed
+                // 176x40 display-only block at the right edge. Missing data
+                // keeps the block (温度 `--`) — the anchor must not collapse
+                // and drag the centre group sideways. No interaction at all.
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shape = RoundedCornerShape(designPx(12)),
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                ) {
+                    Row(
+                        Modifier.width(designPx(176)).height(designPx(40))
+                            .padding(horizontal = designPx(12)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            navInfoDate ?: "--",
+                            fontSize = designPx(15 * LocalFontScale.current).toSp(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Text(
+                            navInfoTemp ?: "--",
+                            fontSize = designPx(17 * LocalFontScale.current).toSp(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
+                // NAVBAR_CONTENT v1.5 (落地 2026-12-07): five rigid typed
+                // slots — 位1 recent (locked), 位2 applist, 位3-5 page pins —
+                // separated by the nav_gap setting, NOT by slot padding, so
+                // the gap the household sets is the gap the eye sees.
+                var dragIndex by remember { mutableStateOf(-1) }
+                var dragPos by remember {
+                    mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+                }
+                val slotCenters = remember {
+                    mutableStateMapOf<Int, androidx.compose.ui.geometry.Offset>()
+                }
+                val dragging = dragIndex >= 0
+                val dropRange = designPx(96).value * 2
                 Row(
                     Modifier.align(Alignment.Center),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // 位1: the recent slot. LOCKED (产品决定 2026-12-07):
+                    // never draggable, never removable — the divider to its
+                    // right is the bar's one semantic separator (§3.3),
+                    // drawn only while it has an occupant.
+                    if (recent != null) {
+                        ShellSlot(
+                            tier = tier,
+                            icon = recentEntryPainter(recent),
+                            untinted = recent.iconRes != null,
+                            label = recent.title,
+                            enabled = !editMode && !dragging,
+                            onClick = { onOpen(recent) },
+                            onLongClick = { onEditModeChange(true) },
+                        )
+                        Box(
+                            Modifier
+                                .padding(horizontal = designPx(gap / 2f))
+                                .width(1.dp)
+                                .height(designPx(32))
+                                .background(
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                        .copy(alpha = 0.35f),
+                                ),
+                        )
+                    }
+                    // 位2: applist, fixed.
                     ShellSlot(
                         tier = tier,
                         icon = painterResource(drawable.entry_applist),
                         untinted = true,
                         label = stringResource(R.string.shell_apps),
-                        enabled = !editMode,
+                        enabled = !editMode && !dragging,
                         // Toggle: the bar sits above the scrim (层级), so a
                         // second tap lands here and must close the panel.
                         // Disabled in edit mode: the picker is already the
@@ -321,42 +393,52 @@ fun ShellBar(
                         onClick = { onPanelOpenChange(!panelOpen) },
                         onLongClick = { onEditModeChange(true) },
                     )
-                    if (recent != null) {
-                        VerticalDivider()
-                        ShellSlot(
-                        tier = tier,
-                            icon = recentEntryPainter(recent),
-                            untinted = recent.iconRes != null,
-                            label = recent.title,
-                            enabled = !editMode,
-                            onClick = { onOpen(recent) },
-                            onLongClick = { onEditModeChange(true) },
-                        )
-                    }
-                    // Two dividers only (产品决定): after 应用 and after the
-                    // recent slot. There is NO permanent screensaver slot —
-                    // the user vetoed it (2026-12-06 "不要常驻槽"); 立即屏保
-                    // lives in the app list and can be pinned like anything.
-                    VerticalDivider()
+                    // 位3-5: page slots. Types never mix (§2.2): these three
+                    // hold PAGE entries only — actions moved to the status
+                    // bar (SHELL_NAV §8.19) and the picker lists pages only.
                     for (i in 0 until ShellLogic.PINNED_MAX) {
+                        Spacer(Modifier.width(designPx(gap)))
                         val entry = pinned.getOrNull(i)?.let { byId[it] }
                         if (entry != null) {
                             PinnedSlot(
-                            tier = tier,
+                                tier = tier,
                                 entry = entry,
                                 editMode = editMode,
+                                dragging = dragIndex == i,
+                                dropTarget = dragging && dragIndex != i,
+                                onPositioned = { slotCenters[i] = it },
+                                onDragStart = { dragIndex = i },
+                                onDrag = { dragPos = it },
+                                onDragEnd = {
+                                    // Swap with the nearest page-slot centre
+                                    // under the finger; nothing in range means
+                                    // an inertial flick, so the pin stays.
+                                    var best = -1
+                                    var bestD = Float.MAX_VALUE
+                                    slotCenters.forEach { (j, c) ->
+                                        val d = (dragPos - c).getDistance()
+                                        if (d < bestD) { bestD = d; best = j }
+                                    }
+                                    if (best >= 0 && best != dragIndex &&
+                                        bestD <= dropRange
+                                    ) onSwapPins(dragIndex, best)
+                                    dragIndex = -1
+                                },
                                 onOpen = { onOpen(entry) },
                                 onUnpin = { onUnpin(entry.def.id) },
                                 onLongClick = { onEditModeChange(true) },
                             )
+                        } else if (editMode) {
+                            // §4.1 (用户选 1): an empty slot occupies its S
+                            // width but renders NOTHING in the normal state —
+                            // a wall panel must not hang a permanent to-do
+                            // hint. Edit mode draws the dashed frame + plus.
+                            EmptySlotBox(tier = tier)
                         } else {
-                            EmptySlotBox(
-                            tier = tier,
-                                editMode = editMode,
-                                // An empty slot is an invitation: tapping it
-                                // opens the picker (the same editor as
-                                // long-press on the bar), in either state.
-                                onClick = { onEditModeChange(true) },
+                            Spacer(
+                                Modifier.width(
+                                    designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier]),
+                                ),
                             )
                         }
                     }
@@ -606,8 +688,10 @@ private fun ShellSlot(
     Column(
         modifier
             .widthIn(min = designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier]))
-            .fillMaxHeight()
-            .padding(horizontal = designPx(12)),
+            .fillMaxHeight(),
+        // NAVBAR_CONTENT §3.2: slot-to-slot distance is the group's gap
+        // (explicit Spacers in the caller), not per-slot padding — a padding
+        // here would double-count against the nav_gap setting.
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -652,10 +736,23 @@ private fun PinnedSlot(
     tier: Int = 2,
     entry: ResolvedEntry,
     editMode: Boolean,
+    // NAVBAR_CONTENT §5 drag state, owned by the bar: this slot is the
+    // dragged one (dimmed) or a valid drop target (primary outline).
+    dragging: Boolean = false,
+    dropTarget: Boolean = false,
+    onPositioned: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    onDragStart: () -> Unit = {},
+    onDrag: (androidx.compose.ui.geometry.Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onOpen: () -> Unit,
     onUnpin: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    // The drag reports LOCAL position; the bar compares drop candidates in
+    // root space, so carry the slot's own top-left for the conversion.
+    var ownTopLeft by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    }
     Box(
         Modifier
             // Fixed, not widthIn(min): a wrap-content Box lets a fillMaxSize
@@ -663,7 +760,16 @@ private fun PinnedSlot(
             // centre group across the screen and over the Home slot (found
             // on device — the bar looked like the sun slot had gone wide).
             .width(designPx(com.monthbird.app.hub.settings.BarTiers.SLOT_W[tier]))
-            .fillMaxHeight(),
+            .fillMaxHeight()
+            .onGloballyPositioned { coords ->
+                val tl = coords.positionInRoot()
+                ownTopLeft = tl
+                onPositioned(
+                    tl + androidx.compose.ui.geometry.Offset(
+                        coords.size.width / 2f, coords.size.height / 2f,
+                    ),
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         val barIconScale = kotlin.math.sqrt(LocalFontScale.current)
@@ -673,7 +779,30 @@ private fun PinnedSlot(
         Box(
             Modifier.size(
                 designPx(maxOf(48, com.monthbird.app.hub.settings.BarTiers.SLOT_PRESS[tier])),
-            ),
+            )
+                // §5 drop hints, visible from the MOMENT a drag starts: a
+                // valid target wears the primary outline, the dragged pin
+                // dims — no waiting for the drop to find out.
+                .alpha(if (dragging) 0.4f else 1f)
+                .border(
+                    width = 1.dp,
+                    color = if (dropTarget) MaterialTheme.colorScheme.primary
+                    else Color.Transparent,
+                    shape = MaterialTheme.shapes.small,
+                )
+                .pointerInput(editMode) {
+                    if (editMode) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { onDragStart() },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                onDrag(change.position + ownTopLeft)
+                            },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() },
+                        )
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             // Same press language as every other slot: the ripple hugs the
@@ -765,20 +894,6 @@ private fun EmptySlotBox(
             }
         }
     }
-}
-
-/** Hairline between the bar's groups — the divider the eye groups around. */
-@Composable
-private fun VerticalDivider() {
-    // outlineVariant (= the CLAY divider token) is near-invisible on the
-    // cream bar; the divider must actually divide, so it takes a dimmed
-    // foreground tone instead.
-    Box(
-        Modifier
-            .width(1.dp)
-            .fillMaxHeight(0.5f)
-            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
-    )
 }
 
 /**

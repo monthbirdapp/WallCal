@@ -55,6 +55,7 @@ object SettingsWire {
         if (settings.hasRotation()) put("rotation", settings.rotation.lowercase())
         if (settings.hasNavHeight()) put("nav_height", settings.navHeight.str())
         if (settings.hasStatusBarHeight()) put("status_bar_height", settings.statusBarHeight.str())
+        if (settings.hasNavGap()) put("nav_gap", settings.navGap.str())
         if (settings.hasCurrentUser()) put("current_user", settings.currentUser.trim())
         if (settings.hasHomeMode()) put("home_mode", settings.homeMode)
         if (settings.hasAgendaCollapsed()) put("agenda_collapsed", settings.agendaCollapsed.str())
@@ -187,6 +188,7 @@ object SettingsWire {
                     com.monthbird.app.hub.settings.BarTiers.STATUS,
                 )
             )
+            .setNavGap((get("nav_gap").toIntOrNull() ?: 20).coerceIn(8, 48))
             .setCurrentUser(get("current_user"))
             .setHomeMode(get("home_mode").trim().ifEmpty { "month" })
             .setAgendaCollapsed(get("agenda_collapsed").toBoolean())

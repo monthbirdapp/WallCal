@@ -361,6 +361,14 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Edit-mode drag between page slots: swap the two positions. */
+    fun swapShellPins(a: Int, b: Int) {
+        viewModelScope.launch {
+            settings.swapShellPinned(a, b)
+            _shellPinned.value = settings.shellPinned()
+        }
+    }
+
     /** Status-bar action slots: same refuse-not-replace contract as pins. */
     fun addShellAction(id: String, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
@@ -431,6 +439,20 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
                     .snap(value, com.monthbird.app.hub.settings.BarTiers.NAV)
                     .toString(),
             )
+        }
+    }
+
+    /**
+     * The nav bar centre group's slot gap in design px (NAVBAR_CONTENT §3.2).
+     * A plain range, not tiers: spacing is a continuous preference.
+     */
+    val navGap: StateFlow<Int> = settings.settingsFlow
+        .map { (it["nav_gap"]?.toIntOrNull() ?: 20).coerceIn(8, 48) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 20)
+
+    fun setNavGap(value: Int) {
+        viewModelScope.launch {
+            settings.setSetting("nav_gap", value.coerceIn(8, 48).toString())
         }
     }
 

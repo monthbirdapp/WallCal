@@ -145,6 +145,32 @@ fun DisplaySettings(vm: MonthbirdViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        // NAVBAR_CONTENT §3.2: the centre group's slot gap, design px.
+        // Continuous (8-48), not tiers — spacing is a taste dial.
+        val navGap by vm.navGap.collectAsState()
+        SettingLabel(stringResource(R.string.nav_gap_title))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(Spacing.controlSmallRadius))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .combinedClickable(onClick = { vm.setNavGap(navGap - 4) })
+                    .padding(horizontal = Spacing.m, vertical = Spacing.s),
+            ) { Text("-", style = MaterialTheme.typography.bodyLarge) }
+            Text(
+                stringResource(R.string.nav_gap_value, navGap),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = Spacing.m),
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(Spacing.controlSmallRadius))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .combinedClickable(onClick = { vm.setNavGap(navGap + 4) })
+                    .padding(horizontal = Spacing.m, vertical = Spacing.s),
+            ) { Text("+", style = MaterialTheme.typography.bodyLarge) }
+        }
+
         // Home's fixed view (产品决定 2026-12-06): Home always shows this;
         // the app list's calendar pages keep their own view, both share the
         // event set and selected date.

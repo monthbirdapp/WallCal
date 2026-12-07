@@ -710,18 +710,19 @@ private fun WallRoleScreen(
     val shellWeather = remember(context) {
         com.monthbird.app.data.WeatherStore.get(context)
     }.current.collectAsState().value
-    val shellInfo = remember(shellWeather) {
-        buildList {
-            add(runCatching {
-                java.time.LocalDate.now(prefsState.zone).format(
-                    java.time.format.DateTimeFormatter.ofPattern(
-                        "M月d日 EEE", java.util.Locale.getDefault(),
-                    )
+    // NAVBAR_CONTENT §7: the right anchor's two fields, kept separate so
+    // each renders or falls back to `--` on its own.
+    val shellInfoDate = remember(prefsState) {
+        runCatching {
+            java.time.LocalDate.now(prefsState.zone).format(
+                java.time.format.DateTimeFormatter.ofPattern(
+                    "M月d日 EEE", java.util.Locale.getDefault(),
                 )
-            }.getOrNull())
-            shellWeather?.let { add("${it.temperature}°") }
-        }.joinToString("  ")
+            )
+        }.getOrNull()
     }
+    val shellInfoTemp = shellWeather?.let { "${it.temperature}°" }
+    val navGap by vm.navGap.collectAsState()
     val navHeightDp by vm.navHeight.collectAsState()
     LaunchedEffect(Unit) { vm.refreshShell() }
     val tables by vm.tables.collectAsState()
@@ -1085,7 +1086,10 @@ private fun WallRoleScreen(
             onEditModeChange = { shellEditMode = it },
             onOpen = openEntry,
             onHome = { screen = "home" },
-            trailingInfo = shellInfo,
+            navInfoDate = shellInfoDate,
+            navInfoTemp = shellInfoTemp,
+            gap = navGap,
+            onSwapPins = { a, b -> vm.swapShellPins(a, b) },
             homeMode = homeMode,
             atHome = screen == "home",
             onHomeModeEdit = { shellHomeModeEdit = true },

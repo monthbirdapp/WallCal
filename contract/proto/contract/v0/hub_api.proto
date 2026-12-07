@@ -415,6 +415,10 @@ message ReportedState {
   // The shell status bar's height tier in design px (56 / 72 / 96), reported
   // so controllers render the same chrome the wall draws.
   int32 status_bar_height = 56;
+  // The nav bar centre group's slot gap in design px (NAVBAR_CONTENT §3.2:
+  // default 20, adjustable 8–48), reported so controllers render the same
+  // chrome the wall draws.
+  int32 nav_gap = 57;
 }
 
 // Localization and physical layout. Panel size is the wall's own, so the
@@ -869,6 +873,8 @@ message DesiredSettings {
   // The shell status bar's height tier in design px (BAR_HEIGHT_MODES §1:
   // 56 / 72 / 96). Independent of nav_height, linked by default in the UI.
   optional int32 status_bar_height = 49;
+  // The nav bar centre group's slot gap in design px (NAVBAR_CONTENT §3.2).
+  optional int32 nav_gap = 50;
 }
 
 // Same shape as DisplayState, same optional semantics.

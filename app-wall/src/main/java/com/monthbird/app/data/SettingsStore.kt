@@ -501,6 +501,26 @@ class SettingsStore private constructor(private val context: Context) {
     }
 
     /**
+     * Edit-mode drag = SWAP, not insert (NAVBAR_CONTENT §5): five fixed cells
+     * make the outcome of a swap uniquely predictable. Positions only, so an
+     * empty slot can receive a dragged pin and vice versa.
+     */
+    suspend fun swapShellPinned(a: Int, b: Int) {
+        if (a == b || a < 0 || b < 0 ||
+            a >= com.monthbird.app.ui.shell.ShellLogic.PINNED_MAX ||
+            b >= com.monthbird.app.ui.shell.ShellLogic.PINNED_MAX
+        ) return
+        context.dataStore.edit {
+            val slots = stringListFromJsonSync(it[KEY_SHELL_PINNED]).toMutableList()
+            while (slots.size < com.monthbird.app.ui.shell.ShellLogic.PINNED_MAX) slots.add("")
+            val tmp = slots[a]
+            slots[a] = slots[b]
+            slots[b] = tmp
+            it[KEY_SHELL_PINNED] = stringListToJsonSync(slots)
+        }
+    }
+
+    /**
      * The status bar's action slots — same positional model as the nav bar's
      * pinned slots (产品决定 2026-12-06): fixed positions, removing leaves the
      * slot empty, unfilled slots store "".

@@ -329,6 +329,10 @@ object SettingsCatalog {
         // "thin top + thick bottom" is a legitimate household preference;
         // the settings UI links them by default.
         Def("status_bar_height", INT, "72", attribution = Attribution.SCREEN, range = 56..96),
+        // The centre group's slot gap in design px (NAVBAR_CONTENT §3.2).
+        // A plain range, not tiers: spacing is continuous preference, the
+        // default 20 is the design's 正常档 value.
+        Def("nav_gap", INT, "20", attribution = Attribution.SCREEN, range = 8..48),
         // Who is acting on this wall right now (a UserNode id, empty = none).
         // Not access control — the wall is a shared device and this picks the
         // default author and task completer — so any controller may set it,

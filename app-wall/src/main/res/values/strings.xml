@@ -894,6 +894,8 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="bar_tier_normal">Normal</string>
     <string name="bar_tier_relaxed">Relaxed</string>
     <string name="bar_tier_desc">Three fixed tiers (BAR_HEIGHT_MODES): compact 56/72, normal 72/88, relaxed 96/112 (status/nav, design px). Both bars follow unless tuned separately.</string>
+    <string name="nav_gap_title">槽位间距（底栏）</string>
+    <string name="nav_gap_value">间距 %1$d</string>
     <string name="current_user_none">Nobody</string>
     <string name="current_user_switch">Who is using the wall?</string>
     <string name="current_user_is">current</string>

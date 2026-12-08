@@ -1,10 +1,19 @@
 pluginManagement {
     repositories {
-        // China mirrors first; google()/mavenCentral() as fallback.
+        // Upstream sources first: a public clone must build anywhere, and the
+        // aliyun mirrors lag behind Google (KSP 2.2.20-2.0.4 is missing there).
+        google {
+            content {
+                includeGroupByRegex("com\.android.*")
+                includeGroupByRegex("com\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        // China mirrors kept as faster fallbacks for local builds.
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
         maven { url = uri("https://maven.aliyun.com/repository/public") }
-        google {
             content {
                 includeGroupByRegex("com\\.android.*")
                 includeGroupByRegex("com\\.google.*")
@@ -19,10 +28,10 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/public") }
         google()
         mavenCentral()
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
     }
 }
 

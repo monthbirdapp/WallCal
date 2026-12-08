@@ -63,7 +63,19 @@ fun AssistantCard(vm: MonthbirdViewModel) {
 
     val configured = endpoint.isNotBlank() && model.isNotBlank() && keySet
 
+    val entryVisible by vm.assistantEntry.collectAsState()
+
     SettingsSection(title = stringResource(R.string.assistant_title), icon = WallIcons.Sliders) {
+        // ASSISTANT_IDENTITY §7: the entry switch lives where the orb's menu
+        // sends people. Hiding is per panel and removes only the bird — the
+        // conversation below keeps working.
+        SettingSwitchRow(
+            title = stringResource(R.string.assistant_entry_visible),
+            checked = entryVisible,
+            enabled = true,
+            onChange = { vm.setAssistantEntry(it) },
+            description = stringResource(R.string.assistant_entry_desc),
+        )
         Text(
             stringResource(R.string.assistant_experimental),
             style = MaterialTheme.typography.bodySmall,

@@ -887,6 +887,27 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { settings.setSetting("assistant_skill", text.trim()) }
     }
 
+    // ---- assistant entry (ASSISTANT_IDENTITY) -----------------------------
+    // The status-bar orb's visibility, per panel (ASSISTANT_IDENTITY §7):
+    // a chrome fact the wall writes itself, never travelling the protocol.
+    // Hiding removes the entry only — the assistant stays usable from settings.
+
+    val assistantEntry: StateFlow<Boolean> = settings.settingsFlow
+        .map { it["assistant_entry"] != "false" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setAssistantEntry(on: Boolean) {
+        viewModelScope.launch { settings.setSetting("assistant_entry", on.toString()) }
+    }
+
+    /** §8 probe 2: endpoint+model+key all set = the assistant is "on". */
+    val assistantConfigured: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(
+        settings.assistantEndpointFlow,
+        settings.assistantModelFlow,
+        settings.assistantKeyFlow,
+    ) { endpoint, model, _ -> endpoint.isNotBlank() && model.isNotBlank() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     // ---- voice input (experimental) --------------------------------------
     // Wake word then speech recognition then the assistant. The listener lives
     // in the :voice module and is started by the wall screen while it is

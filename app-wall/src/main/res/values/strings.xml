@@ -174,6 +174,12 @@
     <string name="notes_hint">Notes from phone controllers appear here and on the screensaver.</string>
 
     <!-- Calendar screen -->
+    <string name="assistant_entry_visible">Show assistant entry</string>
+    <string name="assistant_entry_desc">The clay bird on the left of the status bar. Long-press it to hide.</string>
+    <string name="orb_menu_settings">Open assistant settings</string>
+    <string name="orb_menu_hide">Hide this entry</string>
+    <string name="orb_menu_hint">Re-enable it in Settings > Assistant</string>
+    <string name="orb_cd">Assistant</string>
     <string name="picker_jump">Jump to</string>
     <string name="today">Today</string>
     <string name="agenda_collapse_cd">Collapse agenda</string>

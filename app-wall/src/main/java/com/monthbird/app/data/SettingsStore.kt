@@ -859,6 +859,12 @@ class SettingsStore private constructor(private val context: Context) {
     val assistantSkillFlow: Flow<String> =
         settingsFlow.map { it["assistant_skill"].orEmpty() }
 
+    // ASSISTANT_IDENTITY §7: the orb's visibility switch, per panel. Default
+    // true — the assistant is an entry, not a secret; hiding is one long-press
+    // away and reversible from the assistant settings page.
+    val assistantEntryFlow: Flow<Boolean> =
+        settingsFlow.map { it["assistant_entry"] != "false" }
+
     // ---- voice input (experimental) --------------------------------------
     // Wake word then speech recognition then the assistant. The switch is the
     // only thing stored here; whether a recogniser exists and whether the

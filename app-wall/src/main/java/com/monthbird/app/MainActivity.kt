@@ -1100,6 +1100,8 @@ private fun WallRoleScreen(
         com.monthbird.app.ui.WallStatusBar(
             vm,
             onOpenSettings = { screen = "settings" },
+            // ASSISTANT_IDENTITY §5/§7: orb taps land on 设置 → 助手.
+            onOpenAssistantSettings = { screen = "settings:assistant" },
             displayMode = displayedMode,
             islandMessage = islandMessage,
             actions = shellActions,

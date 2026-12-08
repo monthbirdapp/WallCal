@@ -106,6 +106,8 @@ fun WallStatusBar(
     // MODULE_SYSTEM: one window, no dialogs — the user panel is a Z-layer
     // overlay composed in the shell's overlay host; the avatar only raises it.
     onEditUser: () -> Unit = {},
+    // ASSISTANT_IDENTITY §5/§7: the orb's clicks jump to the assistant page.
+    onOpenAssistantSettings: () -> Unit = {},
 ) {
     val prefs by vm.displayPrefs.collectAsState()
     // BAR_HEIGHT_MODES §1/§2.3: the status bar's own tier (56/72/96) drives
@@ -115,6 +117,17 @@ fun WallStatusBar(
         com.monthbird.app.hub.settings.BarTiers.STATUS,
     )
     val viewMode = displayMode
+    // ASSISTANT_IDENTITY §8 capability chain, in order: entry switch first
+    // (no orb at all), then configured (grey bird), then state.
+    val orbVisible by vm.assistantEntry.collectAsState()
+    val orbConfigured by vm.assistantConfigured.collectAsState()
+    val orbAsking by vm.asking.collectAsState()
+    val orbState = when {
+        !orbConfigured -> OrbState.OFF
+        orbAsking -> OrbState.THINKING
+        else -> OrbState.STANDBY
+    }
+    var orbMenuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
     val refreshing by vm.refreshing.collectAsState()
     val month by vm.month.collectAsState()
     val selected by vm.selectedDay.collectAsState()
@@ -182,13 +195,14 @@ fun WallStatusBar(
 
     // Immersive (产品决定 2026-12-06): the bar is a translucent glass layer
     // the calendar scrolls behind, not a solid strip pushing content down.
+    val barHeight = designPx(com.monthbird.app.hub.settings.BarTiers.STATUS[statusTier])
     Box(modifier.fillMaxWidth()) {
     Column(
         Modifier.fillMaxWidth()
             // BARS_SPEC §1: fixed 72 design px, never content-driven; the
             // four fontScale tiers only scale the glyphs inside (DESIGN_BASE
             // LINE §3: no reflow). Compact/stacked keeps its own two-row flow.
-            .height(designPx(com.monthbird.app.hub.settings.BarTiers.STATUS[statusTier]))
+            .height(barHeight)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -203,6 +217,16 @@ fun WallStatusBar(
                     .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (orbVisible) {
+                    AssistantOrb(
+                        state = orbState,
+                        barHeight = barHeight,
+                        onClick = { onOpenAssistantSettings() },
+                        onLongPress = { orbMenuOpen = !orbMenuOpen },
+                        contentDescription = stringResource(R.string.orb_cd),
+                    )
+                    Spacer(Modifier.width(Spacing.s))
+                }
                 AvatarChip(vm, onEditUser)
                 Spacer(Modifier.weight(1f))
                 DynamicIsland(now = now, message = islandMessage)
@@ -253,6 +277,19 @@ fun WallStatusBar(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (orbVisible) {
+                    // §6: the bird leads (x=24 side) because it acts FOR the
+                    // person the avatar names; hiding the orb restores the
+                    // avatar to x=24 — two exclusive layouts, no empty slot.
+                    AssistantOrb(
+                        state = orbState,
+                        barHeight = barHeight,
+                        onClick = { onOpenAssistantSettings() },
+                        onLongPress = { orbMenuOpen = !orbMenuOpen },
+                        contentDescription = stringResource(R.string.orb_cd),
+                    )
+                    Spacer(Modifier.width(Spacing.s))
+                }
                 AvatarChip(vm, onEditUser)
                 if (!compact) {
                     Spacer(Modifier.width(Spacing.s))
@@ -322,7 +359,69 @@ fun WallStatusBar(
         Hairline()
     }
 
+    // ASSISTANT_IDENTITY §7: the long-press menu, an anchored panel inside
+    // this Box (MODULE_SYSTEM: no popups). Anchored at the orb's bottom-left
+    // (24, H + 8); the scrim gap is the tap-out zone.
+    if (orbMenuOpen) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { orbMenuOpen = false },
+        )
+        androidx.compose.material3.Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(designPx(12)),
+            shadowElevation = designPx(2),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp, MaterialTheme.colorScheme.outline,
+            ),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = designPx(24), y = barHeight + designPx(8))
+                .width(designPx(200)),
+        ) {
+            Column {
+                OrbMenuRow(stringResource(R.string.orb_menu_settings)) {
+                    orbMenuOpen = false
+                    onOpenAssistantSettings()
+                }
+                OrbMenuRow(stringResource(R.string.orb_menu_hide)) {
+                    orbMenuOpen = false
+                    vm.setAssistantEntry(false)
+                }
+                Text(
+                    stringResource(R.string.orb_menu_hint),
+                    fontSize = designPx(12 * fontScale).toSp(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        start = designPx(16), end = designPx(16), bottom = designPx(8),
+                    ),
+                )
+            }
+        }
+    }
 }
+}
+
+/** One menu line, 48 design px tall (§7). */
+@Composable
+private fun OrbMenuRow(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(designPx(48))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            label,
+            fontSize = designPx(16).toSp(),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = designPx(16)),
+        )
+    }
 }
 
 /**

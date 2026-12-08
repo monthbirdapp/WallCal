@@ -218,6 +218,11 @@ object SettingsCatalog {
         // anything the household wants the assistant to know. No default, because
         // a shipped example would read as guidance we endorse.
         Def("assistant_skill", STR, "", feature = "assistant", attribution = Attribution.HUB),
+        // ASSISTANT_IDENTITY §7: whether the status bar shows the assistant
+        // orb at all. A per-panel chrome fact, written by the wall alone
+        // (long-press menu) — never travels the protocol, so no proto field.
+        // Hiding only removes the entry; the assistant itself stays usable.
+        Def("assistant_entry", BOOL, "true", attribution = Attribution.DEVICE, reported = false, writable = false),
         // ---- voice input (experimental) -----------------------------------
         // Wake word, then speech recognition, then the text goes to the
         // assistant. Off by default and **foreground only**: the listener exists

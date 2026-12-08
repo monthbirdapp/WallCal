@@ -115,7 +115,7 @@ fun VoiceChainOverlay(
                 )
                 turn.phase == MonthbirdViewModel.VoicePhase.ECHO ->
                     EchoBand(echoClipped(turn.transcript), onClick = onEchoTap)
-                turn.phase == MonthbirdViewModel.VoicePhase.THINKING -> Skeleton()
+                turn.phase == MonthbirdViewModel.VoicePhase.THINKING -> Skeleton(onCancel = onCardDismiss)
                 card != null -> ResultCard(
                     card = card,
                     onAction = onCardAction,
@@ -163,7 +163,7 @@ private fun EchoBand(text: String, onClick: () -> Unit) {
 
 /** ch2 §4: 860x148, three static bars 780/620/460 — nothing moves, ever. */
 @Composable
-private fun Skeleton() {
+private fun Skeleton(onCancel: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // mix(surface, onSurface, 0.10): >= 18 luminance over the box bottom.
     val bar = androidx.compose.ui.graphics.lerp(colors.surface, colors.onSurface, 0.10f)
@@ -172,6 +172,13 @@ private fun Skeleton() {
         color = colors.surface,
         border = BorderStroke(designPx(1f), colors.outline),
         shadowElevation = designPx(2f),
+        // ch2 SS6: any-segment tap = cancel, thinking included. The late
+        // result is dropped by the generation token.
+        modifier = Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onCancel,
+        ),
     ) {
         Column(
             Modifier

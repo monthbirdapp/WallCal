@@ -38,6 +38,28 @@ class SeedReceiver : BroadcastReceiver() {
         val pending = goAsync()
         val year = intent.getIntExtra("year", LocalDate.now().year)
         val month = intent.getIntExtra("month", LocalDate.now().monthValue)
+        // Voice-chain config (bench): the key never appears in a repo, a
+        // screenshot or a log — it arrives as an extra from the bench host and
+        // goes straight into DataStore. Debug builds only, like the seed.
+        if (intent.getStringExtra("assistant_key") != null ||
+            intent.getStringExtra("assistant_endpoint") != null
+        ) {
+            val store1 = SettingsStore.get(context)
+            CoroutineScope(Dispatchers.IO).launch {
+                intent.getStringExtra("assistant_endpoint")?.let {
+                    runCatching { store1.setSetting("assistant_endpoint", it) }
+                }
+                intent.getStringExtra("assistant_model")?.let {
+                    runCatching { store1.setSetting("assistant_model", it) }
+                }
+                intent.getStringExtra("assistant_key")?.let {
+                    runCatching { store1.setSetting("assistant_key", it) }
+                    runCatching { store1.setSetting("voice_remote_key", it) }
+                }
+            }
+            pending.finish()
+            return
+        }
         // Weather demo (WEATHER_PAGE 验收): set a city then fetch.
         if (intent.getStringExtra("city") != null) {
             val store0 = SettingsStore.get(context)

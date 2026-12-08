@@ -75,6 +75,22 @@ object Tools {
             parameters = emptyList(),
         ),
         Tool(
+            name = "add_event",
+            description = "Create an event on this wall's local calendar. The event appears on the wall immediately and can be undone by the person.",
+            parameters = listOf(
+                Tool.Param("date", "string", true, "Day as YYYY-MM-DD."),
+                Tool.Param("time", "string", false, "Start time as HH:MM; omit for an all-day event."),
+                Tool.Param("title", "string", true, "Short event title, e.g. dental appointment."),
+            ),
+        ),
+        Tool(
+            name = "remove_event",
+            description = "Delete a locally-created event by id. This is destructive: the host asks the person to confirm before it runs, so do not assume it happened.",
+            parameters = listOf(
+                Tool.Param("id", "string", true, "Event id; use read_day or read_month to find it."),
+            ),
+        ),
+        Tool(
             name = "set_setting",
             description = "Change one setting. The value must be one the wall accepts; an invalid value is refused with the reason.",
             parameters = listOf(
@@ -179,6 +195,18 @@ object Tools {
         suspend fun settings(): String
         /** Returns the fresh value, or a refusal explaining what the wall expects. */
         suspend fun setSetting(id: String, value: String): String
+
+        /** Creates one local event; returns what happened as model-readable text. */
+        suspend fun addEvent(date: String, time: String?, title: String): String =
+            "This wall does not accept new events."
+
+        /**
+         * Deletes one local event. Deliberately NOT called by the loop: the
+         * host turns the call into a confirmation card instead, because the
+         * person, not the model, presses the delete button.
+         */
+        suspend fun removeEvent(id: String): String =
+            "This wall does not remove events."
     }
 
     /** Runs a validated call, dispatching to [executor]. */
@@ -191,6 +219,12 @@ object Tools {
             call.args["id"].orEmpty(),
             call.args["value"].orEmpty(),
         )
+        "add_event" -> executor.addEvent(
+            call.args["date"].orEmpty(),
+            call.args["time"],
+            call.args["title"].orEmpty(),
+        )
+        "remove_event" -> executor.removeEvent(call.args["id"].orEmpty())
         else -> "Unknown tool ${call.tool.name}"
     }
 }

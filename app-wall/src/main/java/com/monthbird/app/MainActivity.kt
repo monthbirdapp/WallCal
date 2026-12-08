@@ -1104,11 +1104,11 @@ private fun WallRoleScreen(
             onOpenAssistantSettings = { screen = "settings:assistant" },
             displayMode = displayedMode,
             islandMessage = islandMessage,
-            actions = shellActions,
-            actionEntries = shellEntries.filter {
-                it.def.kind == com.monthbird.app.ui.shell.EntryKind.ACTION
-            },
-            // Quick controls do not record into recents (产品决定).
+            // 快控槽整体下架 (产品 2026-12-08): 槽位里的图标 (屏保/睡眠/刷新/
+            // 简报) 还是占位实现，开源版先不露出；ActionSlots 的代码保留,
+            // 等每个动作做成后才回归。
+            actions = emptyList(),
+            actionEntries = emptyList(),
             onRunAction = { runAction(it) },
             onEditActions = { shellActionEdit = true },
             onEditUser = { shellUserEdit = !shellUserEdit },
@@ -1135,6 +1135,8 @@ private fun WallRoleScreen(
             // (WallToolExecutor) replaces these when the chain is wired up.
             onCardAction = { action ->
                 when {
+                    action == "undo" -> vm.undoAdd() // WRITE card: remove what was added
+                    action == "delete" -> vm.confirmRemove() // CONFIRM card: run the pending remove_event
                     action.startsWith("apply") -> vm.applySettingsCard(action)
                     action == "scope" -> vm.requeryMock()
                     else -> vm.cancelVoice()

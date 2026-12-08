@@ -6,9 +6,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.monthbird.app.PerfTrace
+import com.monthbird.app.data.AssistantClient
 import com.monthbird.app.data.IcsRepository
 import com.monthbird.app.hub.model.LocalEvent
 import com.monthbird.app.data.SettingsStore
+import com.monthbird.app.data.WallToolExecutor
 import com.monthbird.app.hub.lan.ViewMode
 import com.monthbird.app.ics.Occurrence
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1029,18 +1031,7 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         val text = _input.value.text.trim()
         if (text.isEmpty()) return
         _input.value = InputState() // submitted: cleared, not kept
-        val gen = _voiceTurn.value.generation + 1
-        _voiceTurn.value = VoiceTurn(
-            VoicePhase.THINKING, transcript = text, typed = true, generation = gen,
-        )
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(1_800) // mock LLM head, covered by skeleton
-            if (_voiceTurn.value.generation != gen) return@launch
-            _voiceTurn.value = _voiceTurn.value.copy(
-                phase = VoicePhase.CARD,
-                card = mockCardFor(text, mockCardIndex++),
-            )
-        }
+        startTurn(text, typed = true)
     }
 
     fun startVoiceSession() {
@@ -1050,29 +1041,213 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         // goes instantly. A card waiting for confirmation counts as cancelled.
         _voiceTurn.value = VoiceTurn(VoicePhase.LISTENING, generation = gen)
         viewModelScope.launch {
-            // MOCK ASR: ~1.4s of speech, then the 1.0s silence -> duan4 ju2.
-            kotlinx.coroutines.delay(1_400)
+            if (mockChain()) {
+                startMockVoiceRound(gen)
+                return@launch
+            }
+            // REAL chain, segment 1: one utterance from mic or file.
+            val audio = captureUtterance()
             if (_voiceTurn.value.generation != gen) return@launch
-            val transcript = MOCK_UTTERANCES[mockCardIndex % MOCK_UTTERANCES.size]
+            if (audio == null) {
+                _voiceTurn.value = _voiceTurn.value.copy(
+                    phase = VoicePhase.CARD,
+                    card = failCard("没有听到声音", ""),
+                )
+                return@launch
+            }
+            // Segment 2: recognise.
+            val transcript = com.monthbird.app.speech.AssemblyAiAsr(speechKey())
+                .transcribe(audio, "audio/wav", speechLocale())
+            if (_voiceTurn.value.generation != gen) return@launch
+            if (transcript.isNullOrBlank()) {
+                _voiceTurn.value = _voiceTurn.value.copy(
+                    phase = VoicePhase.CARD,
+                    card = failCard("没听清，再说一遍", ""),
+                )
+                return@launch
+            }
             _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.ECHO, transcript = transcript)
-            // MOCK LLM: spec budget is 2.5s (the echo covers its first
-            // 1.8s, then the skeleton SS4); the mock stretches to 4.2s so
-            // the skeleton segment is observable on screen.
-            kotlinx.coroutines.delay(1_800)
+            kotlinx.coroutines.delay(1_800) // duan4 ju2 display window, ch2 SS3
             if (_voiceTurn.value.generation != gen) return@launch
-            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.THINKING)
-            kotlinx.coroutines.delay(2_400)
-            if (_voiceTurn.value.generation != gen) return@launch // cancelled: dropped, SS6
-            val card = mockCardFor(transcript, mockCardIndex)
-            mockCardIndex++
-            // Voice path: mock TTS speaks 2.6s, then the orb falls back to
-            // standby while the card stays for its ch.3 tier timer.
-            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.SPEAKING, card = card)
-            kotlinx.coroutines.delay(2_600)
-            if (_voiceTurn.value.generation != gen) return@launch
-            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.CARD, speaking = false)
+            runTurn(transcript, typed = false, gen = gen)
         }
     }
+
+    /** The scripted round: exactly what the design-verification build ran. */
+    private suspend fun startMockVoiceRound(gen: Int) {
+        // MOCK ASR: ~1.4s of speech, then the 1.0s silence -> duan4 ju2.
+        kotlinx.coroutines.delay(1_400)
+        if (_voiceTurn.value.generation != gen) return
+        val transcript = MOCK_UTTERANCES[mockCardIndex % MOCK_UTTERANCES.size]
+        lastTranscript = transcript
+        _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.ECHO, transcript = transcript)
+        // MOCK LLM: spec budget is 2.5s (the echo covers its first
+        // 1.8s, then the skeleton SS4); the mock stretches to 4.2s so
+        // the skeleton segment is observable on screen.
+        kotlinx.coroutines.delay(1_800)
+        if (_voiceTurn.value.generation != gen) return
+        _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.THINKING)
+        kotlinx.coroutines.delay(2_400)
+        if (_voiceTurn.value.generation != gen) return // cancelled: dropped, SS6
+        val card = mockCardFor(transcript, mockCardIndex)
+        mockCardIndex++
+        // Voice path: mock TTS speaks 2.6s, then the orb falls back to
+        // standby while the card stays for its ch.3 tier timer.
+        _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.SPEAKING, card = card)
+        kotlinx.coroutines.delay(2_600)
+        if (_voiceTurn.value.generation != gen) return
+        _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.CARD, speaking = false)
+    }
+
+    /** THINKING onward, shared by the spoken and typed paths. */
+    private fun startTurn(text: String, typed: Boolean) {
+        val gen = _voiceTurn.value.generation + 1
+        _voiceTurn.value = VoiceTurn(
+            VoicePhase.THINKING, transcript = text, typed = typed, generation = gen,
+        )
+        viewModelScope.launch { runTurn(text, typed, gen) }
+    }
+
+    private suspend fun runTurn(text: String, typed: Boolean, gen: Int) {
+        if (mockChain()) {
+            kotlinx.coroutines.delay(1_800) // mock LLM head, covered by skeleton
+            if (_voiceTurn.value.generation != gen) return
+            _voiceTurn.value = _voiceTurn.value.copy(
+                phase = VoicePhase.CARD,
+                card = mockCardFor(text, mockCardIndex++),
+            )
+            return
+        }
+        lastTranscript = text
+        // Segment 3: ask with tools. The card comes from the tool trace, the
+        // prose from the model.
+        val app: android.content.Context = getApplication()
+        val executor = WallToolExecutor(app)
+        val answer = AssistantClient(app).askWithTrace(text)
+        if (_voiceTurn.value.generation != gen) return // cancelled: dropped, SS6
+        val mapped = VoiceCardMapper.map(text, answer, currentUserName(), executor)
+        lastAddedEventId = mapped.addedEventId
+        pendingRemoveId = mapped.pendingRemoveId
+        // Segment 4 (voice path only): speak what the card says. Typed path
+        // never speaks (SS8).
+        if (!typed && mapped.speakText.isNotBlank()) {
+            _voiceTurn.value = _voiceTurn.value.copy(
+                phase = VoicePhase.SPEAKING, card = mapped.card, speaking = true,
+            )
+            speakAloud(mapped.speakText)
+            if (_voiceTurn.value.generation != gen) return
+        }
+        _voiceTurn.value = _voiceTurn.value.copy(
+            phase = VoicePhase.CARD, card = mapped.card, speaking = false,
+        )
+    }
+
+    /** One utterance: a pushed file first (bench / mute panels), else the mic. */
+    private suspend fun captureUtterance(): ByteArray? {
+        val app: android.content.Context = getApplication()
+        val dropped = java.io.File(app.filesDir, com.monthbird.app.speech.FileCapture.DEFAULT_NAME)
+        val source: com.monthbird.app.speech.VoiceCapture =
+            if (dropped.isFile) com.monthbird.app.speech.FileCapture(dropped.absolutePath)
+            else com.monthbird.app.speech.MicCapture(app)
+        val out = java.io.File(app.cacheDir, "voice/utterance.wav")
+        return if (source.capture(out)) out.readBytes() else null
+    }
+
+    /**
+     * The speak chain: Edge (free, no key) -> the household's speech key ->
+     * the device engine. First provider that produces a file wins; the file
+     * plays through the same MediaPlayer path a briefing uses.
+     */
+    private suspend fun speakAloud(text: String): Boolean {
+        val app: android.content.Context = getApplication()
+        val locale = speechLocale()
+        val out = java.io.File(app.cacheDir, "voice/answer.mp3")
+        out.parentFile?.mkdirs()
+        val providers = listOf(
+            com.monthbird.app.speech.EdgeTts(
+                app, tempDir = java.io.File(app.cacheDir, "voice/edge"),
+            ),
+            com.monthbird.app.speech.AssemblyAiTts(speechKey()),
+            com.monthbird.app.speech.DeviceTtsFile(app),
+        )
+        for (provider in providers) {
+            if (provider.unavailableReason() != null) continue
+            val ok = runCatching {
+                kotlinx.coroutines.withTimeout(30_000) {
+                    provider.synthesize(text, locale, out)
+                }
+            }.getOrDefault(false)
+            if (ok && out.length() > 0) {
+                playAwait(out)
+                return true
+            }
+        }
+        return false
+    }
+
+    /** One playback, awaited so SPEAKING lasts as long as the voice does. */
+    private suspend fun playAwait(file: java.io.File) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            val player = android.media.MediaPlayer()
+            try {
+                player.setDataSource(file.absolutePath)
+                player.setOnCompletionListener { done.countDown() }
+                player.setOnErrorListener { _, _, _ -> done.countDown(); true }
+                player.prepare()
+                player.start()
+                done.await(60, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                android.util.Log.w("MonthbirdVoice", "playback failed", e)
+            } finally {
+                runCatching { player.release() }
+            }
+        }
+
+    /** ASR and the AssemblyAI fallback share one key: voice_remote_key, else assistant_key. */
+    /** The app's language as a locale; the device locale is only a fallback. */
+    private suspend fun speechLocale(): java.util.Locale =
+        when (settings.languageFlow.first().trim().take(2).lowercase()) {
+            "zh" -> java.util.Locale.CHINESE
+            "en" -> java.util.Locale.ENGLISH
+            else -> java.util.Locale.getDefault()
+        }
+
+    private suspend fun speechKey(): String =
+        settings.voiceRemoteKeyFlow.first().ifBlank { settings.assistantKeyFlow.first() }
+
+    /** The scripted round is still reachable: point the endpoint at mock.local. */
+    private suspend fun mockChain(): Boolean =
+        settings.assistantEndpointFlow.first().contains("mock.local")
+
+    private fun failCard(main: String, echo: String) = AssistantCard(
+        kind = CardKind.FAIL, tier = CardTier.READ,
+        failMain = main, failEcho = echo,
+    )
+
+    /** WRITE card undo: the add already happened; undo removes the same id. */
+    fun undoAdd() {
+        val id = lastAddedEventId ?: return
+        lastAddedEventId = null
+        viewModelScope.launch {
+            WallToolExecutor(getApplication()).removeEvent(id)
+        }
+        cancelVoice()
+    }
+
+    /** CONFIRM card delete: the deferred remove_event now really runs. */
+    fun confirmRemove() {
+        val id = pendingRemoveId ?: return
+        pendingRemoveId = null
+        viewModelScope.launch {
+            WallToolExecutor(getApplication()).removeEvent(id)
+        }
+        cancelVoice()
+    }
+
+    private var lastAddedEventId: String? = null
+    private var pendingRemoveId: String? = null
+    private var lastTranscript: String = ""
 
     /** ch3 v1.1 SS10: apply = the card flips to the applied form-A state. */
     fun applySettingsCard(payload: String) {
@@ -1105,8 +1280,13 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
         _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.CARD, card = applied, speaking = false)
     }
 
-    /** ch3 v1.2 SS5.3: tapping the query scope re-runs the query (mock). */
+    /** ch3 v1.2 SS5.3: tapping the query scope re-runs the same question. */
     fun requeryMock() {
+        val last = lastTranscript
+        if (last.isNotBlank() && !kotlinx.coroutines.runBlocking { mockChain() }) {
+            startTurn(last, typed = true)
+            return
+        }
         val gen = _voiceTurn.value.generation + 1
         _voiceTurn.value = _voiceTurn.value.copy(
             phase = VoicePhase.CARD,

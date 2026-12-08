@@ -57,42 +57,92 @@ class AssistantClient(private val context: android.content.Context) {
      * tools are all reads except `set_setting`, which is the only one that changes
      * anything and is the reason the prompt says "read before you write".
      */
-    suspend fun ask(question: String): String = withContext(Dispatchers.IO) {
-        val cfg = config()
-        if (!cfg.configured) return@withContext unconfiguredMessage()
+    /** One tool call the model made, with what the wall answered. */
+    data class ExecutedCall(
+        val name: String,
+        val args: Map<String, String>,
+        val result: String,
+    )
 
-        val locale = Locale.getDefault()
-        val language = if (locale.language.startsWith("zh")) "zh" else "en"
+    /** The final text plus the trace of what ran to get there. */
+    data class Answer(val text: String, val calls: List<ExecutedCall>)
+
+    suspend fun ask(question: String): String = askWithTrace(question).text
+
+    /**
+     * Asks and keeps the tool trace.
+     *
+     * The plain [ask] answers a chat line; the voice chain needs the trace
+     * because a card is built from what the wall actually did (the events it
+     * read, the event it created, the setting it wrote), not from the model's
+     * prose about it. The loop is identical — same round limit, same refusal
+     * sentences — this only remembers the steps.
+     */
+    suspend fun askWithTrace(question: String): Answer = withContext(Dispatchers.IO) {
+        val cfg = config()
+        if (!cfg.configured) {
+            return@withContext Answer(unconfiguredMessage(), emptyList())
+        }
+
+        // The assistant speaks the APP's language, not the device's: a wall
+        // is set once in settings and everything on it follows.
+        val language = when (settings.languageFlow.first().trim().take(2).lowercase()) {
+            "zh" -> "zh"
+            "en" -> "en"
+            else -> if (Locale.getDefault().language.startsWith("zh")) "zh" else "en"
+        }
         val brief = runCatching { loadFeatureBrief(language) }.getOrDefault("")
         val prompt = Conversation.systemPrompt(brief, cfg.skill, language)
         var messages = Conversation.start(prompt, question)
         val executor = WallToolExecutor(context)
+        val executed = ArrayList<ExecutedCall>()
 
         repeat(Conversation.MAX_ROUNDS) { round ->
             val body = ChatWire.requestBody(cfg.model, messages, Tools.definitions())
             val response = post(cfg, body)
-                ?: return@withContext if (language == "zh") {
-                    "助手服务没有响应。检查地址、模型和密钥。"
-                } else {
-                    "The assistant service did not answer. Check the endpoint, model and key."
-                }
+                ?: return@withContext Answer(
+                    if (language == "zh") {
+                        "助手服务没有响应。检查地址、模型和密钥。"
+                    } else {
+                        "The assistant service did not answer. Check the endpoint, model and key."
+                    },
+                    executed,
+                )
             val reply = ChatWire.parseReply(response)
-                ?: return@withContext if (language == "zh") {
-                    "助手返回了无法识别的内容。"
-                } else {
-                    "The assistant sent something I could not read."
-                }
-            if (reply.isFinal) return@withContext reply.text.ifBlank {
-                if (language == "zh") "（没有回答）" else "(no answer)"
-            }
+                ?: return@withContext Answer(
+                    if (language == "zh") {
+                        "助手返回了无法识别的内容。"
+                    } else {
+                        "The assistant sent something I could not read."
+                    },
+                    executed,
+                )
+            if (reply.isFinal) return@withContext Answer(
+                reply.text.ifBlank {
+                    if (language == "zh") "（没有回答）" else "(no answer)"
+                },
+                executed,
+            )
             // Run every tool this turn asked for, then feed the results back.
             val results = ArrayList<Pair<String, String>>()
             for (call in reply.calls) {
-                val text = when (val parsed = Tools.parse(call.name, call.args)) {
+                // remove_event is the one tool the loop never runs: deletion
+                // is a HARD-tier action, the person confirms on the card, and
+                // the pending id travels out via the trace to the card mapper.
+                val text = if (call.name == "remove_event") {
+                    "Waiting for the person to confirm or cancel the deletion."
+                } else when (val parsed = Tools.parse(call.name, call.args)) {
                     is Tools.Parsed.Unknown -> "Unknown tool ${call.name}."
                     is Tools.Parsed.Bad -> parsed.reason
                     is Tools.Parsed.Ok -> Tools.execute(parsed.call, executor)
                 }
+                executed.add(
+                    ExecutedCall(
+                        name = call.name,
+                        args = call.args.mapValues { it.value.toString() },
+                        result = text,
+                    ),
+                )
                 results.add(call.id to text)
             }
             messages = Conversation.withToolResults(messages, results)
@@ -104,10 +154,10 @@ class AssistantClient(private val context: android.content.Context) {
                 reply.calls.joinToString("; ") { "${it.name}(${it.args})" },
             )
             if (round == Conversation.MAX_ROUNDS - 1) {
-                return@withContext Conversation.exhausted(language)
+                return@withContext Answer(Conversation.exhausted(language), executed)
             }
         }
-        Conversation.exhausted(language)
+        Answer(Conversation.exhausted(language), executed)
     }
 
     /**
@@ -120,7 +170,7 @@ class AssistantClient(private val context: android.content.Context) {
      * a 401 or a 404 and the reason is in the response.
      */
     private fun post(cfg: Config, body: String): String? {
-        val url = runCatching {
+                val url = runCatching {
             val base = cfg.endpoint.trimEnd('/')
             // Accept either the full path or a base URL: a person pasting
             // "https://host/v1" should not have to know the endpoint name.

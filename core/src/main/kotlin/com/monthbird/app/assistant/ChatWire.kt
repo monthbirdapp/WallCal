@@ -41,9 +41,20 @@ object ChatWire {
         append(",\"messages\":[")
         messages.forEachIndexed { i, m ->
             if (i > 0) append(',')
-            append("{\"role\":").append(quote(roleName(m.role)))
-            append(",\"content\":").append(quote(m.content))
-            append('}')
+            if (m.role == Conversation.Role.TOOL) {
+                // Tool results carry their call id as a "[id] " prefix (see
+                // Conversation.withToolResults); a strict provider requires it
+                // as the tool_call_id field, so split it back out here.
+                val id = TOOL_ID.find(m.content)?.groupValues?.getOrNull(1).orEmpty()
+                val text = m.content.substringAfter("] ").ifEmpty { m.content }
+                append("{\"role\":\"tool\",\"tool_call_id\":").append(quote(id))
+                append(",\"content\":").append(quote(text))
+                append('}')
+            } else {
+                append("{\"role\":").append(quote(roleName(m.role)))
+                append(",\"content\":").append(quote(m.content))
+                append('}')
+            }
         }
         append(']')
         if (tools.isNotEmpty()) {
@@ -64,7 +75,7 @@ object ChatWire {
                     if (j > 0) append(',')
                     append(quote(name))
                 }
-                append("]}}}}")
+                append("]}}}")
             }
             append(']')
             // "auto" rather than "required": a greeting should not force a tool
@@ -104,6 +115,9 @@ object ChatWire {
         }
         return Conversation.Reply(text, calls)
     }
+
+    /** The "[id] " prefix Conversation.withToolResults puts on tool results. */
+    private val TOOL_ID = Regex("^\\[([^\\]]+)\\] ")
 
     private fun roleName(role: Conversation.Role): String = when (role) {
         Conversation.Role.SYSTEM -> "system"

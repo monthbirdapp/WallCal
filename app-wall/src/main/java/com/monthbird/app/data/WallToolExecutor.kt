@@ -105,6 +105,96 @@ class WallToolExecutor(private val context: Context) : Tools.Executor {
         }.trim()
     }
 
+    /**
+     * One rendered read line, for both the model and the card mapper.
+     *
+     * The card mapper needs the same data the model reads, but structured:
+     * rather than parse the prose back, reads expose the occurrence list here.
+     * Only local entries carry an id — a subscribed ICS feed cannot be
+     * deleted by the wall, and remove_event is for what the household made.
+     */
+    data class DayEntry(
+        val time: String?, // "HH:MM" or null for all-day
+        val title: String,
+        val localId: String?,
+        val isTask: Boolean,
+    )
+
+    suspend fun readDayEntries(date: LocalDate): List<DayEntry> = withContext(Dispatchers.IO) {
+        combine(YearMonth.from(date))
+            .filter { it.day == date }
+            .sortedWith(compareBy({ it.allDay.not() }, { it.startInstant }))
+            .map { DayEntry(time(it), it.title, it.localId, it.localKind == "task") }
+    }
+
+    suspend fun readMonthEntries(month: YearMonth): Map<LocalDate, List<DayEntry>> =
+        withContext(Dispatchers.IO) {
+            combine(month)
+                .groupBy { it.day }
+                .mapValues { (_, list) ->
+                    list.sortedWith(compareBy({ it.allDay.not() }, { it.startInstant }))
+                        .map { DayEntry(time(it), it.title, it.localId, it.localKind == "task") }
+                }
+        }
+
+    private fun time(occ: com.monthbird.app.ics.Occurrence): String? {
+        val at = occ.startInstant?.atZone(zone)
+        return if (occ.allDay || at == null) null
+        else two(at.hour) + ":" + two(at.minute)
+    }
+
+    /** The local event behind a remove_event id, for the confirmation card. */
+    suspend fun findLocal(id: String): com.monthbird.app.hub.model.LocalEvent? =
+        withContext(Dispatchers.IO) {
+            settings.localEventsFlow.first().firstOrNull { it.id == id.trim() }
+        }
+
+    override suspend fun addEvent(date: String, time: String?, title: String): String =
+        withContext(Dispatchers.IO) {
+            val day = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
+                ?: return@withContext "Refused: date must be YYYY-MM-DD."
+            val cleanTitle = title.trim().take(60)
+            if (cleanTitle.isEmpty()) return@withContext "Refused: title is required."
+            // Dedup: the same title already on that day is the usual failure
+            // of a voice round-trip ("add dental" said twice), not a new event.
+            val existing = readDayEntries(day).firstOrNull { it.title == cleanTitle }
+            if (existing != null) {
+                return@withContext "Already added: \"$cleanTitle\" on $day" +
+                    (existing.localId?.let { " (id $it)" } ?: "")
+            }
+            val start = time?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+                runCatching {
+                    val parts = raw.split(":")
+                    parts[0].toInt() * 60 + parts[1].toInt()
+                }.getOrNull() ?: return@withContext "Refused: time must be HH:MM."
+            }
+            val event = com.monthbird.app.hub.model.LocalEvent(
+                id = java.util.UUID.randomUUID().toString(),
+                title = cleanTitle,
+                kind = com.monthbird.app.hub.model.LocalEventKind.EVENT,
+                date = day,
+                allDay = start == null,
+                startMinute = start ?: 0,
+                calendarId = currentCalendarId(),
+            )
+            settings.addLocalEvent(event)
+            "Added \"$cleanTitle\" on $day" +
+                (time?.let { " at $it" } ?: "") +
+                " (id ${event.id})."
+        }
+
+    override suspend fun removeEvent(id: String): String = withContext(Dispatchers.IO) {
+        settings.removeLocalEvent(id.trim())
+        "Removed event $id."
+    }
+
+    /** The current user's calendar, so a write lands on a person, not the family root. */
+    private suspend fun currentCalendarId(): String {
+        val nodes = settings.calendars()
+        return nodes.firstOrNull { it.url == null }?.id
+            ?: com.monthbird.app.hub.model.CalendarNode.ROOT_ID
+    }
+
     override suspend fun setSetting(id: String, value: String): String = withContext(Dispatchers.IO) {
         // The store applies the catalog's own rule and throws when it refuses;
         // catching here turns that into a sentence the model can relay instead of
@@ -147,7 +237,11 @@ class WallToolExecutor(private val context: Context) : Tools.Executor {
         return nodes.filter { it.isOnWall(nodes) }.mapNotNull { it.url }.toSet()
     }
 
-    /** One line: time (or "all day"), title, and the calendar it came from. */
+    /**
+     * One line: time (or "all day"), title, kind, and — for a locally-created
+     * entry — its id, because remove_event needs one and the model can only
+     * cite what it has read.
+     */
     private fun line(occ: Occurrence): String = buildString {
         append("- ")
         val at = occ.startInstant?.atZone(zone)
@@ -160,6 +254,7 @@ class WallToolExecutor(private val context: Context) : Tools.Executor {
         append(occ.title)
         val kind = occ.localKind?.let { " ($it)" }.orEmpty()
         append(kind)
+        occ.localId?.let { append(" [id $it]") }
     }
 
     private fun parseMonth(raw: String?): YearMonth? {

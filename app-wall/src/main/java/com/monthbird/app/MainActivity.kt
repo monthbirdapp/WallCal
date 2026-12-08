@@ -1117,6 +1117,14 @@ private fun WallRoleScreen(
                 .zIndex(2f)
                 .onSizeChanged { statusInset = with(density) { it.height.toDp() } },
         )
+        // ASSISTANT_VOICE ch.2: echo band / skeleton / placeholder card, one
+        // fixed column below the bar (y=96), above every page (§3 zero-jump).
+        val voiceTurn by vm.voiceTurn.collectAsState()
+        com.monthbird.app.ui.VoiceChainOverlay(
+            turn = voiceTurn,
+            onCardDismiss = { vm.cancelVoice() },
+            modifier = Modifier.align(Alignment.TopStart).zIndex(3f),
+        )
         // The bar itself, top layer, back at the bottom of the screen.
         com.monthbird.app.ui.shell.ShellBar(
             entries = shellEntries,

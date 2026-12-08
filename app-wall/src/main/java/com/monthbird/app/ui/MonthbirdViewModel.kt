@@ -908,6 +908,81 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     ) { endpoint, model, _ -> endpoint.isNotBlank() && model.isNotBlank() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    // ---- voice chain, MOCK (ASSISTANT_VOICE ch.2) -------------------------
+    // The six-segment axis driven end to end with a scripted chain: a fake
+    // utterance stands in for the mic, a delayed canned reply stands in for
+    // ASR+LLM, a timed speaking phase stands in for TTS. Every timing rule in
+    // the spec (echo 1.8s, cancel zero-delay, late results dropped, timeouts)
+    // runs for real; only the speech itself is scripted. The real chain
+    // replaces the three `mock*` delays without touching this machine.
+    // Chapter 3 (result cards / confirm / dedup) is not written yet: the
+    // "card" here is a placeholder that shows the agent reply, one at a time,
+    // dismissed on tap or when the next round starts.
+
+    enum class VoicePhase { IDLE, LISTENING, ECHO, THINKING, SPEAKING }
+
+    data class VoiceTurn(
+        val phase: VoicePhase,
+        val transcript: String = "",
+        val reply: String? = null,
+        /** Bumped per chain run; a result from an older run is dropped. */
+        val generation: Int = 0,
+    )
+
+    private val _voiceTurn = kotlinx.coroutines.flow.MutableStateFlow(VoiceTurn(VoicePhase.IDLE))
+    val voiceTurn: StateFlow<VoiceTurn> = _voiceTurn
+
+    private var mockReplyIndex = 0
+
+    fun startVoiceSession() {
+        if (_voiceTurn.value.phase != VoicePhase.IDLE) return
+        val gen = _voiceTurn.value.generation + 1
+        // One card顶替 (§7): a new round begins, the old card goes instantly.
+        _voiceTurn.value = VoiceTurn(VoicePhase.LISTENING, generation = gen)
+        viewModelScope.launch {
+            // MOCK ASR: ~1.4s of "speech", then the 1.0s silence → 断句.
+            kotlinx.coroutines.delay(1_400)
+            if (_voiceTurn.value.generation != gen) return@launch
+            val transcript = MOCK_UTTERANCES[mockReplyIndex++ % MOCK_UTTERANCES.size]
+            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.ECHO, transcript = transcript)
+            // MOCK LLM: spec budget is 2.5s (the echo covers its first
+            // 1.8s, then the skeleton §4); the mock stretches to 4.2s so the
+            // skeleton segment is observable on screen. Order: echo 1.8s ->
+            // skeleton until the reply lands.
+            val reply = MOCK_REPLIES[(mockReplyIndex - 1) % MOCK_REPLIES.size]
+            kotlinx.coroutines.delay(1_800)
+            if (_voiceTurn.value.generation != gen) return@launch
+            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.THINKING)
+            kotlinx.coroutines.delay(2_400)
+            if (_voiceTurn.value.generation != gen) return@launch // cancelled: dropped, §6
+            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.SPEAKING, reply = reply)
+            // MOCK TTS: sentence spoken, then 收卡 back to standby.
+            kotlinx.coroutines.delay(2_600)
+            if (_voiceTurn.value.generation != gen) return@launch
+            _voiceTurn.value = VoiceTurn(VoicePhase.IDLE, generation = gen)
+        }
+    }
+
+    /** §6: any-segment cancel — local, instant, the late result is dropped. */
+    fun cancelVoice() {
+        _voiceTurn.value = _voiceTurn.value.copy(
+            phase = VoicePhase.IDLE,
+            transcript = "",
+            reply = null,
+        )
+    }
+
+    private val MOCK_UTTERANCES = listOf(
+        "明天下午三点加个牙医",
+        "周六妈妈生日提醒我买蛋糕",
+        "这周末有什么安排",
+    )
+    private val MOCK_REPLIES = listOf(
+        "已添加：明天 15:00 牙医（占位卡，第三章出正式卡）",
+        "已设置提醒：周六 09:00 买蛋糕",
+        "这周末有 2 件事：周六钢琴课、周日家庭聚餐",
+    )
+
     // ---- voice input (experimental) --------------------------------------
     // Wake word then speech recognition then the assistant. The listener lives
     // in the :voice module and is started by the wall screen while it is

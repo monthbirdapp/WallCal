@@ -122,9 +122,17 @@ fun WallStatusBar(
     val orbVisible by vm.assistantEntry.collectAsState()
     val orbConfigured by vm.assistantConfigured.collectAsState()
     val orbAsking by vm.asking.collectAsState()
+    // ASSISTANT_VOICE ch.2: the six-segment axis drives the orb's live states
+    // (listening ring, thinking drift, speaking ring); the settings-page chat
+    // still shows through as thinking while it asks.
+    val voiceTurn by vm.voiceTurn.collectAsState()
     val orbState = when {
         !orbConfigured -> OrbState.OFF
-        orbAsking -> OrbState.THINKING
+        voiceTurn.phase == MonthbirdViewModel.VoicePhase.LISTENING ||
+            voiceTurn.phase == MonthbirdViewModel.VoicePhase.ECHO -> OrbState.LISTENING
+        voiceTurn.phase == MonthbirdViewModel.VoicePhase.SPEAKING -> OrbState.SPEAKING
+        voiceTurn.phase == MonthbirdViewModel.VoicePhase.THINKING ||
+            orbAsking -> OrbState.THINKING
         else -> OrbState.STANDBY
     }
     var orbMenuOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -352,7 +360,18 @@ fun WallStatusBar(
         AssistantOrb(
             state = orbState,
             barHeight = barHeight,
-            onClick = { onOpenAssistantSettings() },
+            // ASSISTANT_VOICE §1/§6: click = start a round; any segment's
+            // click = cancel (zero delay). Unconfigured keeps the ch.1 path:
+            // grey bird goes to settings.
+            onClick = {
+                if (voiceTurn.phase != MonthbirdViewModel.VoicePhase.IDLE) {
+                    vm.cancelVoice()
+                } else if (orbConfigured) {
+                    vm.startVoiceSession()
+                } else {
+                    onOpenAssistantSettings()
+                }
+            },
             onLongPress = { orbMenuOpen = !orbMenuOpen },
             contentDescription = stringResource(R.string.orb_cd),
             modifier = Modifier

@@ -18,6 +18,8 @@ name: release
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach the APK to a GitHub Release
     steps:
       - uses: actions/checkout@v4
 

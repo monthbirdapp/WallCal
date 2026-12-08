@@ -966,4 +966,17 @@ Full texts: apache.org/licenses/LICENSE-2.0 and opensource.org/licenses/BSD-3-Cl
     <string name="week_no_events">Nothing planned</string>
     <string name="week_item_suffix">events</string>
     <string name="week_overflow">⋯%1$d more</string>
+    <string name="orb_menu_type">Type with keyboard</string>
+    <string name="card_undo">Undo</string>
+    <string name="card_cancel">Cancel</string>
+    <string name="card_delete">Delete</string>
+    <string name="card_retry">Try again</string>
+    <string name="card_dedup">Already added</string>
+    <string name="card_readonly">This calendar is read-only</string>
+    <string name="card_more">%1$d more</string>
+    <string name="input_hint">e.g. tomorrow 3pm dentist</string>
+    <string name="input_send">Send</string>
+    <string name="card_apply">Apply</string>
+    <string name="card_n_items">%1$d items</string>
+    <string name="card_more_days">%1$d more days</string>
 </resources>

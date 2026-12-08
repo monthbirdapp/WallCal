@@ -1117,12 +1117,29 @@ private fun WallRoleScreen(
                 .zIndex(2f)
                 .onSizeChanged { statusInset = with(density) { it.height.toDp() } },
         )
-        // ASSISTANT_VOICE ch.2: echo band / skeleton / placeholder card, one
-        // fixed column below the bar (y=96), above every page (§3 zero-jump).
+        // ASSISTANT_VOICE ch.2 + RESULT_CARD ch.3 + INPUT ch.4: echo band /
+        // skeleton / result card / input bar, one fixed column at y=204,
+        // above every page (zero-jump both axes).
         val voiceTurn by vm.voiceTurn.collectAsState()
+        val inputState by vm.input.collectAsState()
         com.monthbird.app.ui.VoiceChainOverlay(
             turn = voiceTurn,
+            input = inputState,
             onCardDismiss = { vm.cancelVoice() },
+            onEchoTap = { vm.openInput(voiceTurn.transcript) },
+            onInputClose = { vm.closeInput() },
+            onInputText = { vm.updateInputText(it) },
+            onInputSubmit = { vm.submitInput() },
+            // ch3 mock: apply lands the applied form-A state, scope re-queries;
+            // undo/cancel/candidate collect the card. The real executor
+            // (WallToolExecutor) replaces these when the chain is wired up.
+            onCardAction = { action ->
+                when {
+                    action.startsWith("apply") -> vm.applySettingsCard(action)
+                    action == "scope" -> vm.requeryMock()
+                    else -> vm.cancelVoice()
+                }
+            },
             modifier = Modifier.align(Alignment.TopStart).zIndex(3f),
         )
         // The bar itself, top layer, back at the bottom of the screen.

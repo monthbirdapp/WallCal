@@ -908,79 +908,359 @@ class MonthbirdViewModel(app: Application) : AndroidViewModel(app) {
     ) { endpoint, model, _ -> endpoint.isNotBlank() && model.isNotBlank() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    // ---- voice chain, MOCK (ASSISTANT_VOICE ch.2) -------------------------
+    // ---- voice chain, MOCK (ASSISTANT_VOICE ch.2 + RESULT_CARD ch.3 + INPUT ch.4)
     // The six-segment axis driven end to end with a scripted chain: a fake
-    // utterance stands in for the mic, a delayed canned reply stands in for
-    // ASR+LLM, a timed speaking phase stands in for TTS. Every timing rule in
-    // the spec (echo 1.8s, cancel zero-delay, late results dropped, timeouts)
-    // runs for real; only the speech itself is scripted. The real chain
-    // replaces the three `mock*` delays without touching this machine.
-    // Chapter 3 (result cards / confirm / dedup) is not written yet: the
-    // "card" here is a placeholder that shows the agent reply, one at a time,
-    // dismissed on tap or when the next round starts.
+    // utterance stands in for the mic, a delayed structured result stands in
+    // for ASR+LLM, a timed speaking phase stands in for TTS. Every timing rule
+    // in the spec (echo 1.8s, cancel zero-delay, late results dropped) runs
+    // for real; only the speech itself is scripted. The real chain replaces
+    // the three `mock` delays without touching this machine.
 
-    enum class VoicePhase { IDLE, LISTENING, ECHO, THINKING, SPEAKING }
+    enum class VoicePhase { IDLE, LISTENING, ECHO, THINKING, SPEAKING, CARD }
+
+    /** ch.3 SS4: read-only 15s, reversible write 30s, hard op 60s judge-cancel. */
+    enum class CardTier { READ, WRITE, HARD }
+
+    /** ch.3 v1.2: every card kind this round renders. */
+    enum class CardKind {
+        WRITE, CONFIRM, DAYLIST, MULTIDAY, EMPTY, WEATHER, CANDS, FAIL,
+        TALK, SET_VALUES, SET_CHOICES, SET_NUMBER,
+    }
+
+    /** One list line (ch3 v1.2 SS5.3: time column + title + past/next). */
+    data class CardRow(
+        val left: String,
+        val main: String,
+        val past: Boolean = false,
+        val avatar: Boolean = false,
+        val next: Boolean = false,
+    )
+
+    data class SettingOption(val label: String, val checked: Boolean = false)
+
+    /** ch.3: one card, all eight kinds + query/empty. */
+    data class AssistantCard(
+        val kind: CardKind,
+        val tier: CardTier,
+        val attribution: String = "",
+        /** Query scope row is TAPPABLE and RE-QUERIES (ch3 v1.2: opposite
+            of the write card's switch-member-without-recompute). */
+        val scopeTap: Boolean = false,
+        val scopeFamily: Boolean = false,
+        val fact: String = "",
+        val title: String = "",
+        val meta: String = "",
+        val rows: List<CardRow> = emptyList(),
+        val moreCount: Int = 0,
+        /** Multi-day summary rows: (day label, count, earliest). */
+        val dayRows: List<Triple<String, Int, String>> = emptyList(),
+        val dayMore: Int = 0,
+        /** Empty state (SS5.3.1). */
+        val nextUp: String = "",
+        /** Talk card: the ONLY text; TTS reads this same string. */
+        val talkText: String = "",
+        /** Settings schema (ch3 v1.1 SS10). */
+        val source: String = "",
+        val setLabel: String = "",
+        val newValue: String = "",
+        val note: String = "",
+        val applied: Boolean = false,
+        val question: String = "",
+        val options: List<SettingOption> = emptyList(),
+        val multiSelect: Boolean = false,
+        val numberValue: Int = Int.MIN_VALUE,
+        val confirmDesc: String = "",
+        val dedup: Boolean = false,
+        val failMain: String = "",
+        val failEcho: String = "",
+        val failNet: Boolean = false,
+    )
 
     data class VoiceTurn(
         val phase: VoicePhase,
         val transcript: String = "",
-        val reply: String? = null,
-        /** Bumped per chain run; a result from an older run is dropped. */
+        /** ch.3: the structured card, rendered by VoiceChainOverlay. */
+        val card: AssistantCard? = null,
+        /** True while the mock TTS speaks (voice path only). */
+        val speaking: Boolean = false,
+        /** True when this round came from the typed path (no TTS, SS8). */
+        val typed: Boolean = false,
         val generation: Int = 0,
     )
 
     private val _voiceTurn = kotlinx.coroutines.flow.MutableStateFlow(VoiceTurn(VoicePhase.IDLE))
     val voiceTurn: StateFlow<VoiceTurn> = _voiceTurn
 
-    private var mockReplyIndex = 0
+    private var mockCardIndex = 0
+
+    /** ch.4 SS6: the input bar keeps unsubmitted text for 5 minutes. */
+    data class InputState(val open: Boolean = false, val text: String = "", val savedAt: Long = 0L)
+
+    private val _input = kotlinx.coroutines.flow.MutableStateFlow(InputState())
+    val input: StateFlow<InputState> = _input
+
+    /** ch.4 SS3 entries 1/2/3 all land here. prefill = ASR echo text (entry 3). */
+    fun openInput(prefill: String = "") {
+        // One card replaces another (ch2 SS7); typing starts a new round.
+        _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.IDLE, card = null)
+        val now = System.currentTimeMillis()
+        val base = _input.value
+        // Outside-tap keeps the text 5 minutes; reopening prefills it.
+        val keep = if (!base.open && now - base.savedAt <= 5 * 60_000L &&
+            prefill.isEmpty() && base.text.isNotEmpty()
+        ) base.text else prefill
+        _input.value = InputState(open = true, text = keep, savedAt = now)
+    }
+
+    /** Clicked outside / back: collapse, keep the text 5 minutes (ch4 SS6). */
+    fun closeInput() {
+        _input.value = _input.value.copy(
+            open = false,
+            savedAt = if (_input.value.text.isEmpty()) 0L else System.currentTimeMillis(),
+        )
+    }
+
+    fun updateInputText(text: String) {
+        _input.value = _input.value.copy(text = text, savedAt = System.currentTimeMillis())
+    }
+
+    /** ch.4 SS5: submit = skeleton in place -> card, NO ASR/echo, NO TTS. */
+    fun submitInput() {
+        val text = _input.value.text.trim()
+        if (text.isEmpty()) return
+        _input.value = InputState() // submitted: cleared, not kept
+        val gen = _voiceTurn.value.generation + 1
+        _voiceTurn.value = VoiceTurn(
+            VoicePhase.THINKING, transcript = text, typed = true, generation = gen,
+        )
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1_800) // mock LLM head, covered by skeleton
+            if (_voiceTurn.value.generation != gen) return@launch
+            _voiceTurn.value = _voiceTurn.value.copy(
+                phase = VoicePhase.CARD,
+                card = mockCardFor(text, mockCardIndex++),
+            )
+        }
+    }
 
     fun startVoiceSession() {
         if (_voiceTurn.value.phase != VoicePhase.IDLE) return
         val gen = _voiceTurn.value.generation + 1
-        // One card顶替 (§7): a new round begins, the old card goes instantly.
+        // One card replaces another (SS7): a new round begins, the old card
+        // goes instantly. A card waiting for confirmation counts as cancelled.
         _voiceTurn.value = VoiceTurn(VoicePhase.LISTENING, generation = gen)
         viewModelScope.launch {
-            // MOCK ASR: ~1.4s of "speech", then the 1.0s silence → 断句.
+            // MOCK ASR: ~1.4s of speech, then the 1.0s silence -> duan4 ju2.
             kotlinx.coroutines.delay(1_400)
             if (_voiceTurn.value.generation != gen) return@launch
-            val transcript = MOCK_UTTERANCES[mockReplyIndex++ % MOCK_UTTERANCES.size]
+            val transcript = MOCK_UTTERANCES[mockCardIndex % MOCK_UTTERANCES.size]
             _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.ECHO, transcript = transcript)
             // MOCK LLM: spec budget is 2.5s (the echo covers its first
-            // 1.8s, then the skeleton §4); the mock stretches to 4.2s so the
-            // skeleton segment is observable on screen. Order: echo 1.8s ->
-            // skeleton until the reply lands.
-            val reply = MOCK_REPLIES[(mockReplyIndex - 1) % MOCK_REPLIES.size]
+            // 1.8s, then the skeleton SS4); the mock stretches to 4.2s so
+            // the skeleton segment is observable on screen.
             kotlinx.coroutines.delay(1_800)
             if (_voiceTurn.value.generation != gen) return@launch
             _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.THINKING)
             kotlinx.coroutines.delay(2_400)
-            if (_voiceTurn.value.generation != gen) return@launch // cancelled: dropped, §6
-            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.SPEAKING, reply = reply)
-            // MOCK TTS: sentence spoken, then 收卡 back to standby.
+            if (_voiceTurn.value.generation != gen) return@launch // cancelled: dropped, SS6
+            val card = mockCardFor(transcript, mockCardIndex)
+            mockCardIndex++
+            // Voice path: mock TTS speaks 2.6s, then the orb falls back to
+            // standby while the card stays for its ch.3 tier timer.
+            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.SPEAKING, card = card)
             kotlinx.coroutines.delay(2_600)
             if (_voiceTurn.value.generation != gen) return@launch
-            _voiceTurn.value = VoiceTurn(VoicePhase.IDLE, generation = gen)
+            _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.CARD, speaking = false)
         }
     }
 
-    /** §6: any-segment cancel — local, instant, the late result is dropped. */
+    /** ch3 v1.1 SS10: apply = the card flips to the applied form-A state. */
+    fun applySettingsCard(payload: String) {
+        val cur = _voiceTurn.value.card ?: return
+        // ch3 v1.1 SS10.2/10.3: applying ALWAYS lands on the applied form-A
+        // state ("选完的东西要落到 A 形态的可核对表达") — so the applied
+        // variant IS a SET_VALUES card, not the same kind with a flag.
+        val applied = when (cur.kind) {
+            CardKind.SET_VALUES -> cur.copy(applied = true)
+            CardKind.SET_CHOICES -> {
+                val sel = payload.substringAfter(':').split(',')
+                    .mapNotNull { it.toIntOrNull() }.toSet()
+                cur.copy(
+                    kind = CardKind.SET_VALUES,
+                    applied = true,
+                    setLabel = cur.question,
+                    newValue = cur.options
+                        .filterIndexed { i, _ -> i in sel }
+                        .joinToString("、") { it.label }
+                        .ifEmpty { "无" },
+                )
+            }
+            CardKind.SET_NUMBER -> cur.copy(
+                kind = CardKind.SET_VALUES,
+                applied = true,
+                newValue = payload.substringAfter(':').ifEmpty { cur.numberValue.toString() },
+            )
+            else -> cur
+        }
+        _voiceTurn.value = _voiceTurn.value.copy(phase = VoicePhase.CARD, card = applied, speaking = false)
+    }
+
+    /** ch3 v1.2 SS5.3: tapping the query scope re-runs the query (mock). */
+    fun requeryMock() {
+        val gen = _voiceTurn.value.generation + 1
+        _voiceTurn.value = _voiceTurn.value.copy(
+            phase = VoicePhase.CARD,
+            card = mockCardFor("", mockCardIndex++),
+            speaking = false,
+            generation = gen,
+        )
+    }
+
+    /** ch.2 SS6: any-segment cancel - local, instant, the late result is dropped. */
     fun cancelVoice() {
         _voiceTurn.value = _voiceTurn.value.copy(
             phase = VoicePhase.IDLE,
             transcript = "",
-            reply = null,
+            card = null,
+            speaking = false,
         )
+    }
+
+    /** ch.3 SS6: picker / settings / any fullscreen page / screensaver -> card gone. */
+    fun dismissCard() {
+        if (_voiceTurn.value.phase == VoicePhase.SPEAKING ||
+            _voiceTurn.value.phase == VoicePhase.CARD
+        ) cancelVoice()
+    }
+
+    /** MOCK: one structured result per round, cycling all card kinds. */
+    private fun mockCardFor(text: String, index: Int): AssistantCard {
+        val who = currentUserName()
+        return when (index % 12) {
+            0 -> AssistantCard(
+                kind = CardKind.WRITE, tier = CardTier.WRITE,
+                fact = "2026-12-16 周三 15:30–16:30",
+                title = "牙医",
+                meta = "提醒：提前 15 分钟 · 无重复",
+                attribution = "加入 " + who + " 的日历",
+            )
+            1 -> AssistantCard(
+                kind = CardKind.WRITE, tier = CardTier.WRITE,
+                fact = "2026-12-13 周六 09:00–10:00",
+                title = "买蛋糕",
+                meta = "提醒：当天 08:45 · 每年重复",
+                attribution = "加入 " + who + " 的日历",
+                dedup = true, // ch3 SS5.1: already added, so no undo
+            )
+            2 -> AssistantCard(
+                // ch3 v1.2 SS5.3: day list, family scope, past greyed,
+                // ONE next-up bar, avatars because the scope is the family.
+                kind = CardKind.DAYLIST, tier = CardTier.READ,
+                attribution = "全家 · 4 个日历",
+                scopeTap = true,
+                scopeFamily = true,
+                fact = "2026-12-08 周二 · 今天",
+                rows = listOf(
+                    CardRow("全天", "爷爷生日"),
+                    CardRow("08:30", "幼儿园", past = true, avatar = true),
+                    CardRow("11:00", "产科复查", past = true, avatar = true),
+                    CardRow("15:30", "牙医", avatar = true, next = true),
+                    CardRow("18:00", "钢琴课", avatar = true),
+                    CardRow("21:00", "还书", avatar = true),
+                ),
+            )
+            3 -> AssistantCard(
+                kind = CardKind.CONFIRM, tier = CardTier.HARD,
+                fact = "2026-12-20 周日 14:00–16:00",
+                title = "生日会",
+                meta = "提醒：提前 1 小时 · 每年重复",
+                attribution = "加入 " + who + " 的日历",
+                confirmDesc = "这会从" + who + "的日历上删掉这件事",
+            )
+            4 -> AssistantCard(
+                kind = CardKind.CANDS, tier = CardTier.READ,
+                attribution = who + "的日历",
+                fact = "你说的可能是",
+                rows = listOf(
+                    CardRow("15:30", "牙医"),
+                    CardRow("16:30", "牙医复查"),
+                ),
+            )
+            5 -> AssistantCard(
+                kind = CardKind.FAIL, tier = CardTier.READ,
+                failMain = "没听清，再说一遍",
+                failEcho = text,
+            )
+            6 -> AssistantCard(
+                // ch3 v1.1 SS9: chat card — text only, TTS reads the SAME
+                // string, no fact line, no buttons.
+                kind = CardKind.TALK, tier = CardTier.READ,
+                talkText = "我是 Monthbird，住在这块屏幕里",
+            )
+            7 -> AssistantCard(
+                // ch3 v1.1 SS10.2 form A: value known -> write on apply.
+                kind = CardKind.SET_VALUES, tier = CardTier.WRITE,
+                source = "设置 · 单位",
+                setLabel = "温度单位",
+                newValue = "华氏 °F",
+            )
+            8 -> AssistantCard(
+                // ch3 v1.1 SS10.3 form B: choice -> fill in the card.
+                kind = CardKind.SET_CHOICES, tier = CardTier.WRITE,
+                source = "设置 · 屏保",
+                question = "屏保上显示哪些内容",
+                multiSelect = true,
+                options = listOf(
+                    SettingOption("日期时间", checked = true),
+                    SettingOption("天气"),
+                    SettingOption("下一件事"),
+                ),
+            )
+            9 -> AssistantCard(
+                // ch3 v1.2 SS5.3 multi-day density: one row per day.
+                kind = CardKind.MULTIDAY, tier = CardTier.READ,
+                attribution = "全家 · 4 个日历",
+                scopeTap = true,
+                scopeFamily = true,
+                fact = "本周 · 2026-12-07 – 12-13",
+                dayRows = listOf(
+                    Triple("周二 12-08", 6, "08:30 幼儿园"),
+                    Triple("周三 12-09", 4, "09:00 家长会"),
+                    Triple("周五 12-11", 2, "10:00 打扫"),
+                ),
+                dayMore = 3,
+            )
+            10 -> AssistantCard(
+                // ch3 v1.2 SS5.3.1 empty state: not a failure — the machine
+                // heard fine and there really is nothing.
+                kind = CardKind.EMPTY, tier = CardTier.READ,
+                attribution = "全家 · 4 个日历",
+                scopeTap = true,
+                scopeFamily = true,
+                fact = "2026-12-10 周四 · 后天",
+                title = "后天没有安排",
+                nextUp = "下一次是周一 09:00 家长会",
+            )
+            else -> AssistantCard(
+                // ch3 v1.1 SS10.3 number stepper.
+                kind = CardKind.SET_NUMBER, tier = CardTier.WRITE,
+                source = "设置 · 屏保",
+                setLabel = "屏保亮度",
+                numberValue = 32,
+            )
+        }
+    }
+
+    private fun currentUserName(): String {
+        val users = users.value
+        val cur = users.firstOrNull { it.id == currentUser.value } ?: users.firstOrNull()
+        return cur?.name ?: "我"
     }
 
     private val MOCK_UTTERANCES = listOf(
         "明天下午三点加个牙医",
         "周六妈妈生日提醒我买蛋糕",
         "这周末有什么安排",
-    )
-    private val MOCK_REPLIES = listOf(
-        "已添加：明天 15:00 牙医（占位卡，第三章出正式卡）",
-        "已设置提醒：周六 09:00 买蛋糕",
-        "这周末有 2 件事：周六钢琴课、周日家庭聚餐",
     )
 
     // ---- voice input (experimental) --------------------------------------

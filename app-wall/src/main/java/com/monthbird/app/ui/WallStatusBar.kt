@@ -405,6 +405,12 @@ fun WallStatusBar(
                 .width(designPx(200)),
         ) {
             Column {
+                // ASSISTANT_INPUT §3 ②: typing is a FUNCTION, the other two
+                // rows are settings — so it takes the first row (menu 3 rows).
+                OrbMenuRow(stringResource(R.string.orb_menu_type)) {
+                    orbMenuOpen = false
+                    vm.openInput()
+                }
                 OrbMenuRow(stringResource(R.string.orb_menu_settings)) {
                     orbMenuOpen = false
                     onOpenAssistantSettings()

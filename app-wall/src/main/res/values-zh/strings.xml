@@ -961,4 +961,17 @@ NanoHTTPD - BSD 3-Clause
     <string name="week_no_events">无安排</string>
     <string name="week_item_suffix">项</string>
     <string name="week_overflow">⋯%1$d 项</string>
+    <string name="orb_menu_type">用键盘输入</string>
+    <string name="card_undo">撤销</string>
+    <string name="card_cancel">取消</string>
+    <string name="card_delete">删除</string>
+    <string name="card_retry">再说一次</string>
+    <string name="card_dedup">已经加过了</string>
+    <string name="card_readonly">这个日历只能看</string>
+    <string name="card_more">还有 %1$d 件</string>
+    <string name="input_hint">输入，比如 明天下午三点 牙医</string>
+    <string name="input_send">发送</string>
+    <string name="card_apply">应用</string>
+    <string name="card_n_items">%1$d 件</string>
+    <string name="card_more_days">还有 %1$d 天</string>
 </resources>

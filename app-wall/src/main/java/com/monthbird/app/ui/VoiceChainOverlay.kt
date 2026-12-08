@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * ASSISTANT_VOICE ch.2: the echo band + skeleton + (placeholder) result card,
- * all in ONE fixed column — x 530–1390, width 860, top edge y=96 — so the
+ * all in ONE fixed column — x 530–1390, width 860, top edge y=204 — so the
  * segment transitions never move a left edge horizontally (§3: the echo
  * yielding to the card must not jump the screen's biggest rectangle).
  *
@@ -59,7 +59,11 @@ fun VoiceChainOverlay(
         Box(
             Modifier
                 .align(Alignment.TopStart)
-                .offset(x = designPx(530f), y = designPx(96f))
+                // v1.1 must-fix 1: y=204, below the top strip (152) + 52. At
+                // y=96 the band's right edge sliced the 今天 pill in half —
+                // an overlay only ever covers the CONTENT grid, never the
+                // top strip's controls (overlap with tappables = 0).
+                .offset(x = designPx(530f), y = designPx(204f))
                 .width(designPx(860f)),
         ) {
             when (turn.phase) {

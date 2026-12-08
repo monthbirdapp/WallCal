@@ -26,7 +26,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner ships an Android SDK with licenses accepted; the
+      # setup-android action only re-runs sdkmanager and fails on the removed
+      # "tools" package, so it is deliberately not used here.
 
       - name: Restore Gradle cache
         uses: actions/cache@v4

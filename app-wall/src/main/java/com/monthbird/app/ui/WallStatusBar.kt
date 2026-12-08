@@ -197,6 +197,14 @@ fun WallStatusBar(
     // the calendar scrolls behind, not a solid strip pushing content down.
     val barHeight = designPx(com.monthbird.app.hub.settings.BarTiers.STATUS[statusTier])
     Box(modifier.fillMaxWidth()) {
+    // v1.1 #15/16: the orb lives OUTSIDE the padded row/col — D=H means it
+    // fills the bar's full height, and the row's vertical padding squashed
+    // it into a 72x57 ellipse. It is overlaid at the §6 baseline x=24;
+    // the row's start padding then places the avatar at 24+D+12 = 108
+    // (visible) or back at 24 (hidden) — two exclusive layouts.
+    // It draws AFTER the Column below: the bar's 72% translucent wash
+    // otherwise bleaches the circle into the background (v1.1 review).
+    val orbLead = if (orbVisible) designPx(24f) + barHeight + designPx(12f) else designPx(24f)
     Column(
         Modifier.fillMaxWidth()
             // BARS_SPEC §1: fixed 72 design px, never content-driven; the
@@ -214,19 +222,9 @@ fun WallStatusBar(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = Spacing.xl, end = Spacing.s, top = Spacing.s),
+                    .padding(start = orbLead, end = Spacing.s, top = Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (orbVisible) {
-                    AssistantOrb(
-                        state = orbState,
-                        barHeight = barHeight,
-                        onClick = { onOpenAssistantSettings() },
-                        onLongPress = { orbMenuOpen = !orbMenuOpen },
-                        contentDescription = stringResource(R.string.orb_cd),
-                    )
-                    Spacer(Modifier.width(Spacing.s))
-                }
                 AvatarChip(vm, onEditUser)
                 Spacer(Modifier.weight(1f))
                 DynamicIsland(now = now, message = islandMessage)
@@ -248,8 +246,7 @@ fun WallStatusBar(
                 }
             }
             Hairline()
-            return
-        }
+        } else {
 
         // Three sections (产品决定 2026-12-06): clock + mode controls in the
         // left half, the island dead-centre on the screen, status + quick
@@ -259,7 +256,7 @@ fun WallStatusBar(
             Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = Spacing.xl,
+                    start = orbLead,
                     end = Spacing.s,
                     // A short panel cannot pay 8 dp above and below for one row
                     // of chrome. The bar is 100 px of a 480 px screen; halving
@@ -277,19 +274,10 @@ fun WallStatusBar(
                 Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (orbVisible) {
-                    // §6: the bird leads (x=24 side) because it acts FOR the
-                    // person the avatar names; hiding the orb restores the
-                    // avatar to x=24 — two exclusive layouts, no empty slot.
-                    AssistantOrb(
-                        state = orbState,
-                        barHeight = barHeight,
-                        onClick = { onOpenAssistantSettings() },
-                        onLongPress = { orbMenuOpen = !orbMenuOpen },
-                        contentDescription = stringResource(R.string.orb_cd),
-                    )
-                    Spacer(Modifier.width(Spacing.s))
-                }
+                // §6: the bird leads (x=24 side) because it acts FOR the
+                // person the avatar names; hiding the orb restores the
+                // avatar to x=24 — two exclusive layouts, no empty slot.
+                // The orb itself is overlaid at the Box level (v1.1 #15).
                 AvatarChip(vm, onEditUser)
                 if (!compact) {
                     Spacer(Modifier.width(Spacing.s))
@@ -357,6 +345,20 @@ fun WallStatusBar(
             }
         }
         Hairline()
+    }
+    }
+
+    if (orbVisible) {
+        AssistantOrb(
+            state = orbState,
+            barHeight = barHeight,
+            onClick = { onOpenAssistantSettings() },
+            onLongPress = { orbMenuOpen = !orbMenuOpen },
+            contentDescription = stringResource(R.string.orb_cd),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = designPx(24)),
+        )
     }
 
     // ASSISTANT_IDENTITY §7: the long-press menu, an anchored panel inside
@@ -621,7 +623,9 @@ private fun AvatarChip(vm: MonthbirdViewModel, onEditUser: () -> Unit = {}) {
     )
     Box(
         Modifier
-            .padding(start = designPx(20))
+            // v1.1 #16: no internal lead pad - the ROW owns the x=24 / x=108
+            // baselines now; a pad inside the chip double-counted and pushed
+            // the avatar 20px right of both baselines.
             .size(designPx(40))
             .background(color, androidx.compose.foundation.shape.CircleShape)
             .clickable(onClick = onEditUser)

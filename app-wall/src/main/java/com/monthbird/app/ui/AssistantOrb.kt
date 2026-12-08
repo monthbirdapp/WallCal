@@ -99,11 +99,14 @@ fun AssistantOrb(
             drawCircle(circleFill, radius = dPx / 2f, center = center)
 
             val birdColor = if (state == OrbState.OFF) {
-                colors.onSurfaceVariant.copy(alpha = 0.70f)
+                // v1.1: SOLID onSurfaceVariant - @70% on the light
+                // surfaceContainer read as a smudge at 1.5m (~2:1); solid
+                // gives the >= 55 luminance gap the spec demands.
+                colors.onSurfaceVariant
             } else {
                 colors.onPrimary
             }
-            drawBird(birdColor, bird, p, eyePunch = circleFill)
+            drawBird(birdColor, bird, p, eyePunch = circleFill, hasWave = state != OrbState.OFF)
             if (state != OrbState.OFF) {
                 val ring = state == OrbState.LISTENING || state == OrbState.SPEAKING
                 if (ring) {
@@ -142,11 +145,20 @@ private fun DrawScope.drawBird(
     bird: Float,
     p: Float,
     eyePunch: Color,
+    hasWave: Boolean = true,
 ) {
-    val cx = size.width / 2f
+    val dPx = size.width
+    val cx = dPx / 2f
     val headR = 0.8f * bird / 2f
     val headCx = cx - 0.06f * bird
-    val headCy = p + headR + 0.05f * bird
+    // v1.1 #17: with no waveform below (OFF), the slot the bird was stacked
+    // over stays empty and the bird "floats at the top" (top 4 / bottom 16).
+    // Center the bird's INK, not its head: the crest strokes reach 0.22B
+    // above the head top, so the head center sits at (D + 0.22B)/2 - headR
+    // worth of ink balance -> crest top and head bottom equidistant from
+    // the circle edges (<= 2 gap). With a wave, keep the §2 stack at P.
+    val headCy = if (hasWave) p + headR + 0.05f * bird
+    else (dPx + 0.22f * bird) / 2f
 
     // head
     drawCircle(color, radius = headR, center = Offset(headCx, headCy))

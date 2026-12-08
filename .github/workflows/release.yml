@@ -10,7 +10,7 @@ name: release
 #
 # Trigger: push a v* tag, or run from the Actions tab.
 
-on:
+"on":
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -38,21 +38,22 @@ jobs:
           restore-keys: gradle-
 
       - name: Write release keystore (if secrets present)
-        if: ${{ secrets.KEYSTORE_B64 != '' }}
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
           KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
         run: |
-          mkdir -p config
-          echo "${KEYSTORE_B64}" | base64 -d > config/release.keystore
-          {
-            echo "storeFile=config/release.keystore"
-            echo "storePassword=${KEYSTORE_PASSWORD}"
-            echo "keyAlias=${KEYSTORE_ALIAS}"
-            echo "keyPassword=${KEYSTORE_KEY_PASSWORD}"
-          } > config/keystore.properties
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            mkdir -p config
+            echo "${KEYSTORE_B64}" | base64 -d > config/release.keystore
+            {
+              echo "storeFile=config/release.keystore"
+              echo "storePassword=${KEYSTORE_PASSWORD}"
+              echo "keyAlias=${KEYSTORE_ALIAS}"
+              echo "keyPassword=${KEYSTORE_KEY_PASSWORD}"
+            } > config/keystore.properties
+          fi
 
       - name: Build APK
         run: |

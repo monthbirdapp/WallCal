@@ -65,6 +65,20 @@ on your own Wi-Fi.
 - iOS/web controllers, more assistant providers, reminder notifications
   on the controller side.
 
+### Planned services (interfaces, not screens)
+
+The wall already speaks a complete LAN protocol; the next work is exposing it
+to the rest of a home, one small service at a time:
+
+| Service | What it would expose | Status |
+|---|---|---|
+| **MCP server** | The wall as an MCP tool surface over the existing protocol: read a month/day, list calendars, read settings, change a setting, post a note, push a photo. Any MCP client (desktop assistants, coding agents, dsh) could then read and drive the wall over the LAN — no cloud, no new protocol. | Planned |
+| **Home Assistant module** | A standard integration in both directions: HA services (set brightness, switch view, show a message, toggle the screensaver) and HA sensors/events (today's events, next event, weather). | Planned |
+| **Festival & birthday easter eggs** | A scheduled scene service: on configured dates (holidays, birthdays, anniversaries) the wall shows a themed card or screensaver scene instead of the plain calendar. Holiday presets are already in; the service turns them into date-triggered scenes. | Partially — presets shipped, scheduling planned |
+| **Event push / webhooks** | Outbound JSON on calendar changes and reminders so other home automation can react (doorbell, lights, speaker announcements). | Planned |
+
+Nothing above requires an account or leaves the LAN.
+
 ## The phone is a real remote
 
 The wall advertises itself on the LAN and the phone controller binds to it

@@ -150,6 +150,41 @@ Everything above travels the same door:
 
 No cloud round-trip is involved in any of the capabilities above.
 
+## Modular LAN deployment — roles you can split across devices
+
+The app is one binary but four roles, and the protocol lets you put each one
+where it fits: a wall panel, a phone, an old tablet in a drawer, a NAS, or a
+router.
+
+| Role | What it does | Can run headless | Status |
+|---|---|---|---|
+| **Hub** | Owns the calendars, feeds, tables and per-screen settings; serves the protocol | Yes — the LAN server and handler are a pure-JVM module with no Android APIs | Wall-as-hub shipped; standalone headless host on a NAS/router is planned |
+| **Display** | Draws the calendar; holds no data of its own when driven by a hub | — (it needs a screen by definition) | Shipped (wall + thin displays) |
+| **Controller** | The phone remote: settings, feeds, photos, notes, events | — | Shipped |
+| **Render node** | Renders frames for screens that cannot draw them natively | Yes | Shipped (the wall renders for thin displays); dedicated render box planned |
+| **Sub-hub** | Second household: caches reads, forwards writes | Yes | Shipped |
+
+**Thin displays need no installation.** `tools/thin-display.html` is a
+single file that opens straight from `file://` on any browser in the same
+Wi-Fi — phone, laptop, e-reader browser. Pick the target resolution, enter
+the wall's address and pairing code, and the page shows the wall's own
+frames (`/render`), taps (`/tap`) and repaints via `/stream`. The e-ink
+palettes live on the renderer side, so a low-power panel gets a quantised,
+dithered image instead of a grey mess.
+
+**A headless host is a deployment target, not a rewrite.** Everything the
+hub does — the HTTP server, routing, pairing, revision log, sealed bodies —
+lives in the `:hub` module and touches no Android class; the Android app
+only adapts NanoHTTPD to it. That is why "run the hub in a container on the
+NAS" is a port of the host shell, not a fork of the protocol: put the same
+handler behind any HTTP server, keep the data directory, and every screen,
+controller and sub-hub keeps working unchanged.
+
+**One hub per household, many screens.** Screens keep their own display
+settings; household facts (feeds, assistant key, render node address) live
+once on the hub. Moving the render node or the hub itself is a setting, not
+a rebuild — nodes find each other through the protocol.
+
 ## Screen size baseline
 
 The design baseline is **1920×1080 (design px)**, scaled proportionally

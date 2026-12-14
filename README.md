@@ -76,8 +76,10 @@ to the rest of a home, one small service at a time:
 | **Home Assistant module** | A standard integration in both directions: HA services (set brightness, switch view, show a message, toggle the screensaver) and HA sensors/events (today's events, next event, weather). | Planned |
 | **Festival & birthday easter eggs** | A scheduled scene service: on configured dates (holidays, birthdays, anniversaries) the wall shows a themed card or screensaver scene instead of the plain calendar. Holiday presets are already in; the service turns them into date-triggered scenes. | Partially — presets shipped, scheduling planned |
 | **Event push / webhooks** | Outbound JSON on calendar changes and reminders so other home automation can react (doorbell, lights, speaker announcements). | Planned |
+| **IM bridge (opt-in, honest about the boundary)** | A self-hosted bot service that talks to the wall over the LAN and lets a chat app ask "what's on this week" or add an event. The bridge is a separate module with its own trust boundary: per-chat binding, the same per-calendar visibility the wall already has, and read-only outbound by default. Being honest about the cost: once a message leaves the LAN for the chat provider, that provider sees it — so the bridge is off by default, scoped to the calendars you pick, and the wall stays the only place the full picture lives. | Planned |
 
-Nothing above requires an account or leaves the LAN.
+Nothing above requires an account or leaves the LAN — except the IM bridge,
+which says so plainly and is off until you pair it.
 
 ## The phone is a real remote
 

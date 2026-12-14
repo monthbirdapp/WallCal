@@ -1,7 +1,10 @@
 # Monthbird
 
+**English** · [中文](README.zh.md)
+
 Turn a spare Android tablet into a calm, always-on family wall calendar.
-Your phone is the remote. No account, no ads, no tracking.
+Your phone is the remote. No account, no ads, no tracking — everything runs
+on your own Wi-Fi.
 
 | Month | Week timeline | Voice assistant |
 |---|---|---|
@@ -28,10 +31,6 @@ Your phone is the remote. No account, no ads, no tracking.
   readable offline.
 - **Local events** — create events, birthdays, anniversaries and countdown
   days directly on the wall or from the controller.
-- **Phone controller** — discover the wall unit over your own Wi-Fi (mDNS,
-  with manual IP fallback), change feeds, skins, brightness, language,
-  screensaver and more from the sofa. Everything travels a versioned
-  protobuf protocol on port 8734 with revision-based sync.
 - **Photo screensaver** with clock, date, weather page and a shared note.
 - **Weather page** per-city, with multi-day forecast.
 - **Pickers and editing** — date picker shared by every view, event
@@ -65,6 +64,91 @@ Your phone is the remote. No account, no ads, no tracking.
   never required for the foss build).
 - iOS/web controllers, more assistant providers, reminder notifications
   on the controller side.
+
+## The phone is a real remote
+
+The wall advertises itself on the LAN and the phone controller binds to it
+by scanning a QR code on the wall's settings screen — no typing IPs, no
+accounts. Once bound, the phone can:
+
+**See and change the wall's settings, live**
+
+- View mode (month / week timeline / week agenda / day / year)
+- Skin, font size, display language, clock style, week start, temperature
+  unit and timezone
+- Brightness (10–100%, app-level — system brightness is never touched)
+  and keep-screen-awake
+- Reminders on or off, motion level (fastest / balanced / comfort)
+- Screensaver: on/off, idle timeout (1/3/5/10/15 min), photo interval
+  (30 s–30 min), order (sequence / shuffle)
+
+Every change applies immediately on the wall, and the phone always reads
+back what the wall actually holds rather than an optimistic copy.
+
+**Send content to the wall**
+
+- Add, remove and refresh ICS subscription feeds; force a manual refresh
+- Push photos from the phone into the screensaver rotation (12 MB per
+  image, existing photos are kept)
+- Send a short note to the message board — it shows on the screensaver
+  with the clock, date and weather
+- Create, edit and delete events, birthdays, anniversaries, countdowns and
+  checklists from the sofa
+
+**Watch and touch the wall from another device**
+
+- `GET /render` returns the wall's *entire frame* — status bar, month
+  title, grid and agenda — drawn by the wall itself offscreen, so a second
+  screen shows the wall's own pixels at any size. Optional palettes
+  quantise and dither for e-ink panels.
+- `POST /tap` replays a real touch through the wall's own view tree, so a
+  tap on a remote frame lands on the right cell and the result persists.
+- `GET /stream` is a scene-change feed: the wall pushes an identity on
+  every repaint and stays silent when idle. No display has to poll.
+- `GET /live?since=<revision>&wait=8` is a long-poll revision feed for
+  controllers.
+
+**Play video, even on a panel that cannot decode it**
+
+The video screensaver mixes clips into the photo rotation. A panel without
+a hardware H.264 decoder can name another device on the same Wi-Fi, which
+decodes the clip and streams JPEG frames over `/media/stream` while the
+panel only decodes JPEG and draws — the clip still plays on the wall.
+
+**Drive several screens from one hub (each with its own settings)**
+
+One hub can drive several panels: each panel holds no calendar of its own
+and shows the hub's, so two screens can never disagree about Thursday.
+Every screen is a first-class object with its own name, liveness, tier and
+display settings — font size, skin, view, brightness — and the controller
+addresses one screen without touching the others. Display settings belong
+to the screen; subscriptions, the assistant key and the render node are
+household facts that live only on the hub. A screen that does not override
+a value reads "same as the hub", and clearing returns it to the household
+value, not a hard-coded default. A second hub in another house can act as
+a sub-hub: reads come from a cache, every write is forwarded to the
+parent, and nothing is stored twice.
+
+## How it talks: the LAN protocol
+
+Everything above travels the same door:
+
+- **HTTP on port 8734**, protobuf bodies, one versioned protocol shared by
+  wall, controller and screens.
+- **mDNS** (`_monthbird._tcp`) discovery with a **manual IP:port** fallback
+  — mDNS is unreliable on some Android builds and a wall must always be
+  reachable.
+- **Revision-based sync**: every mutation bumps the wall's `revision`; the
+  phone and every screen hold caches keyed by it, so an edit anywhere shows
+  up everywhere without polling hard.
+- **Pairing first**: a controller or sub-hub must be paired once (QR or
+  code); requests carry the pairing identity, and the wall trusts nothing
+  that was not paired.
+- **Offline-first**: the wall keeps working — and keeps showing the
+  calendar — with the phone gone or the network down; queued local edits
+  land later.
+
+No cloud round-trip is involved in any of the capabilities above.
 
 ## Screen size baseline
 
